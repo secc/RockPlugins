@@ -12,6 +12,7 @@
 // limitations under the License.
 // </copyright>
 //
+using System.Linq;
 using Rock.Communication;
 
 namespace org.secc.Cms.Utility
@@ -22,13 +23,14 @@ namespace org.secc.Cms.Utility
     public static class ContactFormInput
     {
         /// <summary>
-        /// Returns the name with every '{' and '}' removed. A null name returns an empty string.
+        /// Returns the name with every '{', '}' and control character (such as a line break or tab) removed.
+        /// A null name returns an empty string.
         /// </summary>
         /// <param name="name">The name as typed.</param>
         /// <returns></returns>
         public static string CleanName( string name )
         {
-            return ( name ?? string.Empty ).Replace( "{", string.Empty ).Replace( "}", string.Empty );
+            return new string( ( name ?? string.Empty ).Where( c => c != '{' && c != '}' && !char.IsControl( c ) ).ToArray() );
         }
 
         /// <summary>

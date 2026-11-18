@@ -69,12 +69,13 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   "nothing resolved" write an Exception Log entry with page context. Unresolved targets, skipped
   recipients and groups with no active leaders are written to the Rock log (CMS domain, Warning
   level; enable that domain in Admin Tools → System Settings → Rock Logs to see them). The captcha
-  (when configured) is checked before any of this. After the captcha, the form removes `{` and `}`
-  from the first and last name and accepts the email only if it passes Rock's email address check
-  and has no `{` or `}`; otherwise it shows "Enter a valid email address and then click Submit." and
-  sends nothing. The cleaned name is the sender name, the email is the Reply-To, and both feed the
-  `NickName`, `LastName`, `Email`, `FromName` and `FromEmail` merge fields. With `Save Communication History` on, the
-  history record shows the visitor as sender and Reply-To, as it did before the From change.
+  (when configured) is checked before any of this. After the captcha, the form removes `{`, `}` and
+  control characters (such as line breaks and tabs) from the first and last name and accepts the
+  email only if it passes Rock's email address check and has no `{` or `}`; otherwise it shows
+  "Enter a valid email address and then click Submit." and sends nothing. The cleaned name is the
+  sender name, the email is the Reply-To, and both feed the `NickName`, `LastName`, `Email`,
+  `FromName` and `FromEmail` merge fields. With `Save Communication History` on, the history record
+  shows the visitor as sender and Reply-To, as it did before the From change.
 - **PublicProfileEdit** — `Show Family Members`, `Address Type`, `Phone Numbers`, family/adult/child
   `AttributeField`s, `Connection Status` for new people.
 - **LoginStatus** — `Logged In Page List` (key/value, Lava links), `Enable Notifications`,

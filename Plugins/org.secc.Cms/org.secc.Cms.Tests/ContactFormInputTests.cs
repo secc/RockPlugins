@@ -30,7 +30,8 @@ namespace org.secc.Cms.Tests
         [InlineData( "José", "José" )]
         [InlineData( " Ann ", " Ann " )]
         [InlineData( "", "" )]
-        public void CleanName_KeepsNamesWithoutBraces( string name, string expected )
+        [InlineData( "Ann\u2028Smith", "Ann\u2028Smith" )]
+        public void CleanName_KeepsNamesWithoutBracesOrControlCharacters( string name, string expected )
         {
             Assert.Equal( expected, ContactFormInput.CleanName( name ) );
         }
@@ -51,6 +52,23 @@ namespace org.secc.Cms.Tests
             Assert.Equal( expected, cleaned );
             Assert.DoesNotContain( "{", cleaned );
             Assert.DoesNotContain( "}", cleaned );
+        }
+
+        [Theory]
+        [InlineData( "Ann\r\nSmith", "AnnSmith" )]
+        [InlineData( "Ann\rSmith", "AnnSmith" )]
+        [InlineData( "Ann\nSmith", "AnnSmith" )]
+        [InlineData( "Ann\tSmith", "AnnSmith" )]
+        [InlineData( "Mary Ann\r\n", "Mary Ann" )]
+        [InlineData( "\u0000Ann\u001F", "Ann" )]
+        [InlineData( "Ann\u0085Smith", "AnnSmith" )]
+        [InlineData( "{Ann}\r\n{{ Smith }}", "Ann Smith " )]
+        public void CleanName_RemovesControlCharacters( string name, string expected )
+        {
+            var cleaned = ContactFormInput.CleanName( name );
+
+            Assert.Equal( expected, cleaned );
+            Assert.DoesNotContain( cleaned, c => char.IsControl( c ) );
         }
 
         [Fact]
