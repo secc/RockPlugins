@@ -136,3 +136,5 @@ Ships a single Rock plugin migration under `/Migrations/`:
   `001_Init`, which has already run.
 - Related: [org.secc.QRManager](../org.secc.QRManager/README.md) (person QR/Fast-Pass filters and
   endpoint).
+
+Last updated: 2026-11-18
