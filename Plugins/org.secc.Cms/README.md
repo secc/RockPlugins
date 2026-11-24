@@ -9,8 +9,8 @@ login and account-management blocks, page-layout chrome (section headers, parall
 timed content-channel renderer, a Twitter timeline block, a QR-code/shortlink generator, and a few
 admin utilities (cache-tag clearing, Font Awesome config). Most of the work lives in `.ascx`/`.ascx.cs`
 blocks that Rock compiles at runtime; the compiled assembly itself ships only the `SectionZone` Zone
-control, the `ContactFormInput` and `ContactTargetRules` helpers used by `ContactGroupLeaders`, and a
-single migration.
+control, the `ContactFormInput`, `ContactTargetRules`, `ContactSenderAddress` and `ContactSendLimiter`
+helpers used by `ContactGroupLeaders`, and a single migration.
 
 ## Project Info
 
@@ -18,10 +18,10 @@ single migration.
 - **Root namespace:** `org.secc.Cms`
 - **Target framework:** .NET Framework 4.7.2
 - **Deploys to:** `RockWeb/bin/` (assembly) and `RockWeb/Plugins/org_secc/` (block `.ascx` markup) — see the `PostBuildEvent` `xcopy`
-- **Build note:** Only `SectionZone.cs`, `Utility/ContactFormInput.cs`, `Utility/ContactTargetRules.cs`,
+- **Build note:** Only `SectionZone.cs`, the four `Utility/Contact*.cs` helpers,
   `Migrations/001_Init.cs`, and `AssemblyInfo.cs` are in the `.csproj` `<Compile>` list. The
   `org_secc/Cms/*.ascx.cs` blocks are **RockWeb-compiled at runtime**, not part of the assembly.
-  `ContactGroupLeaders.ascx.cs` uses `ContactFormInput` and `ContactTargetRules`, so deploy
+  `ContactGroupLeaders.ascx.cs` uses the `Utility` helpers, so deploy
   `org.secc.Cms.dll` together with that block.
 
 ## Project Layout
@@ -30,9 +30,10 @@ single migration.
 SectionZone.cs        Custom Rock Zone that wraps its contents in a styled <section> (reads a Section Header block's SectionType class)
 /org_secc/Cms/        UI blocks (.ascx + .ascx.cs) — login, profile, layout chrome, content, QR, admin tools
 /Utility/             ContactFormInput: reads the name and email typed into the Contact Group Leaders form;
-                      ContactTargetRules: decides whether the form's group or publish group may be contacted
+                      ContactTargetRules: decides whether the form's group or publish group may be contacted;
+                      ContactSenderAddress, ContactSendLimiter: the form's send limits
 /Migrations/          Single Rock plugin migration (adds HtmlContent.Name column)
-/org.secc.Cms.Tests/  xUnit tests for ContactFormInput and ContactTargetRules (builds the plugin with an empty PostBuildEvent, so nothing is copied into RockWeb from a command-line MSBuild build; no database)
+/org.secc.Cms.Tests/  xUnit tests for the Utility helpers (builds the plugin with an empty PostBuildEvent, so nothing is copied into RockWeb from a command-line MSBuild build; no database)
 ```
 
 ## Components
@@ -84,6 +85,13 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   sender name, the email is the Reply-To, and both feed the `NickName`, `LastName`, `Email`,
   `FromName` and `FromEmail` merge fields. With `Save Communication History` on, the history record
   shows the visitor as sender and Reply-To, as it did before the From change.
+  Send limits (in memory, per web server): 5 sends per 15 minutes per visitor address, 20 per hour per
+  group, publish group or fallback recipient, 200 per 15 minutes per last `X-Forwarded-For` entry (else
+  `REMOTE_ADDR`). Over a recipient limit the Error Message shows; over an address limit, "We couldn't
+  send your message right now. Please try again later." The visitor address is that last entry, or the
+  one before it when `X-Azure-FDID` and the last entry match the `SeccClientAddressSettings` global
+  attribute (`{"FrontDoorId":"...","FrontDoorBackendRanges":["a.b.c.d/nn"]}`; ranges wider than /16 (IPv4) or /32 (IPv6) are ignored).
+  Without that attribute, or with an out-of-range last entry, the per-visitor limit is skipped.
 - **PublicProfileEdit** — `Show Family Members`, `Address Type`, `Phone Numbers`, family/adult/child
   `AttributeField`s, `Connection Status` for new people.
 - **LoginStatus** — `Logged In Page List` (key/value, Lava links), `Enable Notifications`,
@@ -145,4 +153,4 @@ Ships a single Rock plugin migration under `/Migrations/`:
 - Related: [org.secc.QRManager](../org.secc.QRManager/README.md) (person QR/Fast-Pass filters and
   endpoint).
 
-Last updated: 2026-11-19
+Last updated: 2026-11-24

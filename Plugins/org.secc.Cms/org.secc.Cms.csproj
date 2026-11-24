@@ -35,6 +35,8 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SectionZone.cs" />
     <Compile Include="Utility\ContactFormInput.cs" />
+    <Compile Include="Utility\ContactSenderAddress.cs" />
+    <Compile Include="Utility\ContactSendLimiter.cs" />
     <Compile Include="Utility\ContactTargetRules.cs" />
   </ItemGroup>
   <ItemGroup>
