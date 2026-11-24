@@ -127,6 +127,7 @@ namespace org.secc.Cms.Tests
         [InlineData( "\"198.51.100.0\"" )]
         [InlineData( "\"198.51.100.0/33\"" )]
         [InlineData( "\"nonsense/24\"" )]
+        [InlineData( "\"198.51.100.0/24/9\"" )]
         [InlineData( "null" )]
         public void Visitor_WideOrInvalidRangesAreIgnored( string ranges )
         {

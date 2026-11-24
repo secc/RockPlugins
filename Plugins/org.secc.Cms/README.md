@@ -86,8 +86,9 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   `FromName` and `FromEmail` merge fields. With `Save Communication History` on, the history record
   shows the visitor as sender and Reply-To, as it did before the From change.
   Send limits (in memory, per web server): 5 submissions per 15 minutes per visitor address, 20 per hour
-  per group, publish group or fallback recipient that receives the message, 200 per 15 minutes per last `X-Forwarded-For` entry (else
-  `REMOTE_ADDR`). Over a recipient limit the Error Message shows; over an address limit, "We couldn't
+  per group or publish group the form sends to and per fallback recipient used, 200 per 15 minutes per
+  last `X-Forwarded-For` entry (else `REMOTE_ADDR`). A submission is counted when it is accepted,
+  whether or not a message is delivered. Over a recipient limit the Error Message shows; over an address limit, "We couldn't
   send your message right now. Please try again later." The visitor address is that last entry, or the
   one before it when `X-Azure-FDID` and the last entry match the `SeccClientAddressSettings` global
   attribute (`{"FrontDoorId":"...","FrontDoorBackendRanges":["a.b.c.d/nn"]}`; ranges wider than /16 (IPv4) or /32 (IPv6) are ignored).
