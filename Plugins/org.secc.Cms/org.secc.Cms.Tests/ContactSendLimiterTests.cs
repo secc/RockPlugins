@@ -270,15 +270,44 @@ namespace org.secc.Cms.Tests
         [Fact]
         public void AddressEviction_DropsOldestTenth()
         {
-            for ( var i = 0; i < ContactSendLimiter.MaxAddressKeys; i++ )
+            // The oldest visitor and the newest visitor have each used their whole budget.
+            for ( var i = 0; i < 5; i++ )
             {
-                Send( "fill" + i, null );
+                Send( "b-first", "first" );
+            }
+
+            for ( var i = 0; i < ContactSendLimiter.MaxAddressKeys - 4; i++ )
+            {
                 _now = _now.AddTicks( 1 );
+                Send( "fill" + i, null );
+            }
+
+            _now = _now.AddTicks( 1 );
+            for ( var i = 0; i < 5; i++ )
+            {
+                Send( "b-last", "last" );
             }
 
             Assert.Equal( ContactSendLimiter.MaxAddressKeys, _limiter.AddressKeyCount );
             Send( "one-more", null );
             Assert.Equal( ContactSendLimiter.MaxAddressKeys - ContactSendLimiter.MaxAddressKeys / 10 + 1, _limiter.AddressKeyCount );
+
+            // The oldest keys were dropped, so "first" starts again; the newest are kept.
+            Assert.Equal( ContactSendResult.Allowed, Send( "b-first", "first" ) );
+            Assert.Equal( ContactSendResult.AddressLimit, Send( "b-last", "last" ) );
+        }
+
+        [Fact]
+        public void Prune_RunsAtMostOnceAMinute()
+        {
+            Send( "a", null );
+            _now = _now.AddMinutes( 14.5 );
+            Send( "b", null );
+            _now = _now.AddMinutes( 0.5 );
+            Send( "c", null );
+
+            // "a" expired at 15 minutes but the last prune was 30 seconds ago, so it is still held.
+            Assert.Equal( 3, _limiter.AddressKeyCount );
         }
 
         [Fact]

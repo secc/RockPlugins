@@ -72,8 +72,8 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   like one that doesn't resolve. Publish-group recipients fall back Contact Email → Contact Person →
   Default Recipient → Default Contact Group. Note the fallback runs first: a dead guid on a block
   with a Default Recipient still delivers (to the fallback) and shows the Response Message, so the
-  Error Message only renders when nothing resolves and no fallback is configured, or no recipient
-  could be sent the message. If some recipients got it and others failed, the visitor sees the
+  Error Message only renders when nothing resolves and no fallback is configured, no recipient
+  could be sent the message, or a recipient's send limit is reached. If some recipients got it and others failed, the visitor sees the
   Response Message (a resubmit would send duplicates) and the failures are logged. Failed sends and
   "nothing resolved" write an Exception Log entry with page context. Unresolved targets, skipped
   recipients and groups with no active leaders are written to the Rock log (CMS domain, Warning
@@ -85,13 +85,14 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   sender name, the email is the Reply-To, and both feed the `NickName`, `LastName`, `Email`,
   `FromName` and `FromEmail` merge fields. With `Save Communication History` on, the history record
   shows the visitor as sender and Reply-To, as it did before the From change.
-  Send limits (in memory, per web server): 5 sends per 15 minutes per visitor address, 20 per hour per
-  group, publish group or fallback recipient, 200 per 15 minutes per last `X-Forwarded-For` entry (else
+  Send limits (in memory, per web server): 5 submissions per 15 minutes per visitor address, 20 per hour
+  per group, publish group or fallback recipient that receives the message, 200 per 15 minutes per last `X-Forwarded-For` entry (else
   `REMOTE_ADDR`). Over a recipient limit the Error Message shows; over an address limit, "We couldn't
   send your message right now. Please try again later." The visitor address is that last entry, or the
   one before it when `X-Azure-FDID` and the last entry match the `SeccClientAddressSettings` global
   attribute (`{"FrontDoorId":"...","FrontDoorBackendRanges":["a.b.c.d/nn"]}`; ranges wider than /16 (IPv4) or /32 (IPv6) are ignored).
-  Without that attribute, or with an out-of-range last entry, the per-visitor limit is skipped.
+  Without that attribute, or when `X-Azure-FDID` matches but the last entry is outside the ranges, the
+  per-visitor limit is skipped. Submissions are counted once their recipients are known, before sending.
 - **PublicProfileEdit** — `Show Family Members`, `Address Type`, `Phone Numbers`, family/adult/child
   `AttributeField`s, `Connection Status` for new people.
 - **LoginStatus** — `Logged In Page List` (key/value, Lava links), `Enable Notifications`,

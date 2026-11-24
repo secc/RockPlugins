@@ -186,6 +186,15 @@ namespace org.secc.Cms.Tests
         {
             ContactSenderMode mode;
             Assert.Equal( Edge, Visitor( "garbage, " + Edge, TestId, Settings(), out mode ) );
+            Assert.Equal( ContactSenderMode.FrontDoor, mode );
+        }
+
+        [Fact]
+        public void Visitor_LastEntryDifferingOnlyInLastPrefixBit_IsOutOfRange()
+        {
+            ContactSenderMode mode;
+            Assert.Null( Visitor( "203.0.113.5, 198.51.101.7", TestId, Settings( "\"198.51.100.0/24\"" ), out mode ) );
+            Assert.Equal( ContactSenderMode.OutOfRange, mode );
         }
 
         [Theory]

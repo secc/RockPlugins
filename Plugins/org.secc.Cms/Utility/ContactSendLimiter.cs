@@ -190,7 +190,7 @@ namespace org.secc.Cms.Utility
             }
 
             _lastPrunedAt = now;
-            foreach ( var key in _addresses.Where( kv => IsExpired( kv.Value.StartedAt, now, VisitorWindowMinutes ) ).Select( kv => kv.Key ).ToList() )
+            foreach ( var key in _addresses.Where( kv => IsExpired( kv.Value.StartedAt, now, Math.Max( VisitorWindowMinutes, BackstopWindowMinutes ) ) ).Select( kv => kv.Key ).ToList() )
             {
                 _addresses.Remove( key );
             }

@@ -443,7 +443,8 @@ namespace RockWeb.Plugins.org_secc.Cms
             mergeFields.Add( "FromEmail", email );
             mergeFields.Add( "FromName", firstName + " " + lastName );
 
-            // Send limits are counted here, after the recipients are known and before anything is logged or sent.
+            // Send limits are counted here, after the recipients are known and before the request is logged or sent;
+            // only the settings warnings below are written earlier. A fallback that delivered is charged too.
             var targetKeys = new List<string>();
             if ( group != null )
             {
@@ -455,7 +456,7 @@ namespace RockWeb.Plugins.org_secc.Cms
                 targetKeys.Add( "pg:" + publishGroup.Id );
             }
 
-            if ( !targetKeys.Any() && usedFallback )
+            if ( usedFallback )
             {
                 targetKeys.Add( fallbackKey );
             }
