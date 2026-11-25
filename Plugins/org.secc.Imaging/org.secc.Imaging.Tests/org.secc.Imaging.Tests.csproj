@@ -3,8 +3,6 @@
   <PropertyGroup>
     <TargetFramework>net472</TargetFramework>
     <IsPackable>false</IsPackable>
-    <!-- Test project: do not copy anything into RockWeb. -->
-    <CopyToRockWeb>false</CopyToRockWeb>
     <LangVersion>latest</LangVersion>
     <!-- Build org.secc.DevLib, which org.secc.Imaging references, only through
          org.secc.Imaging, so the empty PostBuildEvent below applies to it too. -->

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Azure.CognitiveServices.Vision.Face;
 using org.secc.Imaging.AI;
 using org.secc.Imaging.Components;
@@ -39,7 +40,7 @@ namespace org.secc.Imaging.Tests
         }
 
         [Fact]
-        public void Constructor_SendsDecryptedKey()
+        public async Task Constructor_SendsDecryptedKey()
         {
             var storedValue = Encryption.EncryptString( "test-key" );
             Assert.NotEqual( "test-key", storedValue );
@@ -51,7 +52,7 @@ namespace org.secc.Imaging.Tests
 
             using ( var request = new HttpRequestMessage( HttpMethod.Get, Endpoint ) )
             {
-                client.Credentials.ProcessHttpRequestAsync( request, CancellationToken.None ).GetAwaiter().GetResult();
+                await client.Credentials.ProcessHttpRequestAsync( request, CancellationToken.None );
                 Assert.Equal( "test-key", request.Headers.GetValues( "Ocp-Apim-Subscription-Key" ).Single() );
             }
         }
