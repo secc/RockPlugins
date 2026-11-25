@@ -65,11 +65,14 @@ namespace org.secc.Imaging.Tests
         }
 
         [Theory]
-        [InlineData( null )]
-        [InlineData( "" )]
-        [InlineData( "   " )]
-        public void Constructor_BlankOrNull_Throws( string storedValue )
+        [InlineData( null, false )]
+        [InlineData( "", false )]
+        [InlineData( "   ", false )]
+        [InlineData( "   ", true )]
+        public void Constructor_BlankOrNull_Throws( string value, bool encrypt )
         {
+            var storedValue = encrypt ? Encryption.EncryptString( value ) : value;
+
             var ex = Assert.Throws<InvalidOperationException>( () => new FaceCrop( Settings( storedValue ) ) );
             Assert.Equal( NotSetMessage, ex.Message );
         }
