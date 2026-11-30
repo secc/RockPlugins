@@ -79,16 +79,21 @@ The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` 
    - Each destination uses the first coordinates it can find: its own `Latitude`/`Longitude` (campuses
      fill these from `CampusCache.Location`), then its Rock Location's `GeoPoint`, and only then a
      geocode of its address.
-   - Geocode results are cached in the `org.secc.Mapping.Geocode` `RockCache` region.
+   - Geocode results are cached in the `org.secc.Mapping.Geocode` `RockCache` region: found
+     addresses for 24 hours, addresses Azure can't find for 6 hours.
+   - After the first failed geocode call (HTTP error or timeout), the rest of that request skips
+     geocoding, so an Azure outage writes one error-log row, not one per destination.
 2. **Route matrix.**
    - One synchronous `POST route/matrix?api-version=2025-01-01` request per batch of up to 100
      destinations, `travelMode: driving`.
    - Only cells with `statusCode` 200 are used.
+   - Each batch is saved as it comes back. If a batch fails, the rest are skipped and the saved
+     batches are kept.
 
 The key is sent in the `subscription-key` header. Azure Maps rejects the `Ocp-Apim-Subscription-Key`
 header that versions before 2026-11-30 used, which is why no distance was calculated by Azure from the
-Bing-to-Azure switch (Sep 2025) until this fix. If `AzureMapsKey` is empty, no request is sent and an
-error is logged.
+Bing-to-Azure switch (Sep 2025) until this fix. If `AzureMapsKey` is empty, no request is sent, the
+per-minute budget isn't used, and an error is logged at most once every 10 minutes.
 
 ## Dependencies & Integrations
 

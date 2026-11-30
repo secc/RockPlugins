@@ -47,6 +47,32 @@ namespace org.secc.Mapping
 
         private const string GeocodeCacheRegion = "org.secc.Mapping.Geocode";
 
+        // Found addresses are remembered for a day. Addresses Azure can't find are remembered for
+        // six hours so a bad address isn't geocoded (and billed) again on every request.
+        private static readonly TimeSpan GeocodeFoundCacheDuration = TimeSpan.FromHours( 24 );
+        private static readonly TimeSpan GeocodeNotFoundCacheDuration = TimeSpan.FromHours( 6 );
+
+        // Stored in the geocode cache for an address Azure couldn't find.
+        private static readonly double[] NotFoundPoint = new double[0];
+
+        // A missing key is logged at most once per interval, not on every request.
+        private static readonly TimeSpan MissingKeyLogInterval = TimeSpan.FromMinutes( 10 );
+        private static DateTime _lastMissingKeyLog = DateTime.MinValue;
+        private static readonly object _missingKeyLogLock = new object();
+
+        private enum GeocodeStatus
+        {
+            Found,
+            NotFound,
+            Failed
+        }
+
+        private class GeocodeResult
+        {
+            public GeocodeStatus Status { get; set; }
+            public double[] Point { get; set; }
+        }
+
         private static HttpClient CreateHttpClient()
         {
             var handler = new HttpClientHandler();
@@ -76,6 +102,18 @@ namespace org.secc.Mapping
             {
                 try
                 {
+                    // Check the key first, so a missing key doesn't use up the per-minute budget for
+                    // calls that are never made.
+                    string azureMapsKey = GlobalAttributesCache.Get().GetValue( "AzureMapsKey" );
+                    if ( azureMapsKey.IsNullOrWhiteSpace() )
+                    {
+                        LogMissingKey();
+                        return destinations
+                            .Where( d => d.IsCalculated == true )
+                            .OrderBy( d => d.TravelDuration )
+                            .ToList();
+                    }
+
                     // SOFT, PER-NODE, in-memory rate brake: how many billed computes this node has
                     // already issued this minute, checked BEFORE calling Azure. TryConsume rolls the
                     // per-minute bucket, and only allows pending.Count through if that keeps this
@@ -103,16 +141,7 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
-                    // Get the Azure Maps key from Rock
-                    string azureMapsKey = GlobalAttributesCache.Get().GetValue( "AzureMapsKey" );
-                    if ( azureMapsKey.IsNullOrWhiteSpace() )
-                    {
-                        Rock.Model.ExceptionLogService.LogException( new Exception( "Azure Maps key is not set. Set the 'AzureMapsKey' Global Attribute." ) );
-                    }
-                    else
-                    {
-                        await CalculateDistances( origin, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService );
-                    }
+                    await CalculateDistances( origin, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService );
                 }
                 catch ( Exception ex )
                 {
@@ -127,6 +156,21 @@ namespace org.secc.Mapping
                 .ToList();
         }
 
+        private static void LogMissingKey()
+        {
+            lock ( _missingKeyLogLock )
+            {
+                if ( RockDateTime.Now - _lastMissingKeyLog < MissingKeyLogInterval )
+                {
+                    return;
+                }
+
+                _lastMissingKeyLog = RockDateTime.Now;
+            }
+
+            Rock.Model.ExceptionLogService.LogException( new Exception( "Azure Maps key is not set, so no distances are being calculated. Set the 'AzureMapsKey' Global Attribute." ) );
+        }
+
         /// <summary>
         /// Geocodes the origin, resolves coordinates for each pending destination, asks the Azure
         /// Maps Route Matrix API for driving distance and time, and stores the results.
@@ -134,17 +178,18 @@ namespace org.secc.Mapping
         private static async Task CalculateDistances( string origin, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService )
         {
             // The Route Matrix API takes coordinates, not addresses.
-            var originPoint = await GetCoordinates( origin, azureMapsKey );
-            if ( originPoint == null )
+            // An origin Azure can't find (a typo, a foreign zip) is ordinary user input, so it isn't
+            // logged. A failed call has already been logged by GetCoordinates.
+            var originResult = await GetCoordinates( origin, azureMapsKey );
+            if ( originResult.Status != GeocodeStatus.Found )
             {
-                Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps could not find a location for the origin '{origin}'." ) );
                 return;
             }
 
+            var originPoint = originResult.Point;
             var points = await GetDestinationCoordinates( pending, azureMapsKey, rockContext );
 
             var routable = pending.Where( d => points.ContainsKey( d.Address ) ).ToList();
-            var anySaved = false;
 
             for ( int start = 0; start < routable.Count; start += MaxDestinationsPerMatrixRequest )
             {
@@ -152,8 +197,12 @@ namespace org.secc.Mapping
                 var matrix = await GetRouteMatrix( originPoint, batch.Select( d => points[d.Address] ).ToList(), azureMapsKey );
                 if ( matrix == null )
                 {
-                    continue;
+                    // The call failed and was logged. Later batches would very likely fail the same
+                    // way, so stop here; batches already saved are kept.
+                    break;
                 }
+
+                var anySaved = false;
 
                 foreach ( var cell in matrix )
                 {
@@ -182,11 +231,13 @@ namespace org.secc.Mapping
                     locationDistanceStoreService.AddOrUpdate( origin, batch[index], "Azure" );
                     anySaved = true;
                 }
-            }
 
-            if ( anySaved )
-            {
-                rockContext.SaveChanges();
+                // Save each batch as it comes back, so a failure in a later batch doesn't throw away
+                // distances that have already been billed.
+                if ( anySaved )
+                {
+                    rockContext.SaveChanges();
+                }
             }
         }
 
@@ -200,7 +251,7 @@ namespace org.secc.Mapping
             var points = new Dictionary<string, double[]>();
 
             var locationIds = pending
-                .Where( d => !d.Latitude.HasValue && d.LocationId.HasValue )
+                .Where( d => !( d.Latitude.HasValue && d.Longitude.HasValue ) && d.LocationId.HasValue )
                 .Select( d => d.LocationId.Value )
                 .Distinct()
                 .ToList();
@@ -222,6 +273,11 @@ namespace org.secc.Mapping
                 }
             }
 
+            // After the first failed geocode call, stop geocoding for this request. If Azure is
+            // rejecting calls (throttling, a rotated key), the rest would fail too and each would
+            // write its own error-log row.
+            var geocodingFailed = false;
+
             foreach ( var destination in pending )
             {
                 double[] point = null;
@@ -234,9 +290,15 @@ namespace org.secc.Mapping
                 {
                     point = locationPoints[destination.LocationId.Value];
                 }
-                else
+                else if ( !geocodingFailed )
                 {
-                    point = await GetCoordinates( destination.Address, azureMapsKey );
+                    var result = await GetCoordinates( destination.Address, azureMapsKey );
+                    if ( result.Status == GeocodeStatus.Failed )
+                    {
+                        geocodingFailed = true;
+                    }
+
+                    point = result.Point;
                 }
 
                 if ( point != null )
@@ -249,44 +311,57 @@ namespace org.secc.Mapping
         }
 
         /// <summary>
-        /// Geocodes an address (or zip code) with Azure Maps and returns [longitude, latitude], or
-        /// null when it can't be found. Results are cached so repeat lookups aren't billed again.
+        /// Geocodes an address (or zip code) with Azure Maps. A found address comes back with its
+        /// [longitude, latitude]. Found and not-found results are both cached, so repeat lookups
+        /// aren't billed again. A failed call (HTTP error, timeout, unreadable response) is logged
+        /// and not cached. Never throws.
         /// </summary>
-        private static async Task<double[]> GetCoordinates( string address, string azureMapsKey )
+        private static async Task<GeocodeResult> GetCoordinates( string address, string azureMapsKey )
         {
             if ( address.IsNullOrWhiteSpace() )
             {
-                return null;
+                return new GeocodeResult { Status = GeocodeStatus.NotFound };
             }
 
             var cacheKey = address.Trim().ToLower();
             var cached = RockCache.Get( cacheKey, GeocodeCacheRegion ) as double[];
             if ( cached != null )
             {
-                return cached;
+                return cached.Length == 2
+                    ? new GeocodeResult { Status = GeocodeStatus.Found, Point = cached }
+                    : new GeocodeResult { Status = GeocodeStatus.NotFound };
             }
 
-            using ( var request = new HttpRequestMessage( HttpMethod.Get, GeocodeUrl + Uri.EscapeDataString( address.Trim() ) ) )
+            try
             {
-                request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
-                var response = await client.SendAsync( request );
-                var json = await response.Content.ReadAsStringAsync();
-
-                if ( !response.IsSuccessStatusCode )
+                using ( var request = new HttpRequestMessage( HttpMethod.Get, GeocodeUrl + Uri.EscapeDataString( address.Trim() ) ) )
                 {
-                    Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps geocode error: {response.StatusCode} - {json}" ) );
-                    return null;
-                }
+                    request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
+                    var response = await client.SendAsync( request );
+                    var json = await response.Content.ReadAsStringAsync();
 
-                var coordinates = JObject.Parse( json ).SelectToken( "features[0].geometry.coordinates" );
-                if ( coordinates == null || coordinates.Count() < 2 )
-                {
-                    return null;
-                }
+                    if ( !response.IsSuccessStatusCode )
+                    {
+                        Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps geocode error: {response.StatusCode} - {json}" ) );
+                        return new GeocodeResult { Status = GeocodeStatus.Failed };
+                    }
 
-                var point = new[] { coordinates[0].Value<double>(), coordinates[1].Value<double>() };
-                RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, point );
-                return point;
+                    var coordinates = JObject.Parse( json ).SelectToken( "features[0].geometry.coordinates" );
+                    if ( coordinates == null || coordinates.Count() < 2 )
+                    {
+                        RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, NotFoundPoint, GeocodeNotFoundCacheDuration );
+                        return new GeocodeResult { Status = GeocodeStatus.NotFound };
+                    }
+
+                    var point = new[] { coordinates[0].Value<double>(), coordinates[1].Value<double>() };
+                    RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, point, GeocodeFoundCacheDuration );
+                    return new GeocodeResult { Status = GeocodeStatus.Found, Point = point };
+                }
+            }
+            catch ( Exception ex )
+            {
+                Rock.Model.ExceptionLogService.LogException( new Exception( "Azure Maps geocode call failed.", ex ) );
+                return new GeocodeResult { Status = GeocodeStatus.Failed };
             }
         }
 
@@ -317,21 +392,28 @@ namespace org.secc.Mapping
                 travelMode = "driving"
             };
 
-            var content = new StringContent( JsonConvert.SerializeObject( payload ), Encoding.UTF8, "application/json" );
-            using ( var request = new HttpRequestMessage( HttpMethod.Post, RouteMatrixUrl ) )
+            try
             {
-                request.Content = content;
-                request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
-                var response = await client.SendAsync( request );
-                var json = await response.Content.ReadAsStringAsync();
-
-                if ( !response.IsSuccessStatusCode )
+                using ( var request = new HttpRequestMessage( HttpMethod.Post, RouteMatrixUrl ) )
                 {
-                    Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps API error: {response.StatusCode} - {json}" ) );
-                    return null;
-                }
+                    request.Content = new StringContent( JsonConvert.SerializeObject( payload ), Encoding.UTF8, "application/json" );
+                    request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
+                    var response = await client.SendAsync( request );
+                    var json = await response.Content.ReadAsStringAsync();
 
-                return JObject.Parse( json ).SelectToken( "properties.matrix" ) as JArray;
+                    if ( !response.IsSuccessStatusCode )
+                    {
+                        Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps API error: {response.StatusCode} - {json}" ) );
+                        return null;
+                    }
+
+                    return JObject.Parse( json ).SelectToken( "properties.matrix" ) as JArray;
+                }
+            }
+            catch ( Exception ex )
+            {
+                Rock.Model.ExceptionLogService.LogException( new Exception( "Azure Maps route matrix call failed.", ex ) );
+                return null;
             }
         }
     }
