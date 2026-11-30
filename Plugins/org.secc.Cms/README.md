@@ -79,7 +79,7 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   level; enable that domain in Admin Tools → System Settings → Rock Logs to see them). The captcha
   (when configured) is checked before any of this. After the captcha, the form removes `{`, `}` and
   control characters (such as line breaks and tabs) from the first and last name and accepts the
-  email only if it passes Rock's email address check and has no `{` or `}`; otherwise it shows
+  email only if it passes Rock's email address check and has no `{`, `}`, `"` or `[`; otherwise it shows
   "Enter a valid email address and then click Submit." and sends nothing. The cleaned name is the
   sender name, the email is the Reply-To, and both feed the `NickName`, `LastName`, `Email`,
   `FromName` and `FromEmail` merge fields. With `Save Communication History` on, the history record
@@ -145,4 +145,4 @@ Ships a single Rock plugin migration under `/Migrations/`:
 - Related: [org.secc.QRManager](../org.secc.QRManager/README.md) (person QR/Fast-Pass filters and
   endpoint).
 
-Last updated: 2026-11-19
+Last updated: 2026-11-30

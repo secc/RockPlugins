@@ -107,6 +107,38 @@ namespace org.secc.Cms.Tests
         }
 
         [Theory]
+        [InlineData( "\"a,b\"@example.com" )]
+        [InlineData( "\"a;b\"@example.com" )]
+        [InlineData( "\"ann\"@example.com" )]
+        [InlineData( "  \"ann\"@example.com  " )]
+        public void TryGetEmail_RejectsQuotesThatRockAcceptsAsEmail( string value )
+        {
+            // Rock's own check accepts these, so the quote rule is what refuses them.
+            Assert.True( EmailAddressFieldValidator.IsValid( value ) );
+
+            string email;
+
+            Assert.False( ContactFormInput.TryGetEmail( value, out email ) );
+            Assert.Equal( string.Empty, email );
+        }
+
+        [Theory]
+        [InlineData( "ann@[192.168.0.1]" )]
+        [InlineData( "ann@[1.1.1.x:y],bob@example.org,z@[1.1.1.1]" )]
+        [InlineData( "ann@[1.1.1.x:y;z]" )]
+        [InlineData( "  ann@[192.168.0.1]  " )]
+        public void TryGetEmail_RejectsBracketedDomainsThatRockAcceptsAsEmail( string value )
+        {
+            // Rock's own check accepts these, so the bracket rule is what refuses them.
+            Assert.True( EmailAddressFieldValidator.IsValid( value ) );
+
+            string email;
+
+            Assert.False( ContactFormInput.TryGetEmail( value, out email ) );
+            Assert.Equal( string.Empty, email );
+        }
+
+        [Theory]
         [InlineData( null )]
         [InlineData( "" )]
         [InlineData( "   " )]
