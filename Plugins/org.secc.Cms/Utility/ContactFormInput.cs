@@ -35,7 +35,7 @@ namespace org.secc.Cms.Utility
 
         /// <summary>
         /// Reads an email address. The address is accepted when, after surrounding whitespace is removed, it passes
-        /// Rock's email address check and contains no '{' or '}'.
+        /// Rock's email address check and contains no '{', '}' or '"'.
         /// </summary>
         /// <param name="value">The email address as typed.</param>
         /// <param name="email">The trimmed address when it is accepted; otherwise an empty string.</param>
@@ -43,7 +43,7 @@ namespace org.secc.Cms.Utility
         public static bool TryGetEmail( string value, out string email )
         {
             var trimmed = ( value ?? string.Empty ).Trim();
-            if ( trimmed.IndexOfAny( new[] { '{', '}' } ) >= 0 || !EmailAddressFieldValidator.IsValid( trimmed ) )
+            if ( trimmed.IndexOfAny( new[] { '{', '}', '"' } ) >= 0 || !EmailAddressFieldValidator.IsValid( trimmed ) )
             {
                 email = string.Empty;
                 return false;

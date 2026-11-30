@@ -107,6 +107,22 @@ namespace org.secc.Cms.Tests
         }
 
         [Theory]
+        [InlineData( "\"a,b\"@example.com" )]
+        [InlineData( "\"a;b\"@example.com" )]
+        [InlineData( "\"ann\"@example.com" )]
+        [InlineData( "  \"ann\"@example.com  " )]
+        public void TryGetEmail_RejectsQuotesThatRockAcceptsAsEmail( string value )
+        {
+            // Rock's own check accepts these, so the quote rule is what refuses them.
+            Assert.True( EmailAddressFieldValidator.IsValid( value ) );
+
+            string email;
+
+            Assert.False( ContactFormInput.TryGetEmail( value, out email ) );
+            Assert.Equal( string.Empty, email );
+        }
+
+        [Theory]
         [InlineData( null )]
         [InlineData( "" )]
         [InlineData( "   " )]
