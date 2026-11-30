@@ -73,8 +73,9 @@ namespace RockWeb.Plugins.GroupManager
 
     [GroupTypesField(
         "Home Group Types",
-        Description = "Groups of these types get the Home Group treatment: location shown as postal code only, registration forced on, childcare disabled, the confirmation From Name and Subject locked to the Home Group values below, and the Body reset to the Home Group value each time the form loads. Leave blank to disable.",
+        Description = "Groups of these types get the Home Group treatment: location shown as postal code only, registration forced on, childcare disabled, the confirmation From Name and Subject locked to the Home Group values below, and the Body reset to the Home Group value each time the form loads. Defaults to the Home Group type; clearing the setting brings the default back, so it can't be turned off by leaving it blank.",
         IsRequired = false,
+        DefaultValue = "15C72FB1-03E3-4D1F-9E5F-07AC025E1C21",
         Key = AttributeKeys.HomeGroupTypes,
         Category = "Home Groups",
         Order = 10
@@ -233,8 +234,8 @@ namespace RockWeb.Plugins.GroupManager
             drPublishDates.UpperValue = publishGroup.EndDateTime;
             drPublishDates.LowerValue = publishGroup.StartDateTime;
             // Schedule fields pull from the Group's current schedule and are read-only,
-            // except Day of Week stays editable when the Group has a custom schedule
-            // so users can set it for filtering on the group list page.
+            // except Day of Week stays editable when the Group has a custom schedule or
+            // no schedule, so users can set it for filtering on the group list page.
             if ( publishGroup.Group?.Schedule != null )
             {
                 var schedule = publishGroup.Group.Schedule;
@@ -258,7 +259,8 @@ namespace RockWeb.Plugins.GroupManager
             }
             else
             {
-                ddlDayOfWeek.SelectedValue = "";
+                // No schedule — keep the stored Day of Week so the next save doesn't wipe it
+                ddlDayOfWeek.SelectedValue = publishGroup.WeeklyDayOfWeek != null ? ( ( int ) publishGroup.WeeklyDayOfWeek ).ToString() : "";
                 tTimeOfDay.SelectedTime = null;
                 dpStartDate.SelectedDate = null;
                 tbCustomSchedule.Text = "";
