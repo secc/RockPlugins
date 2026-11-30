@@ -14,6 +14,7 @@
 //
 using System;
 using System.Collections.Generic;
+using System.Data.Entity;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -24,6 +25,7 @@ using org.secc.Mapping.Model;
 using org.secc.Mapping.Utilities;
 using Rock;
 using Rock.Data;
+using Rock.Model;
 using Rock.Web.Cache;
 
 namespace org.secc.Mapping
@@ -31,6 +33,19 @@ namespace org.secc.Mapping
     public static class AzureDistanceMatrix
     {
         private static readonly HttpClient client = CreateHttpClient();
+
+        // Azure Maps shared-key auth. The key goes in a "subscription-key" header; Azure Maps
+        // rejects the API Management style "Ocp-Apim-Subscription-Key" header with a 401.
+        private const string SubscriptionKeyHeader = "subscription-key";
+
+        private const string GeocodeUrl = "https://atlas.microsoft.com/geocode?api-version=2023-06-01&top=1&query=";
+        private const string RouteMatrixUrl = "https://atlas.microsoft.com/route/matrix?api-version=2025-01-01";
+
+        // One origin per call, so cells = destinations. Kept well under the synchronous matrix
+        // limit so a large group list is split into several small requests.
+        private const int MaxDestinationsPerMatrixRequest = 100;
+
+        private const string GeocodeCacheRegion = "org.secc.Mapping.Geocode";
 
         private static HttpClient CreateHttpClient()
         {
@@ -44,42 +59,42 @@ namespace org.secc.Mapping
 
         public static async Task<List<Destination>> OrderDestinations( string origin, List<Destination> destinations )
         {
-            var destinationAddresses = new List<string>();
-
             // Get stored distances from database
             RockContext rockContext = new RockContext();
             LocationDistanceStoreService locationDistanceStoreService = new LocationDistanceStoreService( rockContext );
             locationDistanceStoreService.LoadDurations( origin, destinations );
 
-            // Get new distances from Azure Maps
-            foreach ( var destination in destinations.Where( d => !d.IsCalculated && d.Address.IsNotNullOrWhiteSpace() ) )
-            {
-                destinationAddresses.Add( destination.Address );
-            }
+            // One entry per distinct uncalculated address, keeping the first destination for each
+            // so its coordinates (if any) can be used.
+            var pending = destinations
+                .Where( d => !d.IsCalculated && d.Address.IsNotNullOrWhiteSpace() )
+                .GroupBy( d => d.Address )
+                .Select( g => g.First() )
+                .ToList();
 
-            if ( destinationAddresses.Any() )
+            if ( pending.Any() )
             {
                 try
                 {
                     // SOFT, PER-NODE, in-memory rate brake: how many billed computes this node has
-                    // already issued this minute, checked BEFORE the Azure POST. TryConsume rolls the
-                    // per-minute bucket, and only allows destinationAddresses.Count through if that
-                    // keeps this minute at or under budget. The check never throws and never touches
-                    // the DB / network (see ComputeBrake for the soft/per-node caveat). It lives INSIDE
-                    // this try/catch so that even an unexpected throw on the brake/degrade path is
-                    // caught below and falls through to the normal cached-only return rather than
+                    // already issued this minute, checked BEFORE calling Azure. TryConsume rolls the
+                    // per-minute bucket, and only allows pending.Count through if that keeps this
+                    // minute at or under budget. The check never throws and never touches the DB /
+                    // network (see ComputeBrake for the soft/per-node caveat). It lives INSIDE this
+                    // try/catch so that even an unexpected throw on the brake/degrade path is caught
+                    // below and falls through to the normal cached-only return rather than
                     // propagating a 500 -- the "never throws" guarantee is structural, not just by
                     // convention.
                     int budgetPerMinute = ComputeBrake.GetBudgetPerMinute();
                     bool shouldAlert;
-                    if ( !ComputeBrake.TryConsume( destinationAddresses.Count, budgetPerMinute, out shouldAlert ) )
+                    if ( !ComputeBrake.TryConsume( pending.Count, budgetPerMinute, out shouldAlert ) )
                     {
                         // Budget hit -- degrade gracefully to cached-only (do NOT call Azure, do NOT throw).
                         // Alert at most once per minute bucket to avoid log/DB-write amplification under a flood.
                         if ( shouldAlert )
                         {
                             Rock.Model.ExceptionLogService.LogException( new Exception(
-                                $"Mapping Azure Maps compute brake tripped: {destinationAddresses.Count} uncached destination(s) would exceed this node's per-minute budget of {budgetPerMinute}. Skipping the Azure Maps call and returning cached results only for the rest of this minute. Tune via the '{ComputeBrake.BudgetAttributeKey}' Global Attribute." ) );
+                                $"Mapping Azure Maps compute brake tripped: {pending.Count} uncached destination(s) would exceed this node's per-minute budget of {budgetPerMinute}. Skipping the Azure Maps call and returning cached results only for the rest of this minute. Tune via the '{ComputeBrake.BudgetAttributeKey}' Global Attribute." ) );
                         }
 
                         return destinations
@@ -90,71 +105,13 @@ namespace org.secc.Mapping
 
                     // Get the Azure Maps key from Rock
                     string azureMapsKey = GlobalAttributesCache.Get().GetValue( "AzureMapsKey" );
-
-                    // Prepare the request payload for Azure Maps Route Matrix API
-                    var payload = new
+                    if ( azureMapsKey.IsNullOrWhiteSpace() )
                     {
-                        origins = new[] { new {
-                            address = origin
-                        }},
-                        destinations = destinationAddresses.Select( address => new
-                        {
-                            address = address
-                        } ).ToArray(),
-                        travelMode = "car",
-                        routeType = "fastest"
-                    };
-
-                    string requestUrl = $"https://atlas.microsoft.com/route/matrix/json?api-version=1.0";
-
-                    // Serialize payload to JSON
-                    string jsonPayload = JsonConvert.SerializeObject( payload );
-
-                    // Create HTTP request
-                    var content = new StringContent( jsonPayload, Encoding.UTF8, "application/json" );
-                    using ( var request = new HttpRequestMessage( HttpMethod.Post, requestUrl ) )
+                        Rock.Model.ExceptionLogService.LogException( new Exception( "Azure Maps key is not set. Set the 'AzureMapsKey' Global Attribute." ) );
+                    }
+                    else
                     {
-                        request.Content = content;
-                        request.Headers.Add( "Ocp-Apim-Subscription-Key", azureMapsKey );
-                        var response = await client.SendAsync( request );
-
-                        if ( response.IsSuccessStatusCode )
-                        {
-                            string jsonResponse = await response.Content.ReadAsStringAsync();
-                            var result = JObject.Parse( jsonResponse );
-
-                            // Process the response
-                            var matrix = result["matrix"];
-                            if ( matrix != null && matrix.HasValues )
-                            {
-                                var routes = matrix[0];
-
-                                for ( int i = 0; i < destinationAddresses.Count; i++ )
-                                {
-                                    if ( routes[i] != null )
-                                    {
-                                        double travelDistance = routes[i]["response"]["routeSummary"]["lengthInMeters"].Value<double>() / 1609.344; // Convert meters to miles
-                                        double travelDuration = routes[i]["response"]["routeSummary"]["travelTimeInSeconds"].Value<double>() / 60; // Convert seconds to minutes
-
-                                        var destinationsForAddress = destinations.Where( d => d.Address == destinationAddresses[i] ).ToList();
-                                        foreach ( var destination in destinationsForAddress )
-                                        {
-                                            destination.TravelDistance = travelDistance;
-                                            destination.TravelDuration = travelDuration;
-                                            destination.IsCalculated = true;
-                                            locationDistanceStoreService.AddOrUpdate( origin, destination, "Azure" );
-                                        }
-                                    }
-                                }
-
-                                rockContext.SaveChanges();
-                            }
-                        }
-                        else
-                        {
-                            // Log error
-                            Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps API error: {response.StatusCode} - {await response.Content.ReadAsStringAsync()}" ) );
-                        }
+                        await CalculateDistances( origin, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService );
                     }
                 }
                 catch ( Exception ex )
@@ -168,6 +125,214 @@ namespace org.secc.Mapping
                 .Where( d => d.IsCalculated == true )
                 .OrderBy( d => d.TravelDuration )
                 .ToList();
+        }
+
+        /// <summary>
+        /// Geocodes the origin, resolves coordinates for each pending destination, asks the Azure
+        /// Maps Route Matrix API for driving distance and time, and stores the results.
+        /// </summary>
+        private static async Task CalculateDistances( string origin, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService )
+        {
+            // The Route Matrix API takes coordinates, not addresses.
+            var originPoint = await GetCoordinates( origin, azureMapsKey );
+            if ( originPoint == null )
+            {
+                Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps could not find a location for the origin '{origin}'." ) );
+                return;
+            }
+
+            var points = await GetDestinationCoordinates( pending, azureMapsKey, rockContext );
+
+            var routable = pending.Where( d => points.ContainsKey( d.Address ) ).ToList();
+            var anySaved = false;
+
+            for ( int start = 0; start < routable.Count; start += MaxDestinationsPerMatrixRequest )
+            {
+                var batch = routable.Skip( start ).Take( MaxDestinationsPerMatrixRequest ).ToList();
+                var matrix = await GetRouteMatrix( originPoint, batch.Select( d => points[d.Address] ).ToList(), azureMapsKey );
+                if ( matrix == null )
+                {
+                    continue;
+                }
+
+                foreach ( var cell in matrix )
+                {
+                    if ( cell["statusCode"] == null || cell["statusCode"].Value<int>() != 200 )
+                    {
+                        continue;
+                    }
+
+                    var index = cell["destinationIndex"].Value<int>();
+                    if ( index < 0 || index >= batch.Count )
+                    {
+                        continue;
+                    }
+
+                    double travelDistance = cell["distanceInMeters"].Value<double>() / 1609.344; // Convert meters to miles
+                    double travelDuration = cell["durationInSeconds"].Value<double>() / 60; // Convert seconds to minutes
+
+                    var address = batch[index].Address;
+                    foreach ( var destination in destinations.Where( d => d.Address == address ) )
+                    {
+                        destination.TravelDistance = travelDistance;
+                        destination.TravelDuration = travelDuration;
+                        destination.IsCalculated = true;
+                    }
+
+                    locationDistanceStoreService.AddOrUpdate( origin, batch[index], "Azure" );
+                    anySaved = true;
+                }
+            }
+
+            if ( anySaved )
+            {
+                rockContext.SaveChanges();
+            }
+        }
+
+        /// <summary>
+        /// Returns a [longitude, latitude] pair for each pending destination address that can be
+        /// located: the destination's own coordinates first, then the stored coordinates of its
+        /// Rock Location, and only then an Azure Maps geocode of the address.
+        /// </summary>
+        private static async Task<Dictionary<string, double[]>> GetDestinationCoordinates( List<Destination> pending, string azureMapsKey, RockContext rockContext )
+        {
+            var points = new Dictionary<string, double[]>();
+
+            var locationIds = pending
+                .Where( d => !d.Latitude.HasValue && d.LocationId.HasValue )
+                .Select( d => d.LocationId.Value )
+                .Distinct()
+                .ToList();
+
+            var locationPoints = new Dictionary<int, double[]>();
+            if ( locationIds.Any() )
+            {
+                var locations = new LocationService( rockContext ).Queryable().AsNoTracking()
+                    .Where( l => locationIds.Contains( l.Id ) && l.GeoPoint != null )
+                    .Select( l => new { l.Id, l.GeoPoint } )
+                    .ToList();
+
+                foreach ( var location in locations )
+                {
+                    if ( location.GeoPoint.Latitude.HasValue && location.GeoPoint.Longitude.HasValue )
+                    {
+                        locationPoints[location.Id] = new[] { location.GeoPoint.Longitude.Value, location.GeoPoint.Latitude.Value };
+                    }
+                }
+            }
+
+            foreach ( var destination in pending )
+            {
+                double[] point = null;
+
+                if ( destination.Latitude.HasValue && destination.Longitude.HasValue )
+                {
+                    point = new[] { destination.Longitude.Value, destination.Latitude.Value };
+                }
+                else if ( destination.LocationId.HasValue && locationPoints.ContainsKey( destination.LocationId.Value ) )
+                {
+                    point = locationPoints[destination.LocationId.Value];
+                }
+                else
+                {
+                    point = await GetCoordinates( destination.Address, azureMapsKey );
+                }
+
+                if ( point != null )
+                {
+                    points[destination.Address] = point;
+                }
+            }
+
+            return points;
+        }
+
+        /// <summary>
+        /// Geocodes an address (or zip code) with Azure Maps and returns [longitude, latitude], or
+        /// null when it can't be found. Results are cached so repeat lookups aren't billed again.
+        /// </summary>
+        private static async Task<double[]> GetCoordinates( string address, string azureMapsKey )
+        {
+            if ( address.IsNullOrWhiteSpace() )
+            {
+                return null;
+            }
+
+            var cacheKey = address.Trim().ToLower();
+            var cached = RockCache.Get( cacheKey, GeocodeCacheRegion ) as double[];
+            if ( cached != null )
+            {
+                return cached;
+            }
+
+            using ( var request = new HttpRequestMessage( HttpMethod.Get, GeocodeUrl + Uri.EscapeDataString( address.Trim() ) ) )
+            {
+                request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
+                var response = await client.SendAsync( request );
+                var json = await response.Content.ReadAsStringAsync();
+
+                if ( !response.IsSuccessStatusCode )
+                {
+                    Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps geocode error: {response.StatusCode} - {json}" ) );
+                    return null;
+                }
+
+                var coordinates = JObject.Parse( json ).SelectToken( "features[0].geometry.coordinates" );
+                if ( coordinates == null || coordinates.Count() < 2 )
+                {
+                    return null;
+                }
+
+                var point = new[] { coordinates[0].Value<double>(), coordinates[1].Value<double>() };
+                RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, point );
+                return point;
+            }
+        }
+
+        /// <summary>
+        /// Calls the Azure Maps Route Matrix API (synchronous) for one origin and a batch of
+        /// destinations, all as [longitude, latitude]. Returns the matrix cells, or null on error.
+        /// </summary>
+        private static async Task<JArray> GetRouteMatrix( double[] origin, List<double[]> destinations, string azureMapsKey )
+        {
+            var payload = new
+            {
+                type = "FeatureCollection",
+                features = new object[]
+                {
+                    new
+                    {
+                        type = "Feature",
+                        geometry = new { type = "MultiPoint", coordinates = new[] { origin } },
+                        properties = new { pointType = "origins" }
+                    },
+                    new
+                    {
+                        type = "Feature",
+                        geometry = new { type = "MultiPoint", coordinates = destinations.ToArray() },
+                        properties = new { pointType = "destinations" }
+                    }
+                },
+                travelMode = "driving"
+            };
+
+            var content = new StringContent( JsonConvert.SerializeObject( payload ), Encoding.UTF8, "application/json" );
+            using ( var request = new HttpRequestMessage( HttpMethod.Post, RouteMatrixUrl ) )
+            {
+                request.Content = content;
+                request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
+                var response = await client.SendAsync( request );
+                var json = await response.Content.ReadAsStringAsync();
+
+                if ( !response.IsSuccessStatusCode )
+                {
+                    Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps API error: {response.StatusCode} - {json}" ) );
+                    return null;
+                }
+
+                return JObject.Parse( json ).SelectToken( "properties.matrix" ) as JArray;
+            }
         }
     }
 }

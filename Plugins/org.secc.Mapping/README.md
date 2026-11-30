@@ -72,14 +72,35 @@ the workflow action and execution still returns `true`.
 `AzureDistanceMatrix` calls the API for anything still uncalculated; new results are written back to
 both.
 
+The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` works in two steps:
+
+1. **Coordinates.**
+   - The origin (a typed address or zip code) is geocoded with the Azure Maps Geocoding API.
+   - Each destination uses the first coordinates it can find: its own `Latitude`/`Longitude` (campuses
+     fill these from `CampusCache.Location`), then its Rock Location's `GeoPoint`, and only then a
+     geocode of its address.
+   - Geocode results are cached in the `org.secc.Mapping.Geocode` `RockCache` region.
+2. **Route matrix.**
+   - One synchronous `POST route/matrix?api-version=2025-01-01` request per batch of up to 100
+     destinations, `travelMode: driving`.
+   - Only cells with `statusCode` 200 are used.
+
+The key is sent in the `subscription-key` header. Azure Maps rejects the `Ocp-Apim-Subscription-Key`
+header that versions before 2026-11-30 used, which is why no distance was calculated by Azure from the
+Bing-to-Azure switch (Sep 2025) until this fix. If `AzureMapsKey` is empty, no request is sent and an
+error is logged.
+
 ## Dependencies & Integrations
 
 - **Rock:** `RockContext`, `DefinedValueCache` / `CampusCache` / `GlobalAttributesCache`, `RockCache`,
   `LocationService` / `GroupService` / `GroupLocationService` / `AttributeValueService`, workflow
   engine (`ActionComponent`), Rock REST (`ApiControllerBase`, `[Authenticate]`), plugin migrations,
   EntityFramework 6.
-- **Third-party:** Azure Maps **Route Matrix API** (`atlas.microsoft.com/route/matrix`, key from the
-  `AzureMapsKey` global attribute), Newtonsoft.Json.
+- **Third-party:**
+  - Azure Maps **Route Matrix API** (`atlas.microsoft.com/route/matrix`, api-version `2025-01-01`) and
+    **Geocoding API** (`atlas.microsoft.com/geocode`, api-version `2023-06-01`). Both use the key from the
+    `AzureMapsKey` global attribute; the Azure account is `secc-prod-rock-azure-maps`.
+  - Newtonsoft.Json.
 
 ## Migrations
 
@@ -97,8 +118,9 @@ Ships Rock plugin migrations under `/Migrations/`:
 
 *Noticed while documenting — not a full audit.*
 
-- **Improvement:** If the `AzureMapsKey` global attribute is empty the request still fires and simply
-  fails (logged), rather than short-circuiting.
+- **Improvement:** The `ComputeBrake` per-minute budget counts route-matrix destinations only. Geocode
+  calls are billed separately and aren't counted, though most destinations use stored coordinates and
+  geocodes are cached.
 - **Improvement:** `AzureDistanceMatrix.OrderDestinations` returns **only** destinations where
   `IsCalculated == true`, sorted by `TravelDuration`. Any address Azure can't route (bad/foreign
   address, API failure) is silently dropped from the results rather than reported, so the caller can't
@@ -113,9 +135,12 @@ Ships Rock plugin migrations under `/Migrations/`:
 - To add a new mappable entity kind, add a `case` in `DistanceController.GetDistance` (and a matching
   resolver) and extend the `EntityType` attribute's DDL `values` qualifier in a new migration; the
   endpoint dispatches purely on the defined value's `EntityType`.
-- The Azure Maps request shape (travel mode, route type, units) lives in
-  `Azure/AzureDistanceMatrix.cs`; distance is converted to miles and duration to minutes there.
+- The Azure Maps request shapes live in `Azure/AzureDistanceMatrix.cs`, including the geocode and
+  route-matrix URLs, travel mode, batch size and auth header. Distance is converted to miles and
+  duration to minutes there.
 - Caching behavior (in-memory region + `LocationDistanceStore` table) is in
   `Model/LocationDistanceStoreService.cs`.
 - The "Closest Campus" workflow action is MEF-discovered (`[Export(typeof(ActionComponent))]`); see
   [org.secc.Workflow](../org.secc.Workflow/README.md) for the broader library of SECC workflow actions.
+
+Last updated: 2026-11-30
