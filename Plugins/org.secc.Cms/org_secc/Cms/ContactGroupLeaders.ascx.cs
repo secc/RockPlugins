@@ -22,6 +22,7 @@ using System.Web;
 using System.Web.UI;
 using System.Web.UI.WebControls;
 
+using org.secc.Cms.Utility;
 using org.secc.GroupManager.Model;
 
 using Rock;
@@ -294,6 +295,17 @@ namespace RockWeb.Plugins.org_secc.Cms
                 return false;
             }
 
+            var firstName = ContactFormInput.CleanName( tbFirstName.Text );
+            var lastName = ContactFormInput.CleanName( tbLastName.Text );
+            string email;
+            if ( !ContactFormInput.TryGetEmail( tbEmail.Text, out email ) )
+            {
+                lResponse.Visible = true;
+                pnlContactGroupLeaders.Visible = true;
+                lResponse.Text = "<div class='alert alert-danger'>Enter a valid email address and then click Submit.</div>";
+                return false;
+            }
+
             var rockContext = new RockContext();
             var personAliasService = new PersonAliasService( rockContext );
             var groupService = new GroupService( rockContext );
@@ -389,16 +401,16 @@ namespace RockWeb.Plugins.org_secc.Cms
                 RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: skipped {Count} recipient(s) with no usable address on {Url}: {Skipped}", skippedRecipients.Count, Request.RawUrl, skippedRecipients.AsDelimited( "; " ) );
             }
 
-            mergeFields.Add( "NickName", tbFirstName.Text );
-            mergeFields.Add( "LastName", tbLastName.Text );
+            mergeFields.Add( "NickName", firstName );
+            mergeFields.Add( "LastName", lastName );
             mergeFields.Add( "Phone", tbPhone.Text );
-            mergeFields.Add( "Email", tbEmail.Text );
+            mergeFields.Add( "Email", email );
             mergeFields.Add( "PublishGroup", publishGroup );
             // Existing Message Body templates use {{ Group.Name }}; make that work on the publish group route too.
             mergeFields.Add( "Group", group ?? publishGroup?.Group );
             mergeFields.Add( "Message", tbMessage.Text );
-            mergeFields.Add( "FromEmail", tbEmail.Text );
-            mergeFields.Add( "FromName", tbFirstName.Text + " " + tbLastName.Text );
+            mergeFields.Add( "FromEmail", email );
+            mergeFields.Add( "FromName", firstName + " " + lastName );
 
             if ( !emailRecipients.Any() && !smsRecipients.Any() )
             {
@@ -415,7 +427,7 @@ namespace RockWeb.Plugins.org_secc.Cms
             if ( emailRecipients.Any() )
             {
                 List<string> emailErrors;
-                delivered += SendEmail( emailRecipients, mergeFields, out emailErrors );
+                delivered += SendEmail( emailRecipients, mergeFields, ( firstName + " " + lastName ).Trim(), email, out emailErrors );
                 errorMessages.AddRange( emailErrors );
             }
 
@@ -467,15 +479,13 @@ namespace RockWeb.Plugins.org_secc.Cms
         /// Emails each recipient separately (the transport does this anyway) so we know exactly who received it.
         /// </summary>
         /// <returns>The number of recipients the message was delivered to.</returns>
-        private int SendEmail( List<Person> emailrecipients, Dictionary<string, object> mergeFields, out List<string> errorMessages )
+        private int SendEmail( List<Person> emailrecipients, Dictionary<string, object> mergeFields, string visitorName, string visitorEmail, out List<string> errorMessages )
         {
             errorMessages = new List<string>();
 
             var enabledLavaCommands = GetAttributeValue( "EnabledLavaCommands" );
             var subject = GetAttributeValue( "Subject" );
             var body = GetAttributeValue( "MessageBody" );
-            var visitorName = ( tbFirstName.Text + " " + tbLastName.Text ).Trim();
-            var visitorEmail = ( tbEmail.Text ?? string.Empty ).Trim();
             bool saveHistory = GetAttributeValue( "SaveCommunicationHistory" ).AsBoolean();
             int delivered = 0;
 
@@ -493,10 +503,7 @@ namespace RockWeb.Plugins.org_secc.Cms
                 message.AddRecipient( recipient );
                 message.FromEmail = GetAttributeValue( "FromEmail" );
                 message.FromName = visitorName;
-                if ( visitorEmail.IsNotNullOrWhiteSpace() )
-                {
-                    message.ReplyToEmail = visitorEmail;
-                }
+                message.ReplyToEmail = visitorEmail;
                 message.Subject = subject;
                 message.Message = body;
                 message.AppRoot = ResolveRockUrl( "~/" );
