@@ -15,6 +15,7 @@ using System;
 using System.Collections.Generic;
 using System.Data.Entity;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Net;
 using System.Web.Http;
 using Rock;
@@ -28,9 +29,14 @@ namespace org.secc.Rest.Controllers
     {
         private readonly RockContext _context;
 
-        public GroupAppAttendanceController()
+        public GroupAppAttendanceController() : this( new RockContext() )
         {
-            _context = new RockContext();
+        }
+
+        // The tests pass a context that never connects.
+        protected GroupAppAttendanceController( RockContext context )
+        {
+            _context = context;
         }
 
         /// <summary>
@@ -43,25 +49,26 @@ namespace org.secc.Rest.Controllers
         [System.Web.Http.Route( "api/GroupApp/Attendance/{groupId}/{occurrenceDate}" )]
         public IHttpActionResult GetGroupAttendance( int groupId, DateTime occurrenceDate )
         {
-            var currentUser = UserLoginService.GetCurrentUser();
+            var currentUser = GetCurrentUserLogin();
             if ( currentUser == null )
                 return StatusCode( HttpStatusCode.Unauthorized );
 
-            var group = new GroupService( _context ).Get( groupId );
+            var group = FindGroup( groupId );
             if ( group == null )
                 return NotFound();
 
-            // Check if the current user is a leader in this group
-            var isGroupLeader = new GroupMemberService( _context )
-                .Queryable()
-                .Any( gm => gm.GroupId == groupId
-                       && gm.PersonId == currentUser.Person.Id
-                       && gm.GroupRole.IsLeader == true
-                       && gm.GroupMemberStatus == GroupMemberStatus.Active );
+            var isGroupLeader = IsActiveGroupLeader( groupId, currentUser.Person.Id );
 
-            if ( !group.IsAuthorized( Rock.Security.Authorization.VIEW, currentUser.Person ) && !isGroupLeader )
+            // Active leaders, and people with Edit and Manage Members permission on the group (not through a group role).
+            if ( !isGroupLeader && !HasSecurityGrant( group, currentUser.Person ) )
                 return StatusCode( HttpStatusCode.Forbidden );
 
+            return GroupAttendanceResult( group, occurrenceDate );
+        }
+
+        // Runs once GetGroupAttendance allows the caller.
+        protected virtual IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate )
+        {
             var attendees = new AttendanceService( _context )
                 .Queryable()
                 .Where(
@@ -198,9 +205,9 @@ namespace org.secc.Rest.Controllers
             if ( attendanceItem == null )
             {
                 // No existing attendance for this person/group/date — create one marked present.
-                // Keep the original location fallback for creation so new rows land where they did before
-                // (the group's location when it has one); the match above stays location-agnostic.
-                var createLocationId = locationId ?? group.GroupLocations?.FirstOrDefault()?.Location?.Id;
+                // Create at the group's location (the same one "did not meet" uses); the match above stays
+                // location-agnostic.
+                var createLocationId = locationId ?? GetGroupLocationId( group );
                 var attendancePerson = new PersonService( _context ).Get( groupMember.PersonId );
                 if ( attendancePerson != null && attendancePerson.PrimaryAliasId.HasValue )
                 {
@@ -413,10 +420,7 @@ namespace org.secc.Rest.Controllers
             }
 
             // Get the group's location
-            locationId = locationId ?? ( group.GroupLocations.Any() ? ( int? ) group.GroupLocations
-                        .Where( l => l.GroupLocationTypeValueId == 19 || l.GroupLocationTypeValueId == 209 )
-                        .Select( l => l.LocationId ).FirstOrDefault()
-                    : null );
+            locationId = locationId ?? GetGroupLocationId( group );
 
             // Find or create the AttendanceOccurrence
             var attendanceOccurrenceService = new AttendanceOccurrenceService( _context );
@@ -484,10 +488,7 @@ namespace org.secc.Rest.Controllers
             if ( !isGroupLeader )
                 return StatusCode( HttpStatusCode.Forbidden );
 
-            locationId = locationId ?? ( group.GroupLocations.Any() ? ( int? ) group.GroupLocations
-                        .Where( l => l.GroupLocationTypeValueId == 19 || l.GroupLocationTypeValueId == 209 )
-                        .Select( l => l.LocationId ).FirstOrDefault()
-                    : null );
+            locationId = locationId ?? GetGroupLocationId( group );
 
             scheduleId = scheduleId ?? group.ScheduleId ?? null;
 
@@ -543,25 +544,26 @@ namespace org.secc.Rest.Controllers
         [System.Web.Http.Route( "api/GroupApp/AttendanceSchedules/{groupId}" )]
         public IHttpActionResult GetAttendanceSchedules( int groupId )
         {
-            var currentUser = UserLoginService.GetCurrentUser();
+            var currentUser = GetCurrentUserLogin();
             if ( currentUser == null )
                 return StatusCode( HttpStatusCode.Unauthorized );
 
-            var group = new GroupService( _context ).Get( groupId );
+            var group = FindGroup( groupId );
             if ( group == null )
                 return NotFound();
 
-            // Check if the current user is a leader in this group
-            var isGroupLeader = new GroupMemberService( _context )
-                .Queryable()
-                .Any( gm => gm.GroupId == groupId
-                       && gm.PersonId == currentUser.Person.Id
-                       && gm.GroupRole.IsLeader == true
-                       && gm.GroupMemberStatus == GroupMemberStatus.Active );
+            var isGroupLeader = IsActiveGroupLeader( groupId, currentUser.Person.Id );
 
-            if ( !group.IsAuthorized( Rock.Security.Authorization.VIEW, currentUser.Person ) && !isGroupLeader )
+            // Active leaders, and people with Edit and Manage Members permission on the group (not through a group role).
+            if ( !isGroupLeader && !HasSecurityGrant( group, currentUser.Person ) )
                 return StatusCode( HttpStatusCode.Forbidden );
 
+            return AttendanceSchedulesResult( group );
+        }
+
+        // Runs once GetAttendanceSchedules allows the caller.
+        protected virtual IHttpActionResult AttendanceSchedulesResult( Group group )
+        {
             if ( group.Schedule == null )
                 return NotFound();
 
@@ -622,6 +624,42 @@ namespace org.secc.Rest.Controllers
             return Ok( sortedOccurrences );
         }
 
+        protected virtual UserLogin GetCurrentUserLogin() => UserLoginService.GetCurrentUser();
+
+        protected virtual Group FindGroup( int groupId ) => new GroupService( _context ).Get( groupId );
+
+        private bool IsActiveGroupLeader( int groupId, int personId ) => AnyGroupMember( GroupMemberServiceHelper.ActiveLeaderOf( groupId, personId ) );
+
+        protected virtual bool AnyGroupMember( Expression<Func<GroupMember, bool>> predicate ) => new GroupMemberService( _context ).Queryable().Any( predicate );
+
+        protected virtual bool Authorized( Rock.Security.ISecured entity, string action, Person person ) => Rock.Security.Authorization.Authorized( entity, action, person );
+
+        private bool HasSecurityGrant( Group group, Person person ) => GroupMemberServiceHelper.HasSecurityGrant( action => Authorized( group, action, person ) );
+
+        /// <summary>
+        /// The location the Group App records a group's attendance against, chosen the same way the Group App's
+        /// location endpoint (GroupAppGroupLocationController) chooses the address it shows: Meeting Location
+        /// first, then Home, then the group's first location; null when the group has none. Every location pick
+        /// in this controller uses it, so attendance, "did not meet" and self check-in land on the same occurrence.
+        /// </summary>
+        /// <remarks>
+        /// Never returns 0. The old pick selected the non-nullable LocationId before FirstOrDefault(), so a group
+        /// whose only location had no type got 0 and every "did not meet" and self check-in failed with an
+        /// AttendanceOccurrence -> Location foreign key error (ROCK-9170).
+        /// </remarks>
+        internal static int? GetGroupLocationId( Group group )
+        {
+            var meetingTypeId = Rock.Web.Cache.DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.GROUP_LOCATION_TYPE_MEETING_LOCATION.AsGuid() )?.Id;
+            var homeTypeId = Rock.Web.Cache.DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.GROUP_LOCATION_TYPE_HOME.AsGuid() )?.Id;
+
+            return group.GroupLocations
+                .OrderByDescending( l => meetingTypeId.HasValue && l.GroupLocationTypeValueId == meetingTypeId )
+                .ThenByDescending( l => homeTypeId.HasValue && l.GroupLocationTypeValueId == homeTypeId )
+                .ThenBy( l => l.Id )
+                .Select( l => ( int? ) l.LocationId )
+                .FirstOrDefault();
+        }
+
         internal List<GroupScheduleOccurence> GetListOfOccurrences( Group group )
         {
             RockContext rockContext = _context;
@@ -638,6 +676,8 @@ namespace org.secc.Rest.Controllers
 
             var occurrences = new List<GroupScheduleOccurence>();
 
+            var groupLocationId = GetGroupLocationId( group );
+
             if ( group.Schedule != null )
             {
                 if ( group.Schedule.ScheduleType == ScheduleType.Custom || group.Schedule.ScheduleType == ScheduleType.Named )
@@ -653,7 +693,7 @@ namespace org.secc.Rest.Controllers
                             OccurrenceDate = p,
                             GroupId = group.Id,
                             ScheduleId = group.ScheduleId,
-                            LocationId = group.GroupLocations.Any() ? ( int? ) group.GroupLocations.Select( l => l.LocationId ).FirstOrDefault() : null,
+                            LocationId = groupLocationId,
                             StartDateTime = group.Schedule.GetNextStartDateTime( p ),
                             DidNotMeet = false // Default value
                         } )
@@ -692,7 +732,7 @@ namespace org.secc.Rest.Controllers
                             OccurrenceDate = lastSchedule,
                             GroupId = group.Id,
                             ScheduleId = group.ScheduleId,
-                            LocationId = group.GroupLocations.Any() ? ( int? ) group.GroupLocations.Select( l => l.LocationId ).FirstOrDefault() : null,
+                            LocationId = groupLocationId,
                             StartDateTime = lastSchedule.Add( group.Schedule.WeeklyTimeOfDay ?? new TimeSpan( 0, 0, 0 ) ),
                             DidNotMeet = false // Default value
                         } );

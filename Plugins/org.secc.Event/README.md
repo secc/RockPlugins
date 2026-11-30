@@ -2,7 +2,7 @@
 
 > Southeast's custom event/registration blocks — calendar Lava, a heavily-customized registration entry/detail pair, QR event passes, SignNow signing, camp-placement import, and the Community Gives Back program.
 
-Last updated: 2026-09-21
+Last updated: 2026-11-05
 
 ## Overview
 
@@ -56,6 +56,18 @@ Category in Rock: **SECC > Event** (Community Gives Back blocks: **SECC > Commun
 `RegistrationEntry` (6,091 lines) and `RegistrationDetail` (2,799 lines) are large SECC-maintained
 copies of the corresponding stock Rock blocks; treat them as forks kept in sync with upstream.
 
+### Community Gives Back registration behavior
+
+- The School Selection step requires a school and sibling-group choice. If either is missing, the
+  visitor stays on that step with a warning instead of seeing an error. Schools with no sponsorships
+  left are not listed.
+- The school list and seat counts are loaded once when the visitor opens the page and kept for that
+  visit. Finish checks the school and sibling answer again against that list, but it does not re-count
+  seats, so a school can still be oversubscribed if several visitors register at the same time.
+- If the registration workflow reports an error, it is written to the Rock exception log. The visitor
+  still sees the Complete step when the workflow was saved, because a saved workflow already counts as
+  a registration. If nothing was saved, the visitor stays on the Confirmation step with an error.
+
 ### Camp Placement Import behavior
 
 - **Campers:** the import adds or restores memberships using the target group type's default role.
@@ -84,14 +96,6 @@ copies of the corresponding stock Rock blocks; treat them as forks kept in sync 
 
 *Noticed while documenting — not a full audit.*
 
-- **Security (low):** `EventPass` builds a public QR URL of the form
-  `…/GetQRCode.ashx?data={alternateId}` using each registrant's **person search-key** (alternate id),
-  read-only. The pass surfaces registrant identity for an event instance — confirm the page hosting
-  this block is access-controlled and that "Include Registrants on Waitlist" is intentional where set.
-- **Improvement:** `SignNow` recovers a missing `document_id` by regex-parsing
-  `Request.UrlReferrer` (an iOS workaround, per the inline comment). Referer is client-supplied and
-  can be absent/spoofed; the block already returns early when it can't recover the id, but this path
-  is worth keeping an eye on as SignNow's behavior changes.
 - **Improvement:** `RegistrationEntry` / `RegistrationDetail` are large forks of stock Rock blocks.
   When upgrading Rock, diff these against the upstream versions so SECC customizations aren't lost
   and upstream fixes are picked up.

@@ -16,6 +16,7 @@ using System;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web.Http;
@@ -28,6 +29,7 @@ using org.secc.LinkList.Utility;
 
 using Rock;
 using Rock.Data;
+using Rock.Model;
 
 namespace org.secc.LinkList.Rest.Controllers
 {
@@ -69,10 +71,8 @@ namespace org.secc.LinkList.Rest.Controllers
                 // ROCK-7164: external page view. Referer = the embedding page
                 // (far more useful than the API URL). Anonymous by design.
                 // ROCK-8881: the per-IP rate limit lives inside RecordView, so
-                // every caller is covered. Note it gates the analytics write
-                // only - the bag above has already been built, so this endpoint
-                // sheds no database work under a flood. See
-                // LinkListRateLimitPolicy.
+                // every caller is covered. It applies to the analytics write;
+                // the bag above is built first. See LinkListRateLimitPolicy.
                 if ( bag.Id.HasValue )
                 {
                     LinkListInteractionService.RecordView(
@@ -125,12 +125,10 @@ namespace org.secc.LinkList.Rest.Controllers
             // once the copy exceeds the cap. Peak memory is the cap plus one
             // 4 KB copy chunk either way.
             //
-            // This replaces a Content-Length gate that could not work on
-            // WebHost: System.Web.Http.WebHost wraps the body in
-            // SeekableBufferedRequestStream, which hardcodes CanSeek to true
-            // while leaving Length to fall through to HttpRequest.ContentLength
-            // (0 for chunked). So the header always computed to a value - and
-            // for the attack case, always to 0, which sailed past the cap.
+            // On WebHost, System.Web.Http.WebHost wraps the body in
+            // SeekableBufferedRequestStream, which reports CanSeek=true while
+            // Length falls through to HttpRequest.ContentLength (0 for chunked),
+            // so the stream's Length cannot be used to enforce the cap.
             //
             // Call this exactly once, and never mix in a separate
             // ReadAsStreamAsync consume: because CanSeek lies, a second
@@ -220,21 +218,222 @@ namespace org.secc.LinkList.Rest.Controllers
             return ok;
         }
 
+        /// <summary>
+        /// ROCK-9362: the editor's upload target for link files (PDF / JPG / PNG). Called
+        /// by Obsidian's uploadBinaryFile helper (baseUrl override), which appends
+        /// FileUploader.ashx-style query parameters that are ignored here, and reads
+        /// back <c>{ Guid, FileName }</c> (PascalCase, like FileUploader.ashx).
+        ///
+        /// Why not FileUploader.ashx: it enforces neither an extension allow-list nor
+        /// magic bytes, and it does not record who uploaded the file
+        /// (CreatedByPersonAliasId is NULL for its uploads in production), which
+        /// SaveList needs to stop an editor attaching someone else's file by guid.
+        /// FileUploader.ashx is NOT closed off, though: it accepts anyone with EDIT on
+        /// the type, i.e. the same staff who may upload here, and stores whatever they
+        /// send. Such a file can never be attached, only because
+        /// LinkListService.ValidateLinkFiles re-checks the uploader stamp and the
+        /// content on save - keep those re-checks.
+        ///
+        /// Rules (all server-side): signed in; EDIT on the Link List File type (admins,
+        /// Rock Edit Access, Staff Like Workers by default - checked before the body is
+        /// read); Content-Length within the cap; one file;
+        /// allowed extension, consistent reported MIME type, size cap, matching magic
+        /// bytes. The file is stored TEMPORARY with the uploader stamped; SaveList makes
+        /// it permanent once a saved link references it, and Rock Cleanup removes it
+        /// after a day otherwise. Content is copied to a MemoryStream before it is
+        /// handed to the provider, never the request stream (the 2026-08
+        /// storage-provider landmine audit: the Azure provider does not dispose it).
+        /// Errors are JSON <c>{ message }</c> with a 4xx status.
+        /// </summary>
+        [HttpPost]
+        [System.Web.Http.Route( "upload" )]
+        public HttpResponseMessage PostUpload()
+        {
+            var person = UserLoginService.GetCurrentUser( false )?.Person;
+            if ( person == null || !person.PrimaryAliasId.HasValue )
+            {
+                return UploadError( HttpStatusCode.Unauthorized, "Sign in to upload files." );
+            }
+
+            // Who may upload is the file type's EDIT permission, so it is managed on the
+            // type's security in Rock rather than in code. Checked (from the cache)
+            // before the body is parsed, so a refused caller costs no upload processing.
+            if ( Rock.Web.Cache.BinaryFileTypeCache.Get( SystemGuids.LinkListGuids.BinaryFileTypeLinkListFile.AsGuid() ) == null )
+            {
+                return UploadError( HttpStatusCode.InternalServerError,
+                    "File uploads are not set up on this server (the Link List File type is missing)." );
+            }
+            if ( !LinkListService.CanUploadLinkFiles( person ) )
+            {
+                return UploadError( HttpStatusCode.Forbidden,
+                    "You don't have permission to upload files. Link to the file's URL instead." );
+            }
+
+            var httpRequest = System.Web.HttpContext.Current?.Request;
+            if ( httpRequest == null )
+            {
+                return UploadError( HttpStatusCode.BadRequest, "No file was uploaded." );
+            }
+
+            // Checked BEFORE Files is touched (that parses the whole body). A chunked
+            // body reports 0 here and is bounded by the site's maxRequestLength.
+            if ( httpRequest.ContentLength > LinkListFiles.MaxFileSizeBytes + LinkListFiles.MultipartOverheadBytes )
+            {
+                return UploadError( HttpStatusCode.RequestEntityTooLarge,
+                    $"Files must be {LinkListFiles.MaxFileSizeBytes / ( 1024 * 1024 )} MB or smaller." );
+            }
+
+            var upload = httpRequest.Files.Count > 0 ? httpRequest.Files[0] : null;
+            if ( upload == null || upload.ContentLength <= 0 )
+            {
+                return UploadError( HttpStatusCode.BadRequest, "No file was uploaded." );
+            }
+
+            var fileName = LinkListFiles.CleanFileName( upload.FileName );
+            var error = LinkListFiles.ValidateMetadata( fileName, upload.ContentType, upload.ContentLength );
+            if ( error != null )
+            {
+                return UploadError( HttpStatusCode.BadRequest, error );
+            }
+
+            using ( var content = new System.IO.MemoryStream() )
+            {
+                upload.InputStream.CopyTo( content );
+                content.Position = 0;
+                if ( !LinkListFiles.MatchesSignature( fileName, LinkListFiles.ReadSignature( content ) ) )
+                {
+                    return UploadError( HttpStatusCode.BadRequest,
+                        $"'{fileName}' does not look like a {LinkListFiles.AllowedTypesDescription} file." );
+                }
+                content.Position = 0;
+
+                using ( var rockContext = new RockContext() )
+                {
+                    // The tracked entity (not the cache), which Rock's BinaryFile save
+                    // hook uses for the storage provider and its settings.
+                    var fileType = new BinaryFileTypeService( rockContext )
+                        .Get( SystemGuids.LinkListGuids.BinaryFileTypeLinkListFile.AsGuid() );
+                    if ( fileType == null )
+                    {
+                        return UploadError( HttpStatusCode.InternalServerError,
+                            "File uploads are not set up on this server (the Link List File type is missing)." );
+                    }
+
+                    var binaryFile = new BinaryFile
+                    {
+                        IsTemporary = true,
+                        BinaryFileTypeId = fileType.Id,
+                        BinaryFileType = fileType,
+                        FileName = fileName,
+                        // The allow-listed type, not the client-reported one.
+                        MimeType = LinkListFiles.GetContentType( fileName ),
+                        FileSize = content.Length,
+                        // An API request has no HttpContext "CurrentPerson", so Rock would
+                        // leave this NULL; SaveList relies on it (see summary).
+                        CreatedByPersonAliasId = person.PrimaryAliasId,
+                        ContentStream = content
+                    };
+                    new BinaryFileService( rockContext ).Add( binaryFile );
+                    rockContext.SaveChanges();
+
+                    var response = new HttpResponseMessage( HttpStatusCode.OK )
+                    {
+                        Content = new StringContent(
+                            JsonConvert.SerializeObject( new { Guid = binaryFile.Guid, FileName = binaryFile.FileName } ),
+                            Encoding.UTF8, "application/json" )
+                    };
+                    response.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
+                    return response;
+                }
+            }
+        }
+
+        private static HttpResponseMessage UploadError( HttpStatusCode status, string message )
+        {
+            return new HttpResponseMessage( status )
+            {
+                Content = new StringContent( JsonConvert.SerializeObject( new { message } ), Encoding.UTF8, "application/json" )
+            };
+        }
+
+        /// <summary>
+        /// ROCK-9362: serves an uploaded link file (PDF / JPG / PNG). This is the ONLY
+        /// way these files are served (to anyone but Rock admins): their BinaryFileType
+        /// requires view security with VIEW denied to everyone else, so GetFile.ashx
+        /// refuses them.
+        ///
+        /// The gate is the owning list's, applied by
+        /// <see cref="LinkListService.GetServableLinkFile"/>: a public list's files are
+        /// public; a private list's files are served only to someone who can edit the
+        /// list (the in-Rock preview); a file removed from the list stops being served
+        /// at once. Every refusal is a 404, matching Get(), so nothing is enumerable.
+        ///
+        /// The Content-Type comes from the extension allow-list (never the stored,
+        /// client-reported MIME type) and is pinned with nosniff, so a file can only
+        /// ever render as a PDF or an image. The provider stream is STREAMED, not
+        /// buffered (files run to <see cref="LinkListFiles.MaxFileSizeBytes"/>): both the
+        /// Database provider (a MemoryStream over bytes already loaded) and Azure (a blob
+        /// read stream) hand back a stream that doesn't depend on the RockContext, and
+        /// StreamContent disposes it when the response completes, so it can't leak (the
+        /// 2026-08 storage-provider landmine audit). It is read from a fresh entity
+        /// that is never saved, so its cached stream is never reused.
+        /// </summary>
+        [HttpGet]
+        [System.Web.Http.Route( "{listGuid:guid}/file/{fileGuid:guid}" )]
+        public HttpResponseMessage GetFile( Guid listGuid, Guid fileGuid )
+        {
+            using ( var rockContext = new RockContext() )
+            {
+                var service = new LinkListService( rockContext );
+                // The forms-auth cookie still identifies a signed-in editor on this
+                // anonymous endpoint. Only a private list's preview needs it, so the
+                // lookup is deferred: a public file costs no login query.
+                var binaryFile = service.GetServableLinkFile( listGuid, fileGuid,
+                    () => UserLoginService.GetCurrentUser( false )?.Person, out var isPublic );
+                if ( binaryFile == null )
+                {
+                    return new HttpResponseMessage( HttpStatusCode.NotFound );
+                }
+
+                var stream = binaryFile.ContentStream;
+                if ( stream == null )
+                {
+                    // Azure returns no stream when the blob is missing.
+                    return new HttpResponseMessage( HttpStatusCode.NotFound );
+                }
+
+                var response = new HttpResponseMessage( HttpStatusCode.OK )
+                {
+                    // Owns and disposes the stream once the body is sent.
+                    Content = new StreamContent( stream )
+                };
+                response.Content.Headers.ContentType =
+                    new MediaTypeHeaderValue( LinkListFiles.GetContentType( binaryFile.FileName ) );
+                response.Content.Headers.ContentDisposition = new ContentDispositionHeaderValue( "inline" )
+                {
+                    FileNameStar = binaryFile.FileName
+                };
+                response.Headers.Add( "X-Content-Type-Options", "nosniff" );
+
+                // Public: short shared caching, so taking a list private (or removing
+                // the file) takes effect within minutes. Private preview: never cached.
+                response.Headers.CacheControl = isPublic
+                    ? new CacheControlHeaderValue { Public = true, MaxAge = TimeSpan.FromMinutes( 5 ) }
+                    : new CacheControlHeaderValue { Private = true, NoStore = true };
+                return response;
+            }
+        }
+
         // ROCK-8881: X-Forwarded-For-aware client IP. Web API exposes the
         // ambient request via the MS_HttpContext property; the server variables
-        // go to ClientIpResolver, which is DNS-free and rejects anything that
-        // does not parse as an address.
+        // go to ClientIpResolver, which makes no DNS lookups and returns only
+        // values that parse as an IP address. The value can come from the
+        // client-supplied X-Forwarded-For header, so use it only for analytics
+        // and rate limiting, not for access decisions.
         //
-        // Deliberately NOT WebRequestHelper.GetClientIpAddress: that wrapper
-        // does a synchronous DNS lookup plus an ExceptionLog write whenever the
-        // address is blank or "::1", both of which an anonymous caller can
-        // trigger at will on these endpoints. See ClientIpResolver.
-        //
-        // NOTE: a well-formed XFF value is still trusted without a
-        // trusted-proxy allowlist, so this remains client-spoofable. The rate
-        // limiter that consumes it is best-effort by design and bounds its own
-        // keyspace precisely because this input is untrusted; see
-        // LinkListRateLimitPolicy for the accepted residual-risk discussion.
+        // Don't use WebRequestHelper.GetClientIpAddress here: it does a
+        // synchronous DNS lookup and an ExceptionLog write when the address is
+        // blank or "::1". See ClientIpResolver.
         private string GetClientIp()
         {
             try

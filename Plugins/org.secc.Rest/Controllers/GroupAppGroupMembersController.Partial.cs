@@ -16,6 +16,7 @@ using System;
 using System.Collections.Generic;
 using System.Data.Entity;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Net;
 using System.Web.Http;
 using org.secc.Rest.Models;
@@ -36,9 +37,14 @@ namespace org.secc.Rest.Controllers
         private readonly PersonService _personService;
         private readonly RockContext _context;
 
-        public GroupAppGroupMembersController()
+        public GroupAppGroupMembersController() : this( new RockContext() )
         {
-            _context = new RockContext();
+        }
+
+        // The tests pass a context that never connects.
+        protected GroupAppGroupMembersController( RockContext context )
+        {
+            _context = context;
             _definedValueService = new DefinedValueService( _context );
             _groupService = new GroupService( _context );
             _groupMemberService = new GroupMemberService( _context );
@@ -54,35 +60,33 @@ namespace org.secc.Rest.Controllers
         [System.Web.Http.Route( "api/GroupApp/GetGroupMembers/{groupId}" )]
         public IHttpActionResult GetGroupMembers( int groupId )
         {
-            var currentUser = UserLoginService.GetCurrentUser();
+            var currentUser = GetCurrentUserLogin();
 
             if ( currentUser == null )
             {
                 return StatusCode( HttpStatusCode.Unauthorized );
             }
 
-            var group = _groupService.Get( groupId );
+            var group = FindGroup( groupId );
             if ( group == null )
             {
                 return NotFound();
             }
 
-            bool isGroupMember = _groupMemberService.Queryable()
-                .Any( gm => gm.GroupId == group.Id
-                    && gm.PersonId == currentUser.Person.Id
-                    && gm.IsArchived == false
-                    && gm.GroupMemberStatus == GroupMemberStatus.Active );
+            bool isGroupMember = IsActiveGroupMember( group.Id, currentUser.Person.Id );
 
-            if ( isGroupMember || group.IsAuthorized( Rock.Security.Authorization.VIEW, currentUser.Person ) )
+            // Active members, and people with Edit and Manage Members permission on the group (not through a group role).
+            if ( isGroupMember || HasSecurityGrant( group, currentUser.Person ) )
             {
                 var groupMemberServiceHelper = new GroupMemberServiceHelper( _context );
 
                 // For table-based groups this is the caller's own table; a caller with no
                 // table (not a member, or TableNumber blank) sees nothing.
-                var scope = groupMemberServiceHelper.GetScopedGroupMembers( group, currentUser.Person );
+                var scope = GetScopedGroupMembers( groupMemberServiceHelper, group, currentUser.Person );
                 if ( !scope.SenderHasScope )
                 {
-                    return Ok( GroupMemberServiceHelper.NotAssignedToTableMessage );
+                    // A flag the app can test, rather than a bare message string.
+                    return Ok( new { NotAssignedToTable = true, Message = GroupMemberServiceHelper.NotAssignedToTableMessage } );
                 }
 
                 var groupMembers = scope.Members;
@@ -108,7 +112,8 @@ namespace org.secc.Rest.Controllers
                         Name = person.FullName,
                         GroupRole = groupMember.GroupRole.IsLeader ? "Leader" : "Member",
                         Status = isCurrentUserLeader ? groupMember.GroupMemberStatus.ToString() : null,
-                        Address = isCurrentUserLeader ? familyGroup.GroupLocations
+                        // A person with no family (a data anomaly) has no address; don't fail the roster.
+                        Address = isCurrentUserLeader ? familyGroup?.GroupLocations
                             .FirstOrDefault( gl => gl.GroupLocationTypeValueId == homeLocationTypeId )
                             ?.Location.GetFullStreetAddress() : null,
                         Email = isCurrentUserLeader ? person.Email : null,
@@ -370,6 +375,16 @@ namespace org.secc.Rest.Controllers
                 return BadRequest( "Invalid request. Please provide a valid First Name and Last Name and/or a valid Date of Birth, Email, or Mobile Number." );
             }
 
+            // Table-based groups: the new member joins the caller's table. A caller with no table
+            // would add someone no table can see, so no one may add without a table, staff with
+            // a security grant included (they can place members at a table in Rock). This also
+            // matches GetGroupMembers, which tells the app to hide Add Member for such a caller.
+            var scope = new GroupMemberServiceHelper( _context ).GetScopedGroupMembers( group, currentUser.Person, loadMembers: false );
+            if ( !scope.SenderHasScope )
+            {
+                return BadRequest( GroupMemberServiceHelper.NotAssignedToTableMessage );
+            }
+
             Person person = null;
 
             var phoneNumber = personToAdd.MobileNumber.IsNullOrWhiteSpace() ? null : personToAdd.MobileNumber.AsNumeric();
@@ -438,6 +453,19 @@ namespace org.secc.Rest.Controllers
             // is person already in the group?            
             var groupMember = _groupMemberService.GetByGroupId( groupId ).Where( gm => gm.PersonId == person.Id && gm.IsArchived == false ).FirstOrDefault();
 
+            // Someone already seated at another table stays there: moving them would let one
+            // table leader pull members away from another table. A blank table is claimed.
+            if ( groupMember != null && scope.IsTableBased )
+            {
+                groupMember.LoadAttributes();
+                var existingTable = groupMember.GetAttributeValue( "TableNumber" );
+                if ( existingTable.IsNotNullOrWhiteSpace()
+                    && !string.Equals( existingTable.Trim(), scope.TableNumber, StringComparison.Ordinal ) )
+                {
+                    return BadRequest( $"{person.FullName} is already in this group at another table." );
+                }
+            }
+
             // create a new group member
             if ( groupMember == null )
             {
@@ -455,13 +483,10 @@ namespace org.secc.Rest.Controllers
                 _context.SaveChanges();
             }
 
-            // Table-based groups: the new member joins the caller's table. A caller with no
-            // table leaves TableNumber unset rather than writing a blank value.
-            var callerTableNumber = new GroupMemberServiceHelper( _context ).GetScopedGroupMembers( group, currentUser.Person ).TableNumber;
-            if ( callerTableNumber != null )
+            if ( scope.TableNumber != null )
             {
                 groupMember.LoadAttributes();
-                groupMember.SetAttributeValue( "TableNumber", callerTableNumber );
+                groupMember.SetAttributeValue( "TableNumber", scope.TableNumber );
                 groupMember.SaveAttributeValues();
             }
 
@@ -511,13 +536,9 @@ namespace org.secc.Rest.Controllers
                 var members = scope.Members;
                 if ( !scope.SenderHasScope )
                 {
-                    // Staff who hold EDIT + MANAGE_MEMBERS through Rock security (not a group
-                    // role) oversee the whole group, so a caller with no table falls back to the
-                    // full roster. Authorization.Authorized skips Group.IsAuthorized's group-role
-                    // grant, so a table leader with a blank TableNumber still gets the 400.
-                    var hasSecurityGrant = Rock.Security.Authorization.Authorized( group, Rock.Security.Authorization.EDIT, currentUser.Person )
-                        && Rock.Security.Authorization.Authorized( group, Rock.Security.Authorization.MANAGE_MEMBERS, currentUser.Person );
-                    if ( !hasSecurityGrant )
+                    // Staff with a security grant fall back to the full roster; a table leader
+                    // with a blank TableNumber still gets the 400.
+                    if ( !HasSecurityGrant( group, currentUser.Person ) )
                     {
                         return BadRequest( GroupMemberServiceHelper.NotAssignedToTableMessage );
                     }
@@ -566,6 +587,21 @@ namespace org.secc.Rest.Controllers
             }
 
         }
+
+        protected virtual UserLogin GetCurrentUserLogin() => UserLoginService.GetCurrentUser();
+
+        protected virtual Group FindGroup( int groupId ) => _groupService.Get( groupId );
+
+        private bool IsActiveGroupMember( int groupId, int personId ) => AnyGroupMember( GroupMemberServiceHelper.ActiveMemberOf( groupId, personId ) );
+
+        protected virtual bool AnyGroupMember( Expression<Func<GroupMember, bool>> predicate ) => _groupMemberService.Queryable().Any( predicate );
+
+        protected virtual bool Authorized( Rock.Security.ISecured entity, string action, Person person ) => Rock.Security.Authorization.Authorized( entity, action, person );
+
+        private bool HasSecurityGrant( Group group, Person person ) => GroupMemberServiceHelper.HasSecurityGrant( action => Authorized( group, action, person ) );
+
+        protected virtual ScopedGroupMembers GetScopedGroupMembers( GroupMemberServiceHelper helper, Group group, Person person )
+            => helper.GetScopedGroupMembers( group, person );
     }
 
     public class GroupAppAddGroupMember
@@ -625,12 +661,53 @@ namespace org.secc.Rest.Controllers
         }
 
         /// <summary>
+        /// True when the person holds EDIT + MANAGE_MEMBERS on the group through Rock security
+        /// rather than a group role, given <paramref name="isAuthorized"/>: whether the person is
+        /// authorized for an action on the group. The controllers pass Authorization.Authorized,
+        /// which skips Group.IsAuthorized's group-role grant, so a table leader with a blank
+        /// TableNumber does not qualify. Such staff oversee the whole group, so they may remove
+        /// members without a table (adding still needs one; see AddGroupMembers).
+        /// </summary>
+        internal static bool HasSecurityGrant( Func<string, bool> isAuthorized )
+        {
+            return isAuthorized( Rock.Security.Authorization.EDIT )
+                && isAuthorized( Rock.Security.Authorization.MANAGE_MEMBERS );
+        }
+
+        /// <summary>
+        /// Rows for an active, unarchived membership of <paramref name="personId"/> in <paramref name="groupId"/>.
+        /// </summary>
+        internal static Expression<Func<GroupMember, bool>> ActiveMemberOf( int groupId, int personId )
+        {
+            return gm => gm.GroupId == groupId
+                && gm.PersonId == personId
+                && gm.IsArchived == false
+                && gm.GroupMemberStatus == GroupMemberStatus.Active;
+        }
+
+        /// <summary>
+        /// Rows for an active membership of <paramref name="personId"/> in <paramref name="groupId"/>
+        /// in a leader role.
+        /// </summary>
+        internal static Expression<Func<GroupMember, bool>> ActiveLeaderOf( int groupId, int personId )
+        {
+            return gm => gm.GroupId == groupId
+                && gm.PersonId == personId
+                && gm.GroupRole.IsLeader == true
+                && gm.GroupMemberStatus == GroupMemberStatus.Active;
+        }
+
+        /// <summary>
         /// Gets the members of <paramref name="group"/> that <paramref name="currentPerson"/> may
         /// see and communicate with. For a table-based group that is the current person's own
         /// table, matched case-sensitively (surrounding whitespace ignored) on the TableNumber group
         /// member attribute; a current person with no table gets an empty scope.
         /// </summary>
-        public ScopedGroupMembers GetScopedGroupMembers( Group group, Person currentPerson )
+        /// <param name="loadMembers">
+        /// False to resolve only <see cref="ScopedGroupMembers.IsTableBased"/> and
+        /// <see cref="ScopedGroupMembers.TableNumber"/>, leaving Members empty.
+        /// </param>
+        public ScopedGroupMembers GetScopedGroupMembers( Group group, Person currentPerson, bool loadMembers = true )
         {
             if ( group == null )
             {
@@ -651,7 +728,10 @@ namespace org.secc.Rest.Controllers
 
             if ( !scope.IsTableBased )
             {
-                scope.Members = OrderForRoster( members.ToList() );
+                if ( loadMembers )
+                {
+                    scope.Members = OrderForRoster( members.ToList() );
+                }
                 return scope;
             }
 
@@ -678,6 +758,10 @@ namespace org.secc.Rest.Controllers
             }
 
             scope.TableNumber = tableNumber.Trim();
+            if ( !loadMembers )
+            {
+                return scope;
+            }
 
             // Only the TableNumber attribute(s) that actually apply to this group's members,
             // not every attribute in the system that happens to share the key.

@@ -15,8 +15,10 @@ opportunity-search variant kept in source but excluded from the packaged plugin.
 
 - **Packaged plugin:** `SignupWizard.plugin` (built by `BuildPlugin.ps1`, zipped via 7-Zip)
 - **Root namespace:** `org.secc.Connection`
-- **Build model:** No `.csproj` / compiled assembly — block code-behind (`.ascx.cs`) compiles in
-  RockWeb; the plugin ships markup + Lava only.
+- **Build model:** No plugin `.csproj` or compiled assembly — block code-behind (`.ascx.cs`)
+  compiles in RockWeb; the plugin ships markup + Lava only. `org.secc.Connection.Tests.csproj` at the
+  plugin root is a test project only: it compiles the Volunteer Signup Form - Connections code-behind
+  for its tests and is not packaged or deployed.
 - **Deploys to:** `RockWeb/Plugins/org_secc/Connection/` (block `.ascx`/`.ascx.cs`, Lava templates,
   CSS)
 
@@ -32,6 +34,8 @@ opportunity-search variant kept in source but excluded from the packaged plugin.
   CardPage.lava       / CardPage/            Single-page card-panel output
   CardWizard.lava     / CardWizard/          Animated left-to-right card output (Single/Multiple mode)
 BuildPlugin.ps1                              Packages /org_secc into SignupWizard.plugin
+org.secc.Connection.Tests.csproj             Test project (xUnit): links VolunteerSignupFormConnections.ascx.cs
+/org.secc.Connection.Tests/                  Tests and a test-only partial declaring the block's controls
 ```
 
 ## Components
@@ -57,6 +61,10 @@ Category in Rock: **SECC > Connection**.
 | **Lava** | code | Output template; defaults to a switch that `include`s `VolunteerGenius`, `CardPage`, or `CardWizard`. |
 | **Enable Debug** | bool (default false) | Show available Lava merge fields. |
 
+If the connection opportunity (or group) chosen in **Settings** is later deleted, the wizard shows a
+warning ("This signup isn't configured: its connection opportunity no longer exists.") instead of
+rendering, and the settings panel still opens so an admin can pick a new one (issue #57).
+
 **Volunteer Signup Form - Connections** — standard block attributes:
 
 | Setting | Type | Notes |
@@ -70,6 +78,23 @@ Category in Rock: **SECC > Connection**.
 | **UrlKeys** / **FormKeys** | text (CSV) | Group-member attribute keys set from the URL / shown as edit controls. |
 | Display Add Another | bool (default false) | Show "Connect and Add Another". |
 | Comment label text / Comments Required | text / bool | Comment box label and requirement. |
+
+#### How a signup is placed
+
+- Signups are taken only when the opportunity and its connection type are both active. Otherwise
+  the form shows "This opportunity isn't taking signups right now." (or "The requested opportunity
+  does not exist." when there is no such opportunity) and Connect creates nothing.
+- Each request's group and role come from the link: `GroupId` with `GroupTypeRoleId` or
+  `GroupTypeRole` (a role Guid; the group type's default role when neither is given), or the
+  `RoleRequests` JSON, whose entries carry `GroupId` with `GroupTypeRoleId` or `GroupTypeRole`.
+- A request is placed (`AssignedGroup`, role and member status set) only when the group is active,
+  not archived, not a role group, and its group type plus the requested role match one of the
+  opportunity's group configs. The member status comes from that config. The group must also be on
+  the opportunity's group list, unless any of the opportunity's group configs for that group type
+  (for any role) has **Use All Groups of This Type** set to Yes.
+- Otherwise the request is still created, with no group, role or member status.
+- **Signup-Blocking Requirement Types** and group member attribute values apply only to placed
+  requests.
 
 #### How `UrlKeys` values reach a connection request
 
@@ -88,7 +113,9 @@ the `RoleRequests` collection before the form binds. Two details matter:
   over the same key spelled differently in the block setting.
 
 A key must also exist as an attribute on the target group member, and hold a non-empty value, to be
-applied — see `AddGroupMemberAttributes` in `VolunteerSignupFormConnections.ascx.cs`.
+applied — see `AddGroupMemberAttributes` in `VolunteerSignupFormConnections.ascx.cs`. Member
+attribute values, from the link or the form, are written to a request only when that request gets a
+placement group; a request created without a group carries none.
 
 **Connection Opportunity Search** — `Lava Template`, `Enable Debug`, `Enable Campus Context`,
 `Set Page Title`, `Display Name/Campus/Attribute Filters`, `Detail Page` (linked page),
@@ -107,34 +134,28 @@ per-partition-type partials (`CardCampus`, `CardDefinedType`, `CardRole`, `CardS
 | `CardPage.lava` | Single page of card panels (best for 1–2 partitions). |
 | `CardWizard.lava` | Animated left-to-right cards; `CardWizardMode` `Single` or `Multiple` (default `Single`). |
 
+In the `CardWizard/` card partials, a card is a link when its partition is unlimited (its count is
+blank or `!`, so `Limit` is null) or still has spots left. A full card shows "Full" and is not a
+link.
+
+Some prod wizards include their own copies of these partials from `Content/Lava/Shine`,
+`Content/Lava/24HoursofPrayer` and `Content/Lava/18DaysofPrayer` (`CardWizard/`). Those live on the
+Content share and are copied there by hand, so a change to the partials here has to be made there too.
+
 ## Dependencies & Integrations
 
 - **Rock:** `RockContext`, connection model (`ConnectionRequest`, `ConnectionOpportunity`,
-  `ConnectionType`), `PersonService` (`FindPersons`, `SaveNewPerson`), `GroupService`,
-  `GroupTypeRoleService`, `ScheduleService`, defined types/values, `HistoryService`, the Rock
-  block/Lava framework, campus context.
-- **Cross-plugin:** [org.secc.PersonMatch](../org.secc.PersonMatch/README.md) — the form loads it
-  **reflectively** (`org.secc.PersonMatch.Extension.GetByMatch`) for person matching, falling back
-  to `PersonService.FindPersons` when the assembly isn't present.
-- No third-party APIs.
+  `ConnectionType`), `PersonService` (`FindPersons`, `SaveNewPerson`, `AddPersonToFamily`),
+  `GroupMemberService`, `GroupService`, `GroupTypeRoleService`, `ScheduleService`,
+  `SecuritySettingsService` (account protection profiles ignored for duplicate matching), defined
+  types/values, `HistoryService`, the Rock block/Lava framework, campus context.
+- No cross-plugin dependencies (an earlier reflective call into `org.secc.PersonMatch` never ran and
+  was removed) and no third-party APIs.
 
 ## Observations
 
 *Noticed while documenting — not a full audit.*
 
-- **Security (medium):** *Volunteer Signup Form - Connections* is a public-facing block that, on
-  submit, will **create a new `Person` and a `ConnectionRequest`** when no match is found
-  (`PersonService.SaveNewPerson` at `VolunteerSignupFormConnections.ascx.cs:405`). Person matching
-  uses name + email/birthdate, so unauthenticated form posts can both enumerate-by-side-effect and
-  add records. Confirm the page is intended for anonymous use, and consider spam/rate protection
-  (e.g. CAPTCHA) — worth confirming.
-- **Security (low):** The form sets group-member attributes from URL parameters via the `UrlKeys`
-  setting (`PageParameter(urlKey)`). Only keys the admin lists are honored, but those values are
-  attacker-controllable in the link; review which attributes are exposed this way. Note this applies
-  to `CardWizard` JSON signups too, not only to plain-URL links — the merge described under
-  [How `UrlKeys` values reach a connection request](#how-urlkeys-values-reach-a-connection-request)
-  runs on every request. The JSON in the same link is equally attacker-editable, so this widens no
-  trust boundary, but it does mean a listed key can be supplied on any signup URL.
 - **Improvement:** Several services are constructed with their own `new RockContext()` inline
   (e.g. `GroupTypeRoleService`, `ScheduleService`, `DefinedTypeService`) rather than reusing one
   per request, so a single render/bind can spin up multiple contexts. Acceptable, but tidy-able.
@@ -149,11 +170,28 @@ per-partition-type partials (`CardCampus`, `CardDefinedType`, `CardRole`, `CardS
   rather than editing the defaults, as the in-code default comment advises.
 - To change registrant capture, person matching, or `ConnectionRequest` creation, edit
   `VolunteerSignupFormConnections.ascx.cs` (`btnConnect_Click`).
-- Person-matching behavior lives in [org.secc.PersonMatch](../org.secc.PersonMatch/README.md); this
-  plugin only calls into it reflectively.
+- Person matching runs in two steps. `PersonService.FindPersons` (name + email, filtered to the
+  entered birthdate when the picker is shown) reuses a person only when there is exactly one match
+  with the entered email. When that fails — typically a parent signing up a child with the parent's
+  own email — `FindHouseholdMember` looks in the families of whoever owns the entered email
+  (email only; a phone number is not private enough for an anonymous form) for the entered name,
+  preferring an exact birthdate, then none on file, then a likely typo (identical copies on the
+  exact tier reuse the oldest); people whose account protection profile Rock ignores for duplicate
+  detection are never reused, and High/Extreme never are whatever that setting says. With no hit, a minor is
+  added to the owning adults' family with the child role when the adults share one family, someone
+  there has the last name, nobody has the first name, and no one anywhere in Rock has that name and
+  birthdate; otherwise a new family is created as before. A minor entered with someone else's email
+  never gets that email or phone (the parent's phone on the child is what makes family check-in
+  show a second family); the parent's contact info goes into the request comments instead. For a
+  person matched by name and email, `SavePhone` adds a number only when none of that type is on
+  file and never replaces one (only the signed-in person may change their own) — SECC keeps the
+  account-protection duplicate-ignore list empty on purpose, so this is the guard against an
+  anonymous post redirecting someone's mobile.
+- Placement rules live in `ResolvePlacement`; the per-request build (placement, then the
+  signup-blocking requirement check, then member attribute values) is `BuildConnectionRequest`.
 - Re-package with `BuildPlugin.ps1` (Windows + 7-Zip) — note it intentionally excludes
   `ConnectionOpportunitySearch.ascx*` from the `.plugin`.
 - If a URL-supplied attribute value isn't landing on the connection request, check the merge in the
   `RoleRequests` getter and the apply step in `AddGroupMemberAttributes` — a key has to survive both.
 
-Last updated: 2026-08-21
+Last updated: 2026-11-13

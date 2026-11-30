@@ -32,7 +32,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using System.Reflection;
 using System.Web.UI;
 using System.Web.UI.WebControls;
 using Rock;
@@ -112,8 +111,7 @@ namespace org.secc.Connection
                         roleRequest.GroupTypeRoleId = PageParameter( "GroupTypeRoleId" ).AsInteger();
                         if ( roleRequest.GroupTypeRoleId == 0 && PageParameter( "GroupTypeRole" ).AsGuidOrNull().HasValue )
                         {
-                            GroupTypeRoleService groupTypeRoleService = new GroupTypeRoleService( new RockContext() );
-                            roleRequest.GroupTypeRoleId = groupTypeRoleService.Get( PageParameter( "GroupTypeRole" ).AsGuid() ).Id;
+                            roleRequest.GroupTypeRoleId = LoadGroupTypeRole( PageParameter( "GroupTypeRole" ).AsGuid() ).Id;
                         }
                         _roleRequests.Add( roleRequest );
                     }
@@ -166,20 +164,18 @@ namespace org.secc.Connection
                 // Handle any situation where we have a 0 role id
                 if ( _roleRequests.Any( rr => rr.GroupId > 0 && rr.GroupTypeRoleId == 0 ) )
                 {
-                    GroupService groupService = new GroupService( new RockContext() );
                     foreach ( var roleRequest in _roleRequests )
                     {
 
                         if ( roleRequest.GroupId > 0 && roleRequest.GroupTypeRole.AsGuidOrNull().HasValue )
                         {
-                            GroupTypeRoleService groupTypeRoleService = new GroupTypeRoleService( new RockContext() );
-                            roleRequest.GroupTypeRoleId = groupTypeRoleService.Get( roleRequest.GroupTypeRole.AsGuid() ).Id;
+                            roleRequest.GroupTypeRoleId = LoadGroupTypeRole( roleRequest.GroupTypeRole.AsGuid() ).Id;
                         }
 
                         // Get the Default role from this group
                         if ( roleRequest.GroupId > 0 && roleRequest.GroupTypeRoleId == 0 )
                         {
-                            Group group = groupService.Get( roleRequest.GroupId );
+                            Group group = new GroupService( new RockContext() ).Get( roleRequest.GroupId );
                             if ( group != null && group.GroupType.DefaultGroupRoleId.HasValue )
                             {
                                 roleRequest.GroupTypeRoleId = group.GroupType.DefaultGroupRoleId.Value;
@@ -289,18 +285,21 @@ namespace org.secc.Connection
             lRequirementBlockMessage.Text = string.Empty;
             lRequirementBlockMessage.Visible = false;
 
-            using ( var rockContext = new RockContext() )
+            using ( var rockContext = CreateRockContext() )
             {
-                var opportunityService = new ConnectionOpportunityService( rockContext );
                 var connectionRequestService = new ConnectionRequestService( rockContext );
                 var personService = new PersonService( rockContext );
 
                 // Get the opportunity and default status
                 int opportunityId = PageParameter( "OpportunityId" ).AsInteger();
-                var opportunity = opportunityService
-                    .Queryable()
-                    .Where( o => o.Id == opportunityId )
-                    .FirstOrDefault();
+                var opportunity = LoadOpportunity( rockContext, opportunityId );
+
+                if ( !IsOpenForSignup( opportunity ) )
+                {
+                    pnlSignup.Visible = false;
+                    ShowError( "Incorrect Opportunity Type", opportunity == null ? "The requested opportunity does not exist." : "This opportunity isn't taking signups right now." );
+                    return;
+                }
 
                 int defaultStatusId = opportunity.ConnectionType.ConnectionStatuses
                     .Where( s => s.IsDefault )
@@ -308,7 +307,7 @@ namespace org.secc.Connection
                     .FirstOrDefault();
 
                 // If opportunity is valid and has a default status
-                if ( opportunity != null && defaultStatusId > 0 )
+                if ( defaultStatusId > 0 )
                 {
                     Person person = null;
 
@@ -317,9 +316,16 @@ namespace org.secc.Connection
                     // submit — an existing on-file birthday is never touched.
                     bool birthDateFilledFromForm = false;
 
+                    // Set when the registrant was entered with someone else's email (a parent signing up a
+                    // child), so the parent's phone and email are not copied onto the child.
+                    bool enteredForHouseholdMember = false;
+                    int? householdFamilyId = null;
+                    bool contactOwnerFound = false;
+
                     string firstName = tbFirstName.Text.Trim();
                     string lastName = tbLastName.Text.Trim();
-                    DateTime? birthdate = bpBirthdate.SelectedDate;
+                    // A hidden picker still holds the value ShowDetail prefilled from the current person.
+                    DateTime? birthdate = bpBirthdate.Visible ? bpBirthdate.SelectedDate : null;
                     string email = tbEmail.Text.Trim();
                     int? campusId = cpCampus.SelectedCampusId;
 
@@ -336,7 +342,7 @@ namespace org.secc.Connection
                     else if ( CurrentPerson != null &&
                       CurrentPerson.LastName.Equals( lastName, StringComparison.OrdinalIgnoreCase ) &&
                       ( CurrentPerson.NickName.Equals( firstName, StringComparison.OrdinalIgnoreCase ) || CurrentPerson.FirstName.Equals( firstName, StringComparison.OrdinalIgnoreCase ) ) &&
-                      CurrentPerson.Email.Equals( email, StringComparison.OrdinalIgnoreCase ) )
+                      string.Equals( CurrentPerson.Email, email, StringComparison.OrdinalIgnoreCase ) )
                     {
                         // If the name and email entered are the same as current person (wasn't changed), use the current person
                         person = personService.Get( CurrentPerson.Id );
@@ -344,28 +350,10 @@ namespace org.secc.Connection
 
                     else
                     {
-                        List<Person> personMatches = new List<Person>();
-                        if ( Assembly.GetExecutingAssembly().GetReferencedAssemblies()
-                            .FirstOrDefault( c => c.FullName == "org.secc.PersonMatch" ) != null )
+                        var personMatches = personService.FindPersons( firstName, lastName, email ).ToList();
+                        if ( bpBirthdate.Visible )
                         {
-                            var assembly = Assembly.Load( "org.secc.PersonMatch" );
-                            if ( assembly != null )
-                            {
-                                Type type = assembly.GetExportedTypes().Where( et => et.FullName == "org.secc.PersonMatch.Extension" ).FirstOrDefault();
-                                if ( type != null )
-                                {
-                                    var matchMethod = type.GetMethod( "GetByMatch" );
-                                    personMatches = ( ( IEnumerable<Person> ) matchMethod.Invoke( null, new object[] { personService, firstName, lastName, birthdate, email, null, null, null } ) ).ToList();
-                                }
-                            }
-                        }
-                        else
-                        {
-                            personMatches = personService.FindPersons( firstName, lastName, email ).ToList();
-                            if ( bpBirthdate.Visible )
-                            {
-                                personMatches = personMatches.Where( p => p.BirthDate == birthdate ).ToList();
-                            }
+                            personMatches = personMatches.Where( p => p.BirthDate == birthdate ).ToList();
                         }
 
                         if ( personMatches.Count() == 1 &&
@@ -374,6 +362,19 @@ namespace org.secc.Connection
                         {
                             // If one person with same name and email address exists, use that person
                             person = personMatches.First();
+                        }
+                        else
+                        {
+                            // A parent signing up a child usually enters their own email, so the match above
+                            // fails for the child. Look for the child in the parent's family before creating
+                            // anyone, or a duplicate is created in a family of its own carrying the parent's
+                            // phone and family check-in shows it as a second family.
+                            person = FindHouseholdMember( rockContext, firstName, lastName, birthdate, email, out householdFamilyId, out contactOwnerFound );
+
+                            // No email or phone typed into the form is written onto someone reached through
+                            // their family, whatever email they have on file. A birthdate is still filled in
+                            // when they have none (ROCK-8790, below) so the requirement gate can evaluate it.
+                            enteredForHouseholdMember = person != null;
                         }
                     }
 
@@ -384,13 +385,26 @@ namespace org.secc.Connection
                         var dvcConnectionStatus = DefinedValueCache.Get( GetAttributeValue( "ConnectionStatus" ).AsGuid() );
                         var dvcRecordStatus = DefinedValueCache.Get( GetAttributeValue( "RecordStatus" ).AsGuid() );
 
+                        // A minor entered with a parent's contact info belongs in the parent's family
+                        bool isMinor = birthdate.HasValue && birthdate.Value > RockDateTime.Today.AddYears( -18 );
+                        bool addToHousehold = householdFamilyId.HasValue && isMinor;
+
+                        // Even without a single family to join (email on adults in two families, a different
+                        // last name, an ambiguous name), a minor entered with someone else's email never gets
+                        // that email or phone: the parent's phone on the child is what makes family check-in
+                        // show a second family.
+                        bool withholdContactInfo = addToHousehold || ( contactOwnerFound && isMinor );
+
                         person = new Person();
                         person.FirstName = firstName;
                         person.LastName = lastName;
                         person.IsEmailActive = true;
                         person.SetBirthDate( birthdate );
                         birthDateFilledFromForm = birthdate.HasValue;
-                        person.Email = email;
+                        if ( !withholdContactInfo )
+                        {
+                            person.Email = email;
+                        }
                         person.EmailPreference = EmailPreference.EmailAllowed;
                         person.RecordTypeValueId = DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.PERSON_RECORD_TYPE_PERSON.AsGuid() ).Id;
                         if ( dvcConnectionStatus != null )
@@ -402,7 +416,22 @@ namespace org.secc.Connection
                             person.RecordStatusValueId = dvcRecordStatus.Id;
                         }
 
-                        PersonService.SaveNewPerson( person, rockContext, campusId, false );
+                        if ( addToHousehold )
+                        {
+                            // This commits the child into the family before the requirement gate below runs,
+                            // as SaveNewPerson always has: the gate needs a saved person and Rock has no clean
+                            // person delete. A blocked signup therefore leaves the child in the family with the
+                            // birthdate reverted; FindHouseholdMember's no-birthdate tier picks them back up on
+                            // a corrected resubmit.
+                            var childRoleId = GroupTypeCache.GetFamilyGroupType().Roles
+                                .First( r => r.Guid == Rock.SystemGuid.GroupRole.GROUPROLE_FAMILY_MEMBER_CHILD.AsGuid() ).Id;
+                            PersonService.AddPersonToFamily( person, true, householdFamilyId.Value, childRoleId, rockContext );
+                        }
+                        else
+                        {
+                            PersonService.SaveNewPerson( person, rockContext, campusId, false );
+                        }
+                        enteredForHouseholdMember = withholdContactInfo;
                         person = personService.Get( person.Id );
                     }
 
@@ -411,12 +440,14 @@ namespace org.secc.Connection
                     {
                         var changes = new History.HistoryChangeList();
 
-                        // Save the phone number differently, depending on selected phone type
-                        if ( pnPhone.Visible && ddlPhoneType.SelectedValue == _cellPhone.Guid.ToString() )
+                        // Save the phone number differently, depending on selected phone type. Skipped for a
+                        // household member entered with a parent's contact info: the phone is the parent's,
+                        // and SavePhone would overwrite the child's own number of that type.
+                        if ( !enteredForHouseholdMember && pnPhone.Visible && ddlPhoneType.SelectedValue == _cellPhone.Guid.ToString() )
                         {
                             SavePhone( pnPhone, person, _cellPhone.Guid, changes );
                         }
-                        else if ( pnPhone.Visible && ddlPhoneType.SelectedValue == _homePhone.Guid.ToString() )
+                        else if ( !enteredForHouseholdMember && pnPhone.Visible && ddlPhoneType.SelectedValue == _homePhone.Guid.ToString() )
                         {
                             SavePhone( pnPhone, person, _homePhone.Guid, changes );
                         }
@@ -452,20 +483,30 @@ namespace org.secc.Connection
                         // already committed above via SaveNewPerson; this is a no-op when clean.)
                         rockContext.SaveChanges();
 
+                        // A child reached through the parent's email carries no contact info of their own, so
+                        // leave the parent's on the request where the connector can see it.
+                        string comments = tbComments.Text.Trim();
+                        if ( enteredForHouseholdMember )
+                        {
+                            var signedUpBy = pnPhone.Visible && pnPhone.Number.IsNotNullOrWhiteSpace()
+                                ? string.Format( "{0} {1}", email, pnPhone.Number.Trim() )
+                                : email;
+                            comments = ( comments.IsNotNullOrWhiteSpace() ? comments + Environment.NewLine : string.Empty ) + "Signed up by: " + signedUpBy;
+                        }
+
                         // Now that we have a person, we can create the connection requests
                         int RepeaterIndex = 0;
                         foreach ( ConnectionRoleRequest roleRequest in RoleRequests )
                         {
                             var connectionRequest = new ConnectionRequest();
                             connectionRequest.PersonAliasId = person.PrimaryAliasId.Value;
-                            connectionRequest.Comments = tbComments.Text.Trim();
+                            connectionRequest.Comments = comments;
                             connectionRequest.ConnectionOpportunityId = opportunity.Id;
                             connectionRequest.ConnectionState = ConnectionState.Active;
                             connectionRequest.ConnectionStatusId = defaultStatusId;
                             connectionRequest.CampusId = campusId;
                             connectionRequest.ConnectorPersonAliasId = opportunity.GetDefaultConnectorPersonAliasId( campusId );
                             if ( campusId.HasValue &&
-                                opportunity != null &&
                                 opportunity.ConnectionOpportunityCampuses != null )
                             {
                                 var campus = opportunity.ConnectionOpportunityCampuses
@@ -477,154 +518,9 @@ namespace org.secc.Connection
                                 }
                             }
 
-                            var hdnGroupId = ( ( HiddenField ) ( rptGroupRoleAttributes.Items[RepeaterIndex].FindControl( "hdnGroupId" ) ) );
-                            var hdnGroupRoleTypeId = ( ( HiddenField ) ( rptGroupRoleAttributes.Items[RepeaterIndex].FindControl( "hdnGroupRoleTypeId" ) ) );
-
-
-                            if ( hdnGroupId.Value.AsInteger() > 0 && hdnGroupRoleTypeId.Value.AsInteger() > 0 )
+                            if ( !BuildConnectionRequest( rockContext, connectionRequest, opportunity, RepeaterIndex, person, firstName, enteredForHouseholdMember, birthDateFilledFromForm ) )
                             {
-                                connectionRequest.AssignedGroupId = hdnGroupId.Value.AsInteger();
-                                connectionRequest.AssignedGroupMemberRoleId = hdnGroupRoleTypeId.Value.AsInteger();
-                                var groupConfig = opportunity.ConnectionOpportunityGroupConfigs.Where( gc => gc.GroupMemberRoleId == hdnGroupRoleTypeId.Value.AsInteger() ).FirstOrDefault();
-                                connectionRequest.AssignedGroupMemberStatus = groupConfig.GroupMemberStatus;
-
-                            }
-
-                            // ROCK-8790: Enforce the assigned role's Group Requirements at signup — but
-                            // OPT-IN per requirement type, per block instance. This block is shared across
-                            // ~30+ signup instances; only Group Requirement Types explicitly named in the
-                            // "Signup-Blocking Requirement Types" setting hard-block a signup at the form.
-                            // Blank => block nothing, so every other instance is unaffected by default and
-                            // its requirements still evaluate/pass through onto the connection request.
-                            var blockingRequirementTypeNames = ( GetAttributeValue( "SignupBlockingRequirementTypes" ) ?? string.Empty )
-                                .Split( ',' )
-                                .Select( n => n.Trim() )
-                                .Where( n => !string.IsNullOrWhiteSpace( n ) )
-                                .ToList();
-
-                            // The person prospect has already been created/matched and committed above, so
-                            // requirement DataViews/SQL evaluate against the person's persisted data (including
-                            // any birthday just filled in from the form — see the SaveChanges above). If any
-                            // listed requirement for this group + role is not met, hard-block the submit BEFORE
-                            // rockContext.SaveChanges() so that no ConnectionRequest (and nothing downstream)
-                            // is created for an ineligible volunteer.
-                            if ( blockingRequirementTypeNames.Any() && connectionRequest.AssignedGroupId.HasValue )
-                            {
-                                var assignedGroup = new GroupService( rockContext ).Get( connectionRequest.AssignedGroupId.Value );
-                                if ( assignedGroup != null )
-                                {
-                                    // Personalize the block message: "[Name] isn't eligible for the [Role] role — [reason]."
-                                    // The message renders in lRequirementBlockMessage (just above the submit buttons),
-                                    // NOT lResponseMessage (top), which is reserved for the normal connect response.
-                                    // HTML-encode every data-derived value interpolated into the alert-danger
-                                    // markup below (name / role / requirement labels) so values containing
-                                    // &, ', or < don't break the markup. .EncodeHtml() is Rock's string
-                                    // extension (via using Rock;) and is null-safe. Literal markup in the
-                                    // format strings (the div wrapper, <br />) stays un-encoded.
-                                    var registrantName = ( !string.IsNullOrWhiteSpace( person.NickName ) ? person.NickName : person.FirstName ).EncodeHtml();
-                                    var assignedRoleName = connectionRequest.AssignedGroupMemberRoleId.HasValue
-                                        ? new GroupTypeRoleService( rockContext ).Get( connectionRequest.AssignedGroupMemberRoleId.Value )?.Name.EncodeHtml()
-                                        : null;
-                                    var roleClause = !string.IsNullOrWhiteSpace( assignedRoleName )
-                                        ? string.Format( "the {0} role", assignedRoleName )
-                                        : "this role";
-
-                                    List<string> blockingMessages;
-                                    try
-                                    {
-                                        blockingMessages = assignedGroup
-                                            .PersonMeetsGroupRequirements( rockContext, person.Id, connectionRequest.AssignedGroupMemberRoleId )
-                                            .Where( r =>
-                                                r.GroupRequirement != null &&
-                                                r.GroupRequirement.GroupRequirementType != null &&
-                                                // The explicit name allowlist (case-insensitive) is the intent
-                                                // control, so a listed type gates regardless of its
-                                                // MustMeetRequirementToAddMember flag (that filter is intentionally
-                                                // dropped). The non-Manual guard stays so a mistakenly-listed Manual
-                                                // type can't blanket-block every new signup (Manual returns NotMet
-                                                // for anyone with no GroupMember row).
-                                                blockingRequirementTypeNames.Contains( r.GroupRequirement.GroupRequirementType.Name, StringComparer.OrdinalIgnoreCase ) &&
-                                                r.GroupRequirement.GroupRequirementType.RequirementCheckType != RequirementCheckType.Manual &&
-                                                // Fail closed: block on NotMet AND on Error (a SQL requirement
-                                                // that threw). Do not block on Meets/MeetsWithWarning/NotApplicable.
-                                                ( r.MeetsGroupRequirement == MeetsGroupRequirement.NotMet ||
-                                                  r.MeetsGroupRequirement == MeetsGroupRequirement.Error ) )
-                                            .Select( r =>
-                                            {
-                                                var requirementType = r.GroupRequirement.GroupRequirementType;
-                                                return ( !string.IsNullOrWhiteSpace( requirementType.NegativeLabel )
-                                                    ? requirementType.NegativeLabel
-                                                    : requirementType.Name ).EncodeHtml();
-                                            } )
-                                            .Distinct()
-                                            .ToList();
-                                    }
-                                    catch ( Exception ex )
-                                    {
-                                        // Fail closed: if requirement evaluation itself throws (e.g. a deleted
-                                        // or renamed DataView, a bad SQL filter), do NOT let the signup through.
-                                        // Generic message (no role/reason format).
-                                        ExceptionLogService.LogException( ex, System.Web.HttpContext.Current );
-                                        lRequirementBlockMessage.Text = string.Format(
-                                            "<div class='alert alert-danger'>We couldn't verify {0}'s eligibility for this role. No signup was submitted. Please try again or contact us.</div>",
-                                            registrantName );
-                                        lRequirementBlockMessage.Visible = true;
-
-                                        // ROCK-8790: revert a birthday we filled from the form this request so a
-                                        // corrected resubmit re-reads the form value (on-file birthday untouched).
-                                        if ( birthDateFilledFromForm )
-                                        {
-                                            RevertFormBirthDate( person.Id );
-                                        }
-
-                                        pnlSignup.Visible = true;
-                                        return;
-                                    }
-
-                                    if ( blockingMessages.Any() )
-                                    {
-                                        string messageBody;
-                                        if ( blockingMessages.Count == 1 )
-                                        {
-                                            messageBody = string.Format( "{0} isn't eligible for {1} — {2}. No signup was submitted.", registrantName, roleClause, blockingMessages[0] );
-                                        }
-                                        else
-                                        {
-                                            messageBody = string.Format( "{0} isn't eligible for {1}:<br />{2}<br />No signup was submitted.", registrantName, roleClause, string.Join( "<br />", blockingMessages ) );
-                                        }
-
-                                        lRequirementBlockMessage.Text = string.Format(
-                                            "<div class='alert alert-danger'>{0}</div>",
-                                            messageBody );
-                                        lRequirementBlockMessage.Visible = true;
-
-                                        // ROCK-8790: revert a birthday we filled from the form this request so a
-                                        // corrected resubmit re-reads the form value (on-file birthday untouched).
-                                        if ( birthDateFilledFromForm )
-                                        {
-                                            RevertFormBirthDate( person.Id );
-                                        }
-
-                                        // Keep the signup form visible and return before SaveChanges().
-                                        // Any ConnectionRequest added in a prior loop iteration is discarded
-                                        // because SaveChanges() is never reached for this submit.
-                                        pnlSignup.Visible = true;
-                                        return;
-                                    }
-                                }
-                            }
-
-                            var connectionAttributes = GetGroupMemberAttributes( rockContext, RepeaterIndex );
-
-                            if ( connectionAttributes != null && connectionAttributes.Keys.Any() )
-                            {
-                                var connectionDictionary = new Dictionary<string, string>();
-                                foreach ( var kvp in connectionAttributes )
-                                {
-                                    connectionDictionary.Add( kvp.Key, kvp.Value.Value );
-                                }
-
-                                connectionRequest.AssignedGroupMemberAttributeValues = connectionDictionary.ToJson();
+                                return;
                             }
 
                             if ( !connectionRequest.IsValid )
@@ -694,15 +590,15 @@ namespace org.secc.Connection
         /// <param name="addAnother">Is this a request to add Another person?  If so always show a blank form.</param>
         public void ShowDetail( int opportunityId, Boolean addAnother )
         {
-            using ( var rockContext = new RockContext() )
+            using ( var rockContext = CreateRockContext() )
             {
                 BindPhoneTypeDropdown();
                 
-                var opportunity = new ConnectionOpportunityService( rockContext ).Get( opportunityId );
-                if ( opportunity == null )
+                var opportunity = LoadOpportunity( rockContext, opportunityId );
+                if ( !IsOpenForSignup( opportunity ) )
                 {
                     pnlSignup.Visible = false;
-                    ShowError( "Incorrect Opportunity Type", "The requested opportunity does not exist." );
+                    ShowError( "Incorrect Opportunity Type", opportunity == null ? "The requested opportunity does not exist." : "This opportunity isn't taking signups right now." );
                     return;
                 }
 
@@ -865,7 +761,6 @@ namespace org.secc.Connection
                         var groupConfig = opportunity.ConnectionOpportunityGroupConfigs.Where( gc => gc.GroupMemberRoleId == roleRequest.GroupTypeRoleId || gc.GroupMemberRole.Guid.ToString() == roleRequest.GroupTypeRole ).FirstOrDefault();
                         ( ( Literal ) ( rptGroupRoleAttributes.Items[repeaterIndex].FindControl( "ltRole" ) ) ).Text = groupConfig.GroupType.Name + " - " + groupConfig.GroupMemberRole.Name;
                         ( ( Literal ) ( rptGroupRoleAttributes.Items[repeaterIndex].FindControl( "ltRole" ) ) ).Visible = true;
-                        ( ( HiddenField ) ( rptGroupRoleAttributes.Items[repeaterIndex].FindControl( "hdnGroupRoleTypeId" ) ) ).Value = groupConfig.GroupMemberRole.Id.ToString();
 
                     }
                     repeaterIndex++;
@@ -880,6 +775,176 @@ namespace org.secc.Connection
                     lDebug.Text = mergeFields.lavaDebugInfo();
                 }
             }
+        }
+
+        /// <summary>
+        /// An email found on adults in more families than this is shared or a placeholder (none@none.com)
+        /// and says nothing about which family the registrant belongs to. Two allows for separated parents.
+        /// </summary>
+        private const int MaxOwnerFamilies = 2;
+
+        /// <summary>
+        /// Finds the registrant among the family members of whoever owns the entered email, for a signup
+        /// where someone (usually a parent) entered their own email for another person. Only the email
+        /// identifies the family: this form is anonymous, and a phone number is too easy to know.
+        /// </summary>
+        /// <param name="rockContext">The rock context.</param>
+        /// <param name="firstName">The entered first name, matched against first or nick name.</param>
+        /// <param name="lastName">The entered last name.</param>
+        /// <param name="birthdate">The entered birthdate. A person whose birthdate on file is neither the same nor a likely typo of it is never matched. Without one, only non-adults are matched.</param>
+        /// <param name="email">The entered email.</param>
+        /// <param name="householdFamilyId">The family a new registrant should join: set only when nobody in the owner's families matched, the adults who own the email share exactly one family, someone there has the entered last name, nobody there has the entered first name, and nobody anywhere in Rock has the entered name and birthdate.</param>
+        /// <param name="contactOwnerFound">Whether the entered email belongs to someone in a family, so a new minor is known to have been entered with someone else's contact info.</param>
+        /// <returns>The single matching family member, or null.</returns>
+        private Person FindHouseholdMember( RockContext rockContext, string firstName, string lastName, DateTime? birthdate, string email, out int? householdFamilyId, out bool contactOwnerFound )
+        {
+            householdFamilyId = null;
+            contactOwnerFound = false;
+            if ( email.IsNullOrWhiteSpace() )
+            {
+                return null;
+            }
+
+            var familyGroupTypeId = GroupTypeCache.GetFamilyGroupType().Id;
+            var adultRoleGuid = Rock.SystemGuid.GroupRole.GROUPROLE_FAMILY_MEMBER_ADULT.AsGuid();
+            var personService = new PersonService( rockContext );
+            var groupMemberService = new GroupMemberService( rockContext );
+
+            // The owner only identifies the family; nothing is written to them, so their account
+            // protection profile does not matter here. It does for whoever is reused below.
+            var ownerIds = personService.Queryable()
+                .Where( p => p.Email == email )
+                .Select( p => p.Id )
+                .ToList();
+            if ( !ownerIds.Any() )
+            {
+                return null;
+            }
+
+            var ownerMemberships = groupMemberService.Queryable()
+                .Where( m => ownerIds.Contains( m.PersonId ) &&
+                    m.Group.GroupTypeId == familyGroupTypeId &&
+                    !m.Group.IsArchived )
+                .Select( m => new { m.GroupId, IsAdult = m.GroupRole.Guid == adultRoleGuid } )
+                .ToList();
+            if ( !ownerMemberships.Any() )
+            {
+                return null;
+            }
+            contactOwnerFound = true;
+
+            var ownerFamilyIds = ownerMemberships.Select( m => m.GroupId ).Distinct().ToList();
+            if ( ownerFamilyIds.Count > MaxOwnerFamilies )
+            {
+                return null;
+            }
+
+            // Like FindPersons, never reuse someone whose account protection profile keeps them out of
+            // duplicate matching, or an anonymous post could attach a signup to a person with a login.
+            // High and Extreme are skipped whatever Security Settings say: that list can be emptied.
+            var ignoredProfiles = new SecuritySettingsService().SecuritySettings.AccountProtectionProfilesForDuplicateDetectionToIgnore;
+            var highProtection = Rock.Utility.Enums.AccountProtectionProfile.High;
+
+            // Name comparisons below run in memory, so they must ignore case the way the SQL collation does.
+            var familyMemberships = groupMemberService.Queryable()
+                .Where( m => ownerFamilyIds.Contains( m.GroupId ) && !m.Person.IsDeceased )
+                .Select( m => new { m.GroupId, m.Person } )
+                .ToList();
+
+            var candidates = familyMemberships
+                .Select( m => m.Person )
+                .GroupBy( p => p.Id )
+                .Select( g => g.First() )
+                .Where( p => p.AccountProtectionProfile < highProtection &&
+                    !ignoredProfiles.Contains( p.AccountProtectionProfile ) &&
+                    ( NameEquals( p.FirstName, firstName ) || NameEquals( p.NickName, firstName ) ) &&
+                    NameEquals( p.LastName, lastName ) )
+                .ToList();
+
+            if ( birthdate.HasValue )
+            {
+                // Parents often mistype a child's birthdate. Prefer an exact match, then no birthdate on
+                // file, then one where two of year, month and day agree. A minor is only matched to an
+                // adult on an exact birthdate.
+                var isMinor = birthdate.Value > RockDateTime.Today.AddYears( -18 );
+                var inexactCandidates = candidates.Where( p => !isMinor || p.AgeClassification != AgeClassification.Adult ).ToList();
+
+                var sameBirthdate = candidates.Where( p => p.BirthDate == birthdate.Value ).ToList();
+
+                // A family already holding two identical copies of a child (same name and birthdate) would
+                // otherwise be ambiguous and get a third. Reuse the oldest copy. Only the exact tier gets
+                // this; the other two are guesses.
+                if ( sameBirthdate.Count > 1 &&
+                    sameBirthdate.All( p => NameEquals( p.FirstName, sameBirthdate[0].FirstName ) && NameEquals( p.LastName, sameBirthdate[0].LastName ) ) )
+                {
+                    sameBirthdate = new List<Person> { sameBirthdate.OrderBy( p => p.Id ).First() };
+                }
+
+                var noBirthdate = inexactCandidates.Where( p => !p.BirthDate.HasValue ).ToList();
+                var nearBirthdate = inexactCandidates.Where( p => p.BirthDate.HasValue && IsLikelyBirthdateTypo( p.BirthDate.Value, birthdate.Value ) ).ToList();
+
+                candidates = sameBirthdate.Any() ? sameBirthdate : noBirthdate.Any() ? noBirthdate : nearBirthdate;
+            }
+            else
+            {
+                // With no birthdate to tell them apart, a same-named adult (John Sr.) is never reused for
+                // a child (John Jr.) entered with the family's email.
+                candidates = candidates.Where( p => p.AgeClassification != AgeClassification.Adult ).ToList();
+            }
+
+            var adultFamilyIds = ownerMemberships
+                .Where( m => m.IsAdult )
+                .Select( m => m.GroupId )
+                .Distinct()
+                .ToList();
+
+            // A new child is only placed when nobody in the owner's families came close (an ambiguous
+            // match keeps the old behavior) and the owning adults share exactly one family.
+            if ( candidates.Count == 0 && birthdate.HasValue && adultFamilyIds.Count == 1 )
+            {
+                // Only place a new child where someone shares their last name and nobody already has their
+                // first name (more likely an existing member whose birthdate was mistyped).
+                var householdId = adultFamilyIds[0];
+                var householdMembers = familyMemberships
+                    .Where( m => m.GroupId == householdId )
+                    .Select( m => m.Person )
+                    .ToList();
+
+                if ( householdMembers.Any( p => NameEquals( p.LastName, lastName ) ) &&
+                    !householdMembers.Any( p => NameEquals( p.FirstName, firstName ) || NameEquals( p.NickName, firstName ) ) )
+                {
+                    // A grandparent or adult sibling shares the last name too, so make sure the child does not
+                    // already exist elsewhere (same name and exact birthdate) before creating a copy here.
+                    var existsElsewhere = personService.Queryable()
+                        .Any( p => ( p.FirstName == firstName || p.NickName == firstName ) &&
+                            p.LastName == lastName &&
+                            p.BirthDate == birthdate.Value );
+
+                    if ( !existsElsewhere )
+                    {
+                        householdFamilyId = householdId;
+                    }
+                }
+            }
+
+            return candidates.Count == 1 ? candidates[0] : null;
+        }
+
+        private static bool NameEquals( string onFile, string entered )
+        {
+            return string.Equals( onFile, entered, StringComparison.OrdinalIgnoreCase );
+        }
+
+        /// <summary>
+        /// Whether two different birthdates agree on two of year, month and day, the usual shape of a typo.
+        /// </summary>
+        private static bool IsLikelyBirthdateTypo( DateTime onFile, DateTime entered )
+        {
+            var matchingParts = ( onFile.Year == entered.Year ? 1 : 0 ) +
+                ( onFile.Month == entered.Month ? 1 : 0 ) +
+                ( onFile.Day == entered.Day ? 1 : 0 );
+
+            return matchingParts >= 2;
         }
 
         private void SavePhone( PhoneNumberBox phoneNumberBox, Person person, Guid phoneTypeGuid, History.HistoryChangeList changes )
@@ -899,6 +964,14 @@ namespace org.secc.Connection
                         person.PhoneNumbers.Add( phone );
                         phone.NumberTypeValueId = numberType.Id;
                     }
+                    else if ( CurrentPerson == null || CurrentPerson.Id != person.Id )
+                    {
+                        // A number already on file is never replaced from the anonymous form. Name and
+                        // email are enough to be matched here, and an overwritten mobile would redirect
+                        // passwordless sign-in. Only the signed-in person may change their own number;
+                        // everyone else's goes through My Account or staff.
+                        return;
+                    }
                     else
                     {
                         oldPhoneNumber = phone.NumberFormattedWithCountryCode;
@@ -913,6 +986,283 @@ namespace org.secc.Connection
                         phone.NumberFormattedWithCountryCode );
                 }
 
+            }
+        }
+
+        /// <summary>
+        /// Fills in a new connection request's placement and group member attribute values from the role request at
+        /// the given index, after checking the signup-blocking group requirements of the placement group. Returns false
+        /// when a requirement blocks the signup; the message is then shown and nothing should be saved.
+        /// </summary>
+        protected bool BuildConnectionRequest( RockContext rockContext, ConnectionRequest connectionRequest, ConnectionOpportunity opportunity, int requestIndex, Person person, string firstName, bool enteredForHouseholdMember, bool birthDateFilledFromForm )
+        {
+            ApplyPlacement( connectionRequest, opportunity, requestIndex );
+
+            // ROCK-8790: Enforce the assigned role's Group Requirements at signup — but
+            // OPT-IN per requirement type, per block instance. This block is shared across
+            // ~30+ signup instances; only Group Requirement Types explicitly named in the
+            // "Signup-Blocking Requirement Types" setting hard-block a signup at the form.
+            // Blank => block nothing, so every other instance is unaffected by default and
+            // its requirements still evaluate/pass through onto the connection request.
+            var blockingRequirementTypeNames = ( GetAttributeValue( "SignupBlockingRequirementTypes" ) ?? string.Empty )
+                .Split( ',' )
+                .Select( n => n.Trim() )
+                .Where( n => !string.IsNullOrWhiteSpace( n ) )
+                .ToList();
+
+            // The person prospect has already been created/matched and committed above, so
+            // requirement DataViews/SQL evaluate against the person's persisted data (including
+            // any birthday just filled in from the form — see the SaveChanges above). If any
+            // listed requirement for this group + role is not met, hard-block the submit BEFORE
+            // rockContext.SaveChanges() so that no ConnectionRequest (and nothing downstream)
+            // is created for an ineligible volunteer.
+            if ( blockingRequirementTypeNames.Any() && connectionRequest.AssignedGroupId.HasValue )
+            {
+                var assignedGroup = LoadAssignedGroup( rockContext, connectionRequest.AssignedGroupId.Value );
+                if ( assignedGroup != null )
+                {
+                    // Personalize the block message: "[Name] isn't eligible for the [Role] role — [reason]."
+                    // The message renders in lRequirementBlockMessage (just above the submit buttons),
+                    // NOT lResponseMessage (top), which is reserved for the normal connect response.
+                    // HTML-encode every data-derived value interpolated into the alert-danger
+                    // markup below (name / role / requirement labels) so values containing
+                    // &, ', or < don't break the markup. .EncodeHtml() is Rock's string
+                    // extension (via using Rock;) and is null-safe. Literal markup in the
+                    // format strings (the div wrapper, <br />) stays un-encoded.
+                    // Someone reached through their family is named as entered: the nickname on
+                    // file would tell an anonymous poster something they did not type.
+                    var registrantName = enteredForHouseholdMember
+                        ? firstName.EncodeHtml()
+                        : ( !string.IsNullOrWhiteSpace( person.NickName ) ? person.NickName : person.FirstName ).EncodeHtml();
+                    var assignedRoleName = connectionRequest.AssignedGroupMemberRoleId.HasValue
+                        ? GetRoleName( rockContext, connectionRequest.AssignedGroupMemberRoleId.Value ).EncodeHtml()
+                        : null;
+                    var roleClause = !string.IsNullOrWhiteSpace( assignedRoleName )
+                        ? string.Format( "the {0} role", assignedRoleName )
+                        : "this role";
+
+                    List<string> blockingMessages;
+                    try
+                    {
+                        blockingMessages = CheckGroupRequirements( rockContext, assignedGroup, person.Id, connectionRequest.AssignedGroupMemberRoleId )
+                            .Where( r =>
+                                r.GroupRequirement != null &&
+                                r.GroupRequirement.GroupRequirementType != null &&
+                                // The explicit name allowlist (case-insensitive) is the intent
+                                // control, so a listed type gates regardless of its
+                                // MustMeetRequirementToAddMember flag (that filter is intentionally
+                                // dropped). The non-Manual guard stays so a mistakenly-listed Manual
+                                // type can't blanket-block every new signup (Manual returns NotMet
+                                // for anyone with no GroupMember row).
+                                blockingRequirementTypeNames.Contains( r.GroupRequirement.GroupRequirementType.Name, StringComparer.OrdinalIgnoreCase ) &&
+                                r.GroupRequirement.GroupRequirementType.RequirementCheckType != RequirementCheckType.Manual &&
+                                // Fail closed: block on NotMet AND on Error (a SQL requirement
+                                // that threw). Do not block on Meets/MeetsWithWarning/NotApplicable.
+                                ( r.MeetsGroupRequirement == MeetsGroupRequirement.NotMet ||
+                                  r.MeetsGroupRequirement == MeetsGroupRequirement.Error ) )
+                            .Select( r =>
+                            {
+                                var requirementType = r.GroupRequirement.GroupRequirementType;
+                                return ( !string.IsNullOrWhiteSpace( requirementType.NegativeLabel )
+                                    ? requirementType.NegativeLabel
+                                    : requirementType.Name ).EncodeHtml();
+                            } )
+                            .Distinct()
+                            .ToList();
+                    }
+                    catch ( Exception ex )
+                    {
+                        // Fail closed: if requirement evaluation itself throws (e.g. a deleted
+                        // or renamed DataView, a bad SQL filter), do NOT let the signup through.
+                        // Generic message (no role/reason format).
+                        ExceptionLogService.LogException( ex, System.Web.HttpContext.Current );
+                        lRequirementBlockMessage.Text = string.Format(
+                            "<div class='alert alert-danger'>We couldn't verify {0}'s eligibility for this role. No signup was submitted. Please try again or contact us.</div>",
+                            registrantName );
+                        lRequirementBlockMessage.Visible = true;
+
+                        // ROCK-8790: revert a birthday we filled from the form this request so a
+                        // corrected resubmit re-reads the form value (on-file birthday untouched).
+                        if ( birthDateFilledFromForm )
+                        {
+                            RevertFormBirthDate( person.Id );
+                        }
+
+                        pnlSignup.Visible = true;
+                        return false;
+                    }
+
+                    if ( blockingMessages.Any() )
+                    {
+                        string messageBody;
+                        if ( blockingMessages.Count == 1 )
+                        {
+                            messageBody = string.Format( "{0} isn't eligible for {1} — {2}. No signup was submitted.", registrantName, roleClause, blockingMessages[0] );
+                        }
+                        else
+                        {
+                            messageBody = string.Format( "{0} isn't eligible for {1}:<br />{2}<br />No signup was submitted.", registrantName, roleClause, string.Join( "<br />", blockingMessages ) );
+                        }
+
+                        lRequirementBlockMessage.Text = string.Format(
+                            "<div class='alert alert-danger'>{0}</div>",
+                            messageBody );
+                        lRequirementBlockMessage.Visible = true;
+
+                        // ROCK-8790: revert a birthday we filled from the form this request so a
+                        // corrected resubmit re-reads the form value (on-file birthday untouched).
+                        if ( birthDateFilledFromForm )
+                        {
+                            RevertFormBirthDate( person.Id );
+                        }
+
+                        // Keep the signup form visible and return before SaveChanges().
+                        // Any ConnectionRequest added in a prior loop iteration is discarded
+                        // because SaveChanges() is never reached for this submit.
+                        pnlSignup.Visible = true;
+                        return false;
+                    }
+                }
+            }
+
+            var connectionAttributes = connectionRequest.AssignedGroupId.HasValue
+                ? GetGroupMemberAttributes( rockContext, requestIndex )
+                : null;
+
+            if ( connectionAttributes != null && connectionAttributes.Keys.Any() )
+            {
+                var connectionDictionary = new Dictionary<string, string>();
+                foreach ( var kvp in connectionAttributes )
+                {
+                    connectionDictionary.Add( kvp.Key, kvp.Value.Value );
+                }
+
+                connectionRequest.AssignedGroupMemberAttributeValues = connectionDictionary.ToJson();
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Creates the database context for a signup.
+        /// </summary>
+        protected virtual RockContext CreateRockContext()
+        {
+            return new RockContext();
+        }
+
+        /// <summary>
+        /// Loads a connection opportunity by Id.
+        /// </summary>
+        protected virtual ConnectionOpportunity LoadOpportunity( RockContext rockContext, int opportunityId )
+        {
+            return new ConnectionOpportunityService( rockContext ).Get( opportunityId );
+        }
+
+        /// <summary>
+        /// Loads a placement group by Id.
+        /// </summary>
+        protected virtual Group LoadAssignedGroup( RockContext rockContext, int groupId )
+        {
+            return new GroupService( rockContext ).Get( groupId );
+        }
+
+        /// <summary>
+        /// The name of a group role, or null when there is no such role.
+        /// </summary>
+        protected virtual string GetRoleName( RockContext rockContext, int groupRoleId )
+        {
+            return new GroupTypeRoleService( rockContext ).Get( groupRoleId )?.Name;
+        }
+
+        /// <summary>
+        /// Evaluates the person's group requirements for the group and role.
+        /// </summary>
+        protected virtual IEnumerable<GroupRequirementStatus> CheckGroupRequirements( RockContext rockContext, Group group, int personId, int? groupRoleId )
+        {
+            return group.PersonMeetsGroupRequirements( rockContext, personId, groupRoleId );
+        }
+
+        /// <summary>
+        /// Whether the opportunity takes signups: it exists, and both it and its connection type are active.
+        /// </summary>
+        protected static bool IsOpenForSignup( ConnectionOpportunity opportunity )
+        {
+            return opportunity != null &&
+                opportunity.IsActive &&
+                opportunity.ConnectionType != null &&
+                opportunity.ConnectionType.IsActive;
+        }
+
+        /// <summary>
+        /// Sets the connection request's group, role and member status from the role request at the given
+        /// index, or leaves them unset when that request has no placement on this opportunity.
+        /// </summary>
+        protected void ApplyPlacement( ConnectionRequest connectionRequest, ConnectionOpportunity opportunity, int requestIndex )
+        {
+            var placement = ResolvePlacement( opportunity, RoleRequests[requestIndex] );
+            if ( placement.HasValue )
+            {
+                connectionRequest.AssignedGroupId = placement.Value.GroupId;
+                connectionRequest.AssignedGroupMemberRoleId = placement.Value.GroupMemberRoleId;
+                connectionRequest.AssignedGroupMemberStatus = placement.Value.GroupMemberStatus;
+            }
+        }
+
+        /// <summary>
+        /// The group, role and member status a role request places the person with on this opportunity: the
+        /// group must exist, be active, not be archived and not be a security role, and the opportunity must
+        /// have a group config for the group's type and the requested role (its member status is used). The
+        /// group must also be on the opportunity's group list unless a group config of the group's type on the
+        /// opportunity uses all groups of that type.
+        /// Returns null otherwise.
+        /// </summary>
+        protected (int GroupId, int GroupMemberRoleId, GroupMemberStatus GroupMemberStatus)? ResolvePlacement( ConnectionOpportunity opportunity, ConnectionRoleRequest roleRequest )
+        {
+            if ( opportunity == null || roleRequest == null || roleRequest.GroupId <= 0 || roleRequest.GroupTypeRoleId <= 0 )
+            {
+                return null;
+            }
+
+            var group = LoadGroup( roleRequest.GroupId );
+            if ( group == null || !group.IsActive || group.IsArchived || group.IsSecurityRoleOrSecurityGroupType() )
+            {
+                return null;
+            }
+
+            var groupConfig = opportunity.ConnectionOpportunityGroupConfigs
+                .FirstOrDefault( gc => gc.GroupTypeId == group.GroupTypeId && gc.GroupMemberRoleId == roleRequest.GroupTypeRoleId );
+            if ( groupConfig == null )
+            {
+                return null;
+            }
+
+            var usesAllGroupsOfType = opportunity.ConnectionOpportunityGroupConfigs
+                .Any( gc => gc.GroupTypeId == group.GroupTypeId && gc.UseAllGroupsOfType );
+            if ( !usesAllGroupsOfType && !opportunity.ConnectionOpportunityGroups.Any( og => og.GroupId == group.Id ) )
+            {
+                return null;
+            }
+
+            return (group.Id, roleRequest.GroupTypeRoleId, groupConfig.GroupMemberStatus);
+        }
+
+        /// <summary>
+        /// Loads a group type role by Guid.
+        /// </summary>
+        protected virtual GroupTypeRole LoadGroupTypeRole( Guid groupTypeRoleGuid )
+        {
+            return new GroupTypeRoleService( new RockContext() ).Get( groupTypeRoleGuid );
+        }
+
+        /// <summary>
+        /// Loads a group by Id, archived groups included.
+        /// </summary>
+        protected virtual Group LoadGroup( int groupId )
+        {
+            using ( var rockContext = new RockContext() )
+            {
+                return new GroupService( rockContext ).Get( groupId );
             }
         }
 
@@ -991,7 +1341,7 @@ namespace org.secc.Connection
         }
 
 
-        private Dictionary<string, AttributeValueCache> GetGroupMemberAttributes( RockContext rockContext = null, int RepeaterIndex = 0 )
+        protected virtual Dictionary<string, AttributeValueCache> GetGroupMemberAttributes( RockContext rockContext = null, int RepeaterIndex = 0 )
         {
             // Group
             if ( RoleRequests.Count > 0 )
