@@ -9,7 +9,8 @@ login and account-management blocks, page-layout chrome (section headers, parall
 timed content-channel renderer, a Twitter timeline block, a QR-code/shortlink generator, and a few
 admin utilities (cache-tag clearing, Font Awesome config). Most of the work lives in `.ascx`/`.ascx.cs`
 blocks that Rock compiles at runtime; the compiled assembly itself ships only the `SectionZone` Zone
-control, the `ContactFormInput` helper used by `ContactGroupLeaders`, and a single migration.
+control, the `ContactFormInput` and `ContactTargetRules` helpers used by `ContactGroupLeaders`, and a
+single migration.
 
 ## Project Info
 
@@ -17,19 +18,21 @@ control, the `ContactFormInput` helper used by `ContactGroupLeaders`, and a sing
 - **Root namespace:** `org.secc.Cms`
 - **Target framework:** .NET Framework 4.7.2
 - **Deploys to:** `RockWeb/bin/` (assembly) and `RockWeb/Plugins/org_secc/` (block `.ascx` markup) — see the `PostBuildEvent` `xcopy`
-- **Build note:** Only `SectionZone.cs`, `Utility/ContactFormInput.cs`, `Migrations/001_Init.cs`, and
-  `AssemblyInfo.cs` are in the `.csproj` `<Compile>` list. The `org_secc/Cms/*.ascx.cs` blocks are
-  **RockWeb-compiled at runtime**, not part of the assembly. `ContactGroupLeaders.ascx.cs` uses
-  `ContactFormInput`, so deploy `org.secc.Cms.dll` together with that block.
+- **Build note:** Only `SectionZone.cs`, `Utility/ContactFormInput.cs`, `Utility/ContactTargetRules.cs`,
+  `Migrations/001_Init.cs`, and `AssemblyInfo.cs` are in the `.csproj` `<Compile>` list. The
+  `org_secc/Cms/*.ascx.cs` blocks are **RockWeb-compiled at runtime**, not part of the assembly.
+  `ContactGroupLeaders.ascx.cs` uses `ContactFormInput` and `ContactTargetRules`, so deploy
+  `org.secc.Cms.dll` together with that block.
 
 ## Project Layout
 
 ```
 SectionZone.cs        Custom Rock Zone that wraps its contents in a styled <section> (reads a Section Header block's SectionType class)
 /org_secc/Cms/        UI blocks (.ascx + .ascx.cs) — login, profile, layout chrome, content, QR, admin tools
-/Utility/             ContactFormInput: reads the name and email typed into the Contact Group Leaders form
+/Utility/             ContactFormInput: reads the name and email typed into the Contact Group Leaders form;
+                      ContactTargetRules: decides whether the form's group or publish group may be contacted
 /Migrations/          Single Rock plugin migration (adds HtmlContent.Name column)
-/org.secc.Cms.Tests/  xUnit tests for ContactFormInput (builds the plugin with an empty PostBuildEvent, so nothing is copied into RockWeb from a command-line MSBuild build; no database)
+/org.secc.Cms.Tests/  xUnit tests for ContactFormInput and ContactTargetRules (builds the plugin with an empty PostBuildEvent, so nothing is copied into RockWeb from a command-line MSBuild build; no database)
 ```
 
 ## Components
@@ -58,9 +61,14 @@ Blocks are configured through standard Rock block attributes. Notable settings:
 - **ContactGroupLeaders** — `LeaderGroup` (default contact group), `DefaultRecipient`, `Subject`,
   `From Email` (default `noreply@secc.org`; visitor goes in Reply-To), `Message Body`/`Response Message`/
   `Error Message` (Lava), `Enable SMS` + `SMS From Number` + `SMS Message Body`,
-  `Save Communication History`, `Enabled Lava Commands`. Accepts the target as `GroupGuid`,
-  `PublishGroupGuid` (a guid is tried against both Group and PublishGroup) or `PublishGroupSlug`
-  (Approved listings only). Publish-group recipients fall back Contact Email → Contact Person →
+  `Save Communication History`, `Enabled Lava Commands`, `Group Types Allowed Without A Listing`.
+  Accepts the target as `GroupGuid`, `PublishGroupGuid` (a guid is tried against both Group and
+  PublishGroup) or `PublishGroupSlug`. A group is contacted (its active leaders) only when it is
+  active, not archived and public, and it has an active publish group (Approved, dates include
+  today) or its group type is in `Group Types Allowed Without A Listing` (empty by default). A
+  publish group, by guid or slug, is contacted only when it is Approved, its dates include today and
+  its group is active, not archived and public. A target that doesn't meet these rules is handled
+  like one that doesn't resolve. Publish-group recipients fall back Contact Email → Contact Person →
   Default Recipient → Default Contact Group. Note the fallback runs first: a dead guid on a block
   with a Default Recipient still delivers (to the fallback) and shows the Response Message, so the
   Error Message only renders when nothing resolves and no fallback is configured, or no recipient

@@ -63,6 +63,7 @@ namespace RockWeb.Plugins.org_secc.Cms
     [BooleanField( "Enable SMS", "Enable messages being sent by SMS when it is the user's preferred communication method.", false, order: 16 )]
     [DefinedValueField( "611bde1f-7405-4d16-8626-ccfedb0e62be", "SMS From Number", "The SMS Phone Number that the message should come from", false, false, "86604119-a222-4b35-9cd3-1a78db1b7b17", "", order: 17 )]
     [CodeEditorField( "SMS Message Body", "The SMS message body.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, "", "", 18 )]
+    [GroupTypesField( "Group Types Allowed Without A Listing", "Groups of these types can be contacted without an active publish group. The group must still be active and public.", required: false, order: 19, key: "GroupTypesWithoutListing" )]
 
     public partial class ContactGroupLeaders : Rock.Web.UI.RockBlock
     {
@@ -240,10 +241,15 @@ namespace RockWeb.Plugins.org_secc.Cms
                     var normalizedSlug = slug.RemoveAllNonAlphaNumericCharacters();
                     if ( normalizedSlug.IsNotNullOrWhiteSpace() )
                     {
-                        // Slug lookups only reach Approved listings, so a Draft that shares its live row's slug
-                        // is never picked. (Guid lookups accept any status, as they always have.)
+                        // Slug lookups only reach listings that IsListingContactable accepts (Approved, dates
+                        // include today, group active, not archived and public), so a Draft or an expired row
+                        // that shares a live row's slug is never picked over it.
+                        var today = RockDateTime.Today;
                         publishGroup = publishGroupService.Queryable()
-                            .Where( pg => ( pg.Slug == slug || pg.Slug == normalizedSlug ) && pg.PublishGroupStatus == PublishGroupStatus.Approved )
+                            .Where( pg => ( pg.Slug == slug || pg.Slug == normalizedSlug )
+                                && pg.PublishGroupStatus == PublishGroupStatus.Approved
+                                && pg.StartDateTime <= today && pg.EndDateTime >= today
+                                && pg.Group.IsActive && !pg.Group.IsArchived && pg.Group.IsPublic )
                             .OrderByDescending( pg => pg.Id )
                             .FirstOrDefault();
                     }
@@ -251,6 +257,38 @@ namespace RockWeb.Plugins.org_secc.Cms
             }
 
             return targetRequested;
+        }
+
+        /// <summary>
+        /// A group's leaders may be contacted when the group is active, not archived and public, and it has an
+        /// active publish group or its type is in the "Group Types Allowed Without A Listing" setting.
+        /// </summary>
+        private bool IsGroupContactable( Group group, PublishGroupService publishGroupService )
+        {
+            var today = RockDateTime.Today;
+            bool hasActiveListing = publishGroupService.Queryable()
+                .Where( pg => pg.GroupId == group.Id )
+                .ToList()
+                .Any( pg => pg.PublishGroupStatus == PublishGroupStatus.Approved && pg.WasActive( today ) );
+            bool groupTypeAllowed = GetAttributeValue( "GroupTypesWithoutListing" ).SplitDelimitedValues().AsGuidList().Contains( group.GroupType.Guid );
+
+            return ContactTargetRules.IsGroupReachable( group.IsActive, group.IsArchived, group.IsPublic, hasActiveListing, groupTypeAllowed );
+        }
+
+        /// <summary>
+        /// A publish group may be contacted when it is Approved, its dates include today, and its group is
+        /// active, not archived and public.
+        /// </summary>
+        private static bool IsListingContactable( PublishGroup publishGroup )
+        {
+            var group = publishGroup.Group;
+            return ContactTargetRules.IsListingReachable(
+                publishGroup.PublishGroupStatus == PublishGroupStatus.Approved,
+                publishGroup.WasActive( RockDateTime.Today ),
+                group != null,
+                group != null && group.IsActive,
+                group != null && group.IsArchived,
+                group != null && group.IsPublic );
         }
 
         /// <summary>
@@ -317,21 +355,22 @@ namespace RockWeb.Plugins.org_secc.Cms
             List<Person> smsRecipients = new List<Person>();
             List<string> skippedRecipients = new List<string>();
 
-            // get person from url
-            if ( PageParameter( "PersonGuid" ).IsNotNullOrWhiteSpace() )
-            {
-                Guid? personGuid = this.PageParameter( "PersonGuid" ).AsGuidOrNull();
-                if ( personGuid.HasValue )
-                {
-                    var person = personAliasService.GetPerson( personGuid.Value );
-                    AddRecipient( person, allowSMS, emailRecipients, smsRecipients, skippedRecipients, "PersonGuid " + personGuid.Value );
-                }
-            }
-
             // get group and/or publish group from url
             Group group;
             PublishGroup publishGroup;
             bool targetRequested = ResolveTargets( groupService, publishGroupService, out group, out publishGroup );
+
+            // A target that can't be contacted is handled like one that didn't resolve: the fallbacks below apply.
+            if ( group != null && !IsGroupContactable( group, publishGroupService ) )
+            {
+                group = null;
+            }
+
+            if ( publishGroup != null && !IsListingContactable( publishGroup ) )
+            {
+                publishGroup = null;
+            }
+
             bool targetUnresolved = targetRequested && group == null && publishGroup == null;
 
             // group route: every active leader
@@ -393,7 +432,7 @@ namespace RockWeb.Plugins.org_secc.Cms
             // Diagnostics that should be visible but must not flood the Exception Log on a public form.
             if ( targetUnresolved )
             {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: no Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: no contactable Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
             }
 
             if ( skippedRecipients.Any() )
