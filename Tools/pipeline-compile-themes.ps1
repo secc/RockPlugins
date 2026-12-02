@@ -17,7 +17,9 @@
 
     The Font Awesome Pro SCSS that the SEKids2020 themes import is licensed, so it is in neither
     repo. Pass it as a zip with -FontAwesomeScssZip (the pipeline downloads it as a secure file)
-    and it is extracted to RockWeb\Styles\FontAwesome\Scss before compiling.
+    and it is extracted to RockWeb\Styles\FontAwesome\Scss before compiling. The files stay there
+    and ship in RockWeb.zip on purpose: the org.secc.Sass plugin still compiles the themes on app
+    start and needs them next to the site's Styles folder. Stop shipping them when it is retired.
 
     Any file that fails to compile fails the build. LESS is not compiled here: Rock compiles LESS
     itself on app start.
@@ -36,8 +38,9 @@
     downloading it from nuget.org, e.g. ..\Rock\packages\SharpScss.1.3.8 on a dev machine.
 
 .EXAMPLE
-    # Dev machine: compile a scratch copy of the merged themes.
-    Tools\pipeline-compile-themes.ps1 -RockWeb C:\scratch\RockWeb -SharpScssPackage ..\Rock\packages\SharpScss.1.3.8
+    # Dev machine: compile a scratch copy of the merged themes. The SEKids2020 themes fail without
+    # the Font Awesome Pro SCSS (-FontAwesomeScssZip, or already in RockWeb\Styles\FontAwesome\Scss).
+    Tools\pipeline-compile-themes.ps1 -RockWeb C:\scratch\RockWeb -SharpScssPackage ..\Rock\packages\SharpScss.1.3.8 -FontAwesomeScssZip C:\scratch\fontawesome-pro-scss.zip
 #>
 [CmdletBinding()]
 param(
@@ -54,7 +57,11 @@ $sharpScssVersion = '1.3.8'
 $sharpScssSha256 = '5FDC443878F668BC620BE7498E1BD3259630F18C1CADFEC34A912A491B2F4A1E'
 
 if (-not $RockWeb) { throw "RockWeb not set (pass -RockWeb or set BUILD_SOURCESDIRECTORY)." }
-$RockWeb = [IO.Path]::GetFullPath($RockWeb)
+# Resolve against PowerShell's location, not the process directory: LibSass is found through PATH,
+# and Windows resolves a relative PATH entry against the process directory.
+$RockWeb = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($RockWeb)
+if ($SharpScssPackage) { $SharpScssPackage = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($SharpScssPackage) }
+if ($FontAwesomeScssZip) { $FontAwesomeScssZip = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($FontAwesomeScssZip) }
 $themesRoot = Join-Path $RockWeb 'Themes'
 if (-not (Test-Path $themesRoot)) { throw "Themes folder not found: $themesRoot" }
 if (-not [Environment]::Is64BitProcess) { throw "Run this in a 64-bit PowerShell (the win-x64 LibSass is loaded)." }
@@ -64,14 +71,28 @@ $tempRoot = if ($env:AGENT_TEMPDIRECTORY) { $env:AGENT_TEMPDIRECTORY } else { [I
 # --- 1. SharpScss / LibSass --------------------------------------------------------------
 if (-not $SharpScssPackage) {
     $SharpScssPackage = Join-Path $tempRoot "SharpScss.$sharpScssVersion"
-    if (-not (Test-Path (Join-Path $SharpScssPackage 'lib'))) {
+    if (-not (Test-Path $SharpScssPackage)) {
         $nupkg = Join-Path $tempRoot "sharpscss.$sharpScssVersion.zip"
         Write-Host "Downloading SharpScss $sharpScssVersion . . ."
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/sharpscss/$sharpScssVersion/sharpscss.$sharpScssVersion.nupkg" -OutFile $nupkg -UseBasicParsing
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/sharpscss/$sharpScssVersion/sharpscss.$sharpScssVersion.nupkg" -OutFile $nupkg -UseBasicParsing
+                break
+            }
+            catch {
+                if ($attempt -ge 3) { throw }
+                Write-Host "Download failed ($($_.Exception.Message)); retrying . . ."
+                Start-Sleep -Seconds 10
+            }
+        }
         $hash = (Get-FileHash $nupkg -Algorithm SHA256).Hash
         if ($hash -ne $sharpScssSha256) { throw "SharpScss package hash is $hash, expected $sharpScssSha256." }
-        Expand-Archive $nupkg -DestinationPath $SharpScssPackage -Force
+        # Extract under another name and rename, so an interrupted run never leaves a partial package behind.
+        $partial = "$SharpScssPackage.partial"
+        if (Test-Path $partial) { Remove-Item $partial -Recurse -Force }
+        Expand-Archive $nupkg -DestinationPath $partial -Force
+        Rename-Item $partial (Split-Path $SharpScssPackage -Leaf)
     }
 }
 $libFolder = if ($PSVersionTable.PSEdition -eq 'Core') { 'netstandard1.3' } else { 'net40' }
@@ -93,18 +114,21 @@ if ($FontAwesomeScssZip) {
     $target = Join-Path $RockWeb 'Styles\FontAwesome\Scss'
     New-Item -ItemType Directory -Force $target | Out-Null
     Copy-Item (Join-Path $entry.DirectoryName '*.scss') $target -Force
+    Remove-Item $extracted -Recurse -Force
     Write-Host "Font Awesome SCSS: $(@(Get-ChildItem $target -Filter '*.scss').Count) files in $target"
 }
 
 # --- 3. Compile --------------------------------------------------------------------------
 $compiled = 0
 $failures = @()
-foreach ($theme in Get-ChildItem $themesRoot -Directory | Sort-Object Name) {
+foreach ($theme in Get-ChildItem $themesRoot -Directory -Force | Sort-Object Name) {
     $styles = Join-Path $theme.FullName 'Styles'
     if (-not (Test-Path $styles)) { continue }
+    # Same test as the plugin: a lower-case .scss extension (the -Filter alone matches any case,
+    # and "x.SCSS" would be overwritten by its own CSS), hidden files and folders included.
     $sources = @(
-        Get-ChildItem $styles -Recurse -File -Filter '*.scss' |
-            Where-Object { -not $_.Name.StartsWith('_') } |
+        Get-ChildItem $styles -Recurse -File -Force -Filter '*.scss' |
+            Where-Object { $_.Name.EndsWith('.scss') -and -not $_.Name.StartsWith('_') } |
             Sort-Object FullName
     )
     if (-not $sources) { continue }
@@ -136,7 +160,8 @@ foreach ($theme in Get-ChildItem $themesRoot -Directory | Sort-Object Name) {
 }
 
 if ($failures) {
-    $failures | ForEach-Object { Write-Host "##vso[task.logissue type=error]$_" }
+    # A logging command ends at the first newline, so put the whole LibSass message on one line.
+    $failures | ForEach-Object { Write-Host "##vso[task.logissue type=error]$($_ -replace '\s*\r?\n\s*', ' ')" }
     throw "$($failures.Count) SCSS file(s) failed to compile:`n$($failures -join "`n")"
 }
 if ($compiled -eq 0) { throw "No SCSS files were compiled under $themesRoot." }

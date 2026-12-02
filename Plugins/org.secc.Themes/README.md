@@ -2,8 +2,6 @@
 
 > Southeast's Rock site themes — the master pages, page layouts, and styling that skin Rock's external and check-in sites.
 
-Last updated: 2026-11-25
-
 ## Overview
 
 This "plugin" is not compiled code; it is the collection of Rock **themes** Southeast maintains.
@@ -60,9 +58,13 @@ fails to compile fails the build.
 - It compiles the merged `RockWeb\Themes` tree, because themes import from each other and from `RockWeb\Styles`
   (the `SEKids2020` themes import `SECC2019/Styles/mixins` and `Styles/FontAwesome/Scss`).
 - The Font Awesome Pro SCSS is licensed and is not in the repo. The pipeline gets it from the Azure DevOps secure
-  file `fontawesome-pro-scss.zip`.
+  file `fontawesome-pro-scss.zip` and puts it in `RockWeb\Styles\FontAwesome\Scss`. It ships in `RockWeb.zip` to the
+  servers on purpose: `org.secc.Sass` still compiles the themes on app start and needs it there. Stop shipping it
+  when that plugin is retired.
 - To compile locally, copy the themes into a scratch `RockWeb\Themes` and run the script with `-RockWeb` and
-  `-SharpScssPackage ..\Rock\packages\SharpScss.1.3.8`.
+  `-SharpScssPackage ..\Rock\packages\SharpScss.1.3.8`. The `SEKids2020` themes also need the Font Awesome Pro SCSS
+  in `RockWeb\Styles\FontAwesome\Scss` (a `Styles` folder beside `Themes`): pass the zip with `-FontAwesomeScssZip`
+  and the script creates it, or put the `.scss` files there yourself.
 - Until the web servers stop serving `/Themes` from the share, the CSS they serve is still the CSS on the share.
 
 ## Components
@@ -131,3 +133,5 @@ field types here.
 - New page layouts must be added both as a `.aspx` file here and registered as a Layout on the Site in
   the Rock admin UI.
 - Church Online skins live under `SECC2019/ChurchOnline/Themes/`; mobile-app Lava under `SEMobileApp/`.
+
+Last updated: 2026-12-02
