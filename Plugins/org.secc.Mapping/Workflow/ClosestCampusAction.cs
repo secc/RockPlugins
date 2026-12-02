@@ -59,8 +59,17 @@ namespace org.secc.Mapping.Workflow
                 var campusTask = Task.Run( async () => await CampusUtilities.GetClosestCampus( origin ) );
                 campusTask.Wait();
 
+                // Null when no campus distance could be calculated: the origin couldn't be geocoded,
+                // Azure Maps failed, or the per-minute budget was used up. Leave the attribute as it is.
+                var campus = campusTask.Result;
+                if ( campus == null )
+                {
+                    action.AddLogEntry( "No campus distance could be calculated for the origin, so the Campus attribute was not set.", true );
+                    return true;
+                }
+
                 var campusAttributeValue = GetActionAttributeValue( action, "Campus" ).AsGuid();
-                SetWorkflowAttributeValue( action, campusAttributeValue, campusTask.Result.Guid.ToString() );
+                SetWorkflowAttributeValue( action, campusAttributeValue, campus.Guid.ToString() );
             }
             catch ( Exception e )
             {
