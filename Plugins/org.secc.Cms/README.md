@@ -86,17 +86,17 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   `FromName` and `FromEmail` merge fields. With `Save Communication History` on, the history record
   shows the visitor as sender and Reply-To, as it did before the From change.
   Send limits (in memory, per web server): 5 submissions per 15 minutes per visitor address, 20 per hour
-  per group or publish group the form sends to and per fallback recipient used, 200 per 15 minutes per
-  last `X-Forwarded-For` entry (else `REMOTE_ADDR`). Blocks configured with the same Default Recipient
-  (or Default Contact Group) share that recipient's limit on each web server. A submission is counted when it is accepted,
+  per group or publish group the form is addressed to (also when the message goes to a fallback recipient) and per fallback recipient used, 200 per 15 minutes per
+  last `X-Forwarded-For` entry (else `REMOTE_ADDR`). Blocks whose Default Recipient is the same person alias
+  (or that use the same Default Contact Group) share that recipient's limit on each web server. A submission is counted when it is accepted,
   whether or not a message is delivered. Over a recipient limit the Error Message shows; over an address limit, "We couldn't
   send your message right now. Please try again later." The visitor address is that last entry, or the
   one before it when `X-Azure-FDID` and the last entry match the `SeccClientAddressSettings` global
   attribute (`{"FrontDoorId":"...","FrontDoorBackendRanges":["a.b.c.d/nn"]}`; ranges wider than /16 (IPv4) or /32 (IPv6) are ignored).
   Without that attribute, or when `X-Azure-FDID` matches but the last entry is outside the ranges, the
   per-visitor limit is skipped. A CMS-domain warning is written to the Rock log, at most once per 15
-  minutes for each case, when the attribute is missing, blank or has no `FrontDoorId`, when it can't
-  be read, and when `X-Azure-FDID` matches but the last entry is outside the ranges. Submissions are counted once their recipients are known, before sending.
+  minutes for each case on each web server, when the attribute is missing, blank, or valid JSON without a `FrontDoorId`;
+  when its value is not JSON of that shape; and when `X-Azure-FDID` matches but the last entry is outside the ranges. Submissions are counted once their recipients are known, before sending.
 - **PublicProfileEdit** — `Show Family Members`, `Address Type`, `Phone Numbers`, family/adult/child
   `AttributeField`s, `Connection Status` for new people.
 - **LoginStatus** — `Logged In Page List` (key/value, Lava links), `Enable Notifications`,
