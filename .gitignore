@@ -9,6 +9,8 @@ Plugins/*/Themes/**/*.css
 !Plugins/*/Themes/**/Scripts/**/*.css
 !Plugins/*/Themes/**/simplebar.css
 !Plugins/*/Themes/**/Styles/swiper/swiper.min.css
+# Hand-edited CSS of a core theme that has no LESS source.
+!Plugins/*/Themes/NextGenCheckin/Styles/theme.css
 Tools/org.secc.OAuthTestClient/.vs/
 Tools/**/bin/
 Tools/**/obj/
