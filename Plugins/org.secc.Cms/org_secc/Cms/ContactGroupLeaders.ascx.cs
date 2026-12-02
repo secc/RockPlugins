@@ -468,6 +468,10 @@ namespace RockWeb.Plugins.org_secc.Cms
             {
                 RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute could not be read." );
             }
+            else if ( !settingsMalformed && addressSettings == null && limiter.ShouldLog( "settings-unset" ) )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute is not set; the per-visitor send limit is not applied." );
+            }
 
             ContactSenderMode senderMode;
             var forwardedFor = Request.Headers["X-Forwarded-For"];

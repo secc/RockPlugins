@@ -87,13 +87,16 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   shows the visitor as sender and Reply-To, as it did before the From change.
   Send limits (in memory, per web server): 5 submissions per 15 minutes per visitor address, 20 per hour
   per group or publish group the form sends to and per fallback recipient used, 200 per 15 minutes per
-  last `X-Forwarded-For` entry (else `REMOTE_ADDR`). A submission is counted when it is accepted,
+  last `X-Forwarded-For` entry (else `REMOTE_ADDR`). Blocks configured with the same Default Recipient
+  (or Default Contact Group) share that recipient's limit on each web server. A submission is counted when it is accepted,
   whether or not a message is delivered. Over a recipient limit the Error Message shows; over an address limit, "We couldn't
   send your message right now. Please try again later." The visitor address is that last entry, or the
   one before it when `X-Azure-FDID` and the last entry match the `SeccClientAddressSettings` global
   attribute (`{"FrontDoorId":"...","FrontDoorBackendRanges":["a.b.c.d/nn"]}`; ranges wider than /16 (IPv4) or /32 (IPv6) are ignored).
   Without that attribute, or when `X-Azure-FDID` matches but the last entry is outside the ranges, the
-  per-visitor limit is skipped. Submissions are counted once their recipients are known, before sending.
+  per-visitor limit is skipped. A CMS-domain warning is written to the Rock log, at most once per 15
+  minutes for each case, when the attribute is missing, blank or has no `FrontDoorId`, when it can't
+  be read, and when `X-Azure-FDID` matches but the last entry is outside the ranges. Submissions are counted once their recipients are known, before sending.
 - **PublicProfileEdit** — `Show Family Members`, `Address Type`, `Phone Numbers`, family/adult/child
   `AttributeField`s, `Connection Status` for new people.
 - **LoginStatus** — `Logged In Page List` (key/value, Lava links), `Enable Notifications`,
@@ -155,4 +158,4 @@ Ships a single Rock plugin migration under `/Migrations/`:
 - Related: [org.secc.QRManager](../org.secc.QRManager/README.md) (person QR/Fast-Pass filters and
   endpoint).
 
-Last updated: 2026-11-30
+Last updated: 2026-12-02
