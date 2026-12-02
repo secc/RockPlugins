@@ -111,7 +111,9 @@ namespace org.secc.Mapping.Utilities
                 // the budget. The first request of a minute (currentCount == 0) always proceeds --
                 // even if it alone exceeds the budget -- so a single legitimate oversized request
                 // (cold cache) warms the cache instead of stalling forever. Single-request SIZE is
-                // already bounded by .Take + Azure's ~100-cell limit; this brake governs FREQUENCY.
+                // already bounded: the group and attribute callers take at most
+                // GroupUtilities.MaxMatrixDestinations (1000) destinations (the campus list is small),
+                // sent to Azure in route-matrix batches of 100. This brake governs FREQUENCY.
                 if ( currentCount > 0 && currentCount + computeCount > budgetPerMinute )
                 {
                     // Denied. Flag the alert only once per bucket so a flood does not spam the log.

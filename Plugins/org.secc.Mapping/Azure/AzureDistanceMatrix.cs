@@ -38,7 +38,14 @@ namespace org.secc.Mapping
         // rejects the API Management style "Ocp-Apim-Subscription-Key" header with a 401.
         private const string SubscriptionKeyHeader = "subscription-key";
 
-        private const string GeocodeUrl = "https://atlas.microsoft.com/geocode?api-version=2023-06-01&top=1&query=";
+        // A bare zip code is sent as a structured postalCode with countryRegion=US, so it can't land on
+        // a foreign postal code with the same digits (40223 is also in Germany). Anything else is sent
+        // as free text. countryRegion is only sent with postalCode: Azure Maps returns 400 when it is
+        // combined with query (the docs say not to combine them; confirmed on 2026-12-02).
+        private const string GeocodeBaseUrl = "https://atlas.microsoft.com/geocode?api-version=2023-06-01&top=1";
+        private const string GeocodeZipParameters = "&countryRegion=US&postalCode=";
+        private const string GeocodeQueryParameter = "&query=";
+        private static readonly System.Text.RegularExpressions.Regex UsZipPattern = new System.Text.RegularExpressions.Regex( @"^\d{5}(-\d{4})?$" );
         private const string RouteMatrixUrl = "https://atlas.microsoft.com/route/matrix?api-version=2025-01-01";
 
         // One origin per call, so cells = destinations. Kept well under the synchronous matrix
@@ -114,6 +121,19 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
+                    // Geocode the origin before spending any budget. An origin Azure can't find (a
+                    // typo, a foreign zip) is ordinary user input, so it isn't logged; a failed call
+                    // has already been logged by GetCoordinates. Either way nothing is routed, so the
+                    // per-minute budget is left for the next search.
+                    var originResult = await GetCoordinates( origin, azureMapsKey );
+                    if ( originResult.Status != GeocodeStatus.Found )
+                    {
+                        return destinations
+                            .Where( d => d.IsCalculated == true )
+                            .OrderBy( d => d.TravelDuration )
+                            .ToList();
+                    }
+
                     // SOFT, PER-NODE, in-memory rate brake: how many billed computes this node has
                     // already issued this minute, checked BEFORE calling Azure. TryConsume rolls the
                     // per-minute bucket, and only allows pending.Count through if that keeps this
@@ -141,7 +161,7 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
-                    await CalculateDistances( origin, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService );
+                    await CalculateDistances( origin, originResult.Point, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService );
                 }
                 catch ( Exception ex )
                 {
@@ -172,21 +192,12 @@ namespace org.secc.Mapping
         }
 
         /// <summary>
-        /// Geocodes the origin, resolves coordinates for each pending destination, asks the Azure
-        /// Maps Route Matrix API for driving distance and time, and stores the results.
+        /// Resolves coordinates for each pending destination, asks the Azure Maps Route Matrix API
+        /// for driving distance and time from the already-geocoded origin, and stores the results.
         /// </summary>
-        private static async Task CalculateDistances( string origin, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService )
+        private static async Task CalculateDistances( string origin, double[] originPoint, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService )
         {
             // The Route Matrix API takes coordinates, not addresses.
-            // An origin Azure can't find (a typo, a foreign zip) is ordinary user input, so it isn't
-            // logged. A failed call has already been logged by GetCoordinates.
-            var originResult = await GetCoordinates( origin, azureMapsKey );
-            if ( originResult.Status != GeocodeStatus.Found )
-            {
-                return;
-            }
-
-            var originPoint = originResult.Point;
             var points = await GetDestinationCoordinates( pending, azureMapsKey, rockContext );
 
             var routable = pending.Where( d => points.ContainsKey( d.Address ) ).ToList();
@@ -273,9 +284,9 @@ namespace org.secc.Mapping
                 }
             }
 
-            // After the first failed geocode call, stop geocoding for this request. If Azure is
+            // After the first failed geocode call, stop calling Azure for this request. If Azure is
             // rejecting calls (throttling, a rotated key), the rest would fail too and each would
-            // write its own error-log row.
+            // write its own error-log row. Cached geocodes are still used for every destination.
             var geocodingFailed = false;
 
             foreach ( var destination in pending )
@@ -290,9 +301,9 @@ namespace org.secc.Mapping
                 {
                     point = locationPoints[destination.LocationId.Value];
                 }
-                else if ( !geocodingFailed )
+                else
                 {
-                    var result = await GetCoordinates( destination.Address, azureMapsKey );
+                    var result = await GetCoordinates( destination.Address, azureMapsKey, cacheOnly: geocodingFailed );
                     if ( result.Status == GeocodeStatus.Failed )
                     {
                         geocodingFailed = true;
@@ -314,9 +325,10 @@ namespace org.secc.Mapping
         /// Geocodes an address (or zip code) with Azure Maps. A found address comes back with its
         /// [longitude, latitude]. Found and not-found results are both cached, so repeat lookups
         /// aren't billed again. A failed call (HTTP error, timeout, unreadable response) is logged
-        /// and not cached. Never throws.
+        /// and not cached. With <paramref name="cacheOnly"/>, only the cache is read and an uncached
+        /// address comes back as Failed without calling Azure. Never throws.
         /// </summary>
-        private static async Task<GeocodeResult> GetCoordinates( string address, string azureMapsKey )
+        private static async Task<GeocodeResult> GetCoordinates( string address, string azureMapsKey, bool cacheOnly = false )
         {
             if ( address.IsNullOrWhiteSpace() )
             {
@@ -332,9 +344,16 @@ namespace org.secc.Mapping
                     : new GeocodeResult { Status = GeocodeStatus.NotFound };
             }
 
+            if ( cacheOnly )
+            {
+                return new GeocodeResult { Status = GeocodeStatus.Failed };
+            }
+
             try
             {
-                using ( var request = new HttpRequestMessage( HttpMethod.Get, GeocodeUrl + Uri.EscapeDataString( address.Trim() ) ) )
+                var trimmed = address.Trim();
+                var url = GeocodeBaseUrl + ( UsZipPattern.IsMatch( trimmed ) ? GeocodeZipParameters : GeocodeQueryParameter ) + Uri.EscapeDataString( trimmed );
+                using ( var request = new HttpRequestMessage( HttpMethod.Get, url ) )
                 {
                     request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
                     var response = await client.SendAsync( request );
@@ -407,7 +426,14 @@ namespace org.secc.Mapping
                         return null;
                     }
 
-                    return JObject.Parse( json ).SelectToken( "properties.matrix" ) as JArray;
+                    var matrix = JObject.Parse( json ).SelectToken( "properties.matrix" ) as JArray;
+                    if ( matrix == null )
+                    {
+                        var body = json == null ? string.Empty : ( json.Length > 500 ? json.Substring( 0, 500 ) + "..." : json );
+                        Rock.Model.ExceptionLogService.LogException( new Exception( $"Azure Maps API returned {( int ) response.StatusCode} {response.StatusCode} with no properties.matrix array: {body}" ) );
+                    }
+
+                    return matrix;
                 }
             }
             catch ( Exception ex )
