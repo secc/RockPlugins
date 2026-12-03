@@ -61,7 +61,7 @@ registrants with no existing `PhotoId` are updated.
 
 | Component | Type | Settings |
 |-----------|------|----------|
-| Microsoft Face | DevLib `SettingsComponent` (MEF `Export`) | **Endpoint** (`TextField`), **Subscription Key** (`TextField`, key `SubscriptionKey`) — Azure Cognitive Services Face credentials read by `FaceCrop`. |
+| Microsoft Face | DevLib `SettingsComponent` (MEF `Export`) | **Endpoint** (`TextField`), **Subscription Key** (`EncryptedTextField`, key `SubscriptionKey`) — Azure Cognitive Services Face credentials read by `FaceCrop`. |
 
 ### Defined Type
 

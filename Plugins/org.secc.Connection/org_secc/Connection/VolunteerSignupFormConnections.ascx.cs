@@ -1299,18 +1299,12 @@ namespace org.secc.Connection
                     var phAttributes = ( ( PlaceHolder ) ( rptGroupRoleAttributes.Items[RepeaterIndex].FindControl( "phAttributes" ) ) );
                     hdnGroupId.Value = roleRequest.GroupId.ToString();
 
-                    var group = new GroupService( rockContext ).Get( hdnGroupId.Value.AsInteger() );
-                    if ( group != null )
+                    var groupMember = NewAttributeMember( rockContext, hdnGroupId.Value.AsInteger() );
+                    if ( groupMember != null )
                     {
                         // Group Attributes
                         var formKeys = GetAttributeValues( "FormKeys" );
                         var urlKeys = UrlKeys;
-
-                        // Make a fake group member so we can load some attributes.
-                        GroupMember groupMember = new GroupMember();
-                        groupMember.Group = group;
-                        groupMember.GroupId = group.Id;
-                        groupMember.LoadAttributes();
 
                         // Store URL Keys into the ViewState
                         var viewStateAttribute = new Dictionary<string, string>();
@@ -1318,6 +1312,13 @@ namespace org.secc.Connection
                         {
                             if ( roleRequest.Attributes != null && roleRequest.Attributes.ContainsKey( urlKey ) && !string.IsNullOrEmpty( roleRequest.Attributes[urlKey] ) && groupMember.Attributes.ContainsKey( urlKey ) )
                             {
+                                // URL values apply only to attributes of the field types in UrlValueFieldTypes; for any
+                                // other attribute the URL value is ignored, as if the link did not include that key.
+                                if ( !UrlValueFieldTypes.Contains( groupMember.Attributes[urlKey].FieldType?.Guid ?? Guid.Empty ) )
+                                {
+                                    continue;
+                                }
+
                                 groupMember.SetAttributeValue( urlKey, roleRequest.Attributes[urlKey] );
                                 viewStateAttribute.Add( urlKey, roleRequest.Attributes[urlKey] );
                             }
@@ -1332,6 +1333,11 @@ namespace org.secc.Connection
                             Helper.AddEditControls( "", formKeys, groupMember, phFormAttributes, tbLastName.ValidationGroup, false, new List<String>() );
                         }
 
+                    }
+                    else
+                    {
+                        // Keep one entry per role request so each request's values stay at its own index.
+                        viewStateAttributes.Add( new Dictionary<string, string>() );
                     }
                     RepeaterIndex++;
                 }
@@ -1352,17 +1358,16 @@ namespace org.secc.Connection
                 }
 
                 var hdnGroupId = ( ( HiddenField ) ( rptGroupRoleAttributes.Items[RepeaterIndex].FindControl( "hdnGroupId" ) ) );
+                // Values are returned only when the form's group for this request is the request's own group.
+                if ( hdnGroupId.Value.AsInteger() != RoleRequests[RepeaterIndex].GroupId )
+                {
+                    return null;
+                }
                 hdnGroupId.Value = RoleRequests[RepeaterIndex].GroupId.ToString();
 
-                var group = new GroupService( rockContext ).Get( hdnGroupId.Value.AsInteger() );
-                if ( group != null )
+                var groupMember = NewAttributeMember( rockContext, hdnGroupId.Value.AsInteger() );
+                if ( groupMember != null )
                 {
-                    // Make a fake group member so we can load some attributes.
-                    GroupMember groupMember = new GroupMember();
-                    groupMember.Group = group;
-                    groupMember.GroupId = group.Id;
-                    groupMember.LoadAttributes();
-
                     // ROCK-8710: Form-key edit controls now render into phFormAttributes (below the Waiver Text, outside the repeater), so read submitted values back from there. Must stay in sync with the AddEditControls target above, or submitted Form-key values silently stop saving.
                     // ROCK-8710: single-role only — this loops per RepeaterIndex but reads the one shared phFormAttributes, so role 2+ would read role 1's values. Multi-role Form-key support is a follow-up (see AddGroupMemberAttributes).
                     Helper.GetEditValues( phFormAttributes, groupMember );
@@ -1372,7 +1377,8 @@ namespace org.secc.Connection
                     {
                         foreach ( var kvp in readonlyAttributes[RepeaterIndex] )
                         {
-                            if ( groupMember.AttributeValues.ContainsKey( kvp.Key ) )
+                            // Same field type rule as AddGroupMemberAttributes, checked against this member's attribute.
+                            if ( groupMember.AttributeValues.ContainsKey( kvp.Key ) && UrlValueFieldTypes.Contains( groupMember.Attributes[kvp.Key].FieldType?.Guid ?? Guid.Empty ) )
                             {
                                 groupMember.AttributeValues[kvp.Key].Value = kvp.Value;
                             }
@@ -1396,6 +1402,42 @@ namespace org.secc.Connection
             public string GroupTypeRole { get; set; }
 
             public Dictionary<string, string> Attributes { get; set; }
+        }
+
+        /// <summary>
+        /// The group member attribute field types that take a value from the URL ("Group Member Attribute Keys - URL").
+        /// </summary>
+        private static readonly HashSet<Guid> UrlValueFieldTypes = new HashSet<Guid>
+        {
+            Rock.SystemGuid.FieldType.DEFINED_VALUE.AsGuid(),
+            Rock.SystemGuid.FieldType.CAMPUS.AsGuid(),
+            Rock.SystemGuid.FieldType.CAMPUSES.AsGuid(),
+            Rock.SystemGuid.FieldType.SINGLE_SELECT.AsGuid(),
+            Rock.SystemGuid.FieldType.MULTI_SELECT.AsGuid(),
+            Rock.SystemGuid.FieldType.TEXT.AsGuid(),
+            Rock.SystemGuid.FieldType.SCHEDULE.AsGuid(),
+            Rock.SystemGuid.FieldType.SCHEDULES.AsGuid(),
+            Rock.SystemGuid.FieldType.LOCATION.AsGuid()
+        };
+
+        /// <summary>
+        /// Returns a new, unsaved member of the given group with the group's member attributes loaded, or null
+        /// when there is no such group.
+        /// </summary>
+        protected virtual GroupMember NewAttributeMember( RockContext rockContext, int groupId )
+        {
+            var group = new GroupService( rockContext ).Get( groupId );
+            if ( group == null )
+            {
+                return null;
+            }
+
+            // Make a fake group member so we can load some attributes.
+            GroupMember groupMember = new GroupMember();
+            groupMember.Group = group;
+            groupMember.GroupId = group.Id;
+            groupMember.LoadAttributes();
+            return groupMember;
         }
     }
 }

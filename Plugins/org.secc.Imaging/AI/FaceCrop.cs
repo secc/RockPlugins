@@ -27,15 +27,20 @@ using org.secc.DevLib.Extensions;
 using Rock;
 using Rock.Data;
 using Rock.Model;
+using Rock.Security;
 using Rock.Web.Cache;
 
 namespace org.secc.Imaging.AI
 {
     public class FaceCrop
     {
-        private IFaceClient faceClient;
+        internal IFaceClient faceClient;
 
-        public FaceCrop()
+        public FaceCrop() : this( SettingsComponent.GetComponent<MicrosoftFaceSettings>().GetAttributeValue )
+        {
+        }
+
+        internal FaceCrop( Func<string, string> getSetting )
         {
             /*This class isn't terribly well organized, and probbly needs brokend down into
              * additional helper classes. I just needed something that would crop a few thousand
@@ -43,8 +48,12 @@ namespace org.secc.Imaging.AI
              * --Mark
              */
 
-            var settings = SettingsComponent.GetComponent<MicrosoftFaceSettings>();
-            faceClient = Authenticate( settings.GetAttributeValue( "Endpoint" ), settings.GetAttributeValue( "SubscriptionKey" ) );
+            var subscriptionKey = Encryption.DecryptString( getSetting( "SubscriptionKey" ) );
+            if ( string.IsNullOrWhiteSpace( subscriptionKey ) )
+            {
+                throw new InvalidOperationException( "The Microsoft Face Subscription Key is not set. Enter it in Component Settings." );
+            }
+            faceClient = Authenticate( getSetting( "Endpoint" ), subscriptionKey );
         }
 
         public async Task<bool> UpdatePhoto( Rock.Model.Person person, BinaryFile binaryFile )
