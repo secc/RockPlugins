@@ -403,6 +403,7 @@ namespace RockWeb.Plugins.org_secc.Cms
             }
 
             bool usedFallback = false;
+            string fallbackKey = null;
 
             if ( !emailRecipients.Any() && !smsRecipients.Any() )
             {
@@ -412,6 +413,7 @@ namespace RockWeb.Plugins.org_secc.Cms
                     var defaultPerson = personAliasService.GetPerson( defaultRecipient );
                     AddRecipient( defaultPerson, allowSMS, emailRecipients, smsRecipients, skippedRecipients, "Default Recipient" );
                     usedFallback = emailRecipients.Any() || smsRecipients.Any();
+                    fallbackKey = "dr:" + defaultRecipient;
                 }
             }
 
@@ -426,18 +428,8 @@ namespace RockWeb.Plugins.org_secc.Cms
                         AddRecipient( leader, allowSMS, emailRecipients, smsRecipients, skippedRecipients, "Default Contact Group leader" );
                     }
                     usedFallback = emailRecipients.Any() || smsRecipients.Any();
+                    fallbackKey = "dg:" + defaultGroupGuid;
                 }
-            }
-
-            // Diagnostics that should be visible but must not flood the Exception Log on a public form.
-            if ( targetUnresolved )
-            {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: no contactable Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
-            }
-
-            if ( skippedRecipients.Any() )
-            {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: skipped {Count} recipient(s) with no usable address on {Url}: {Skipped}", skippedRecipients.Count, Request.RawUrl, skippedRecipients.AsDelimited( "; " ) );
             }
 
             mergeFields.Add( "NickName", firstName );
@@ -450,6 +442,77 @@ namespace RockWeb.Plugins.org_secc.Cms
             mergeFields.Add( "Message", tbMessage.Text );
             mergeFields.Add( "FromEmail", email );
             mergeFields.Add( "FromName", firstName + " " + lastName );
+
+            // Send limits are counted here, after the recipients are known and before the request is logged or sent;
+            // only the settings warnings below are written earlier. A fallback that delivered is charged too.
+            var targetKeys = new List<string>();
+            if ( group != null )
+            {
+                targetKeys.Add( "g:" + group.Id );
+            }
+
+            if ( publishGroup != null )
+            {
+                targetKeys.Add( "pg:" + publishGroup.Id );
+            }
+
+            if ( usedFallback )
+            {
+                targetKeys.Add( fallbackKey );
+            }
+
+            var limiter = ContactSendLimiter.Shared;
+            bool settingsMalformed;
+            var addressSettings = ContactSenderAddress.ParseSettings( GlobalAttributesCache.Value( ContactSenderAddress.SettingsAttributeKey ), out settingsMalformed );
+            if ( settingsMalformed && limiter.ShouldLog( "settings" ) )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute could not be read." );
+            }
+            else if ( !settingsMalformed && addressSettings == null && limiter.ShouldLog( "settings-unset" ) )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute is not set; the per-visitor send limit is not applied." );
+            }
+
+            ContactSenderMode senderMode;
+            var forwardedFor = Request.Headers["X-Forwarded-For"];
+            var remoteAddr = Request.ServerVariables["REMOTE_ADDR"];
+            var visitorKey = ContactSenderAddress.Visitor( forwardedFor, remoteAddr, Request.Headers["X-Azure-FDID"], addressSettings, out senderMode );
+            if ( senderMode == ContactSenderMode.OutOfRange && limiter.ShouldLog( "range" ) )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: Front Door id matched but the forwarding address is not in the configured ranges; refresh SeccClientAddressSettings." );
+            }
+
+            var backstopKey = ContactSenderAddress.LastHop( forwardedFor, remoteAddr );
+            var sendLimit = limiter.TryRegister( backstopKey, visitorKey, targetKeys );
+            if ( sendLimit != ContactSendResult.Allowed )
+            {
+                if ( limiter.ShouldLog( "refused:" + backstopKey ) )
+                {
+                    RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: message not sent on block {BlockId} from {Address}: {Limit} reached.", BlockId, visitorKey ?? backstopKey, sendLimit );
+                }
+
+                if ( sendLimit == ContactSendResult.TargetLimit )
+                {
+                    ShowError( mergeFields );
+                    return false;
+                }
+
+                lResponse.Visible = true;
+                pnlContactGroupLeaders.Visible = true;
+                lResponse.Text = "<div class='alert alert-danger'>We couldn't send your message right now. Please try again later.</div>";
+                return false;
+            }
+
+            // Diagnostics that should be visible but must not flood the Exception Log on a public form.
+            if ( targetUnresolved )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: no contactable Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
+            }
+
+            if ( skippedRecipients.Any() )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: skipped {Count} recipient(s) with no usable address on {Url}: {Skipped}", skippedRecipients.Count, Request.RawUrl, skippedRecipients.AsDelimited( "; " ) );
+            }
 
             if ( !emailRecipients.Any() && !smsRecipients.Any() )
             {
