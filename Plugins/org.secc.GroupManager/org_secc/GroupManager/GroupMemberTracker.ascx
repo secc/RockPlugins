@@ -7,7 +7,7 @@
                 <div class="row">
                     <div class="col-xs-8 col-sm-6  ">
                         <Rock:ButtonDropDownList ID="ddlFilter" Label="View" runat="server" OnSelectionChanged="ddlFilter_SelectionChanged">
-                            <asp:ListItem Value="1" Text="Enroute" Selected="True" />
+                            <asp:ListItem Value="1" Text="Checked in" Selected="True" />
                             <asp:ListItem Value="2" Text="Arrived" />
                             <asp:ListItem Value="-1" Text="All Checked-in" />
                         </Rock:ButtonDropDownList>

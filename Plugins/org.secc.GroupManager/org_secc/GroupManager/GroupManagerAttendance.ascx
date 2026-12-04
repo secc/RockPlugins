@@ -139,6 +139,7 @@
                                                 <i class="fa fa-square-o fa-2x"></i>
                                                 <i class="fa fa-check-square-o fa-2x"></i>
                                                 <span><%# Eval("FullName") %></span>
+                                                <small class="text-warning"><%# Eval("CheckedInNote") %></small>
                                             </label>
                                         </ItemTemplate>
                                     </asp:ListView>

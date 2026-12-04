@@ -22,6 +22,7 @@ using Rock;
 using Rock.Data;
 using Rock.Model;
 using Rock.Rest;
+using Rock.Web.Cache;
 
 namespace org.secc.Rest.Controllers
 {
@@ -44,10 +45,15 @@ namespace org.secc.Rest.Controllers
         /// </summary>
         /// <param name="groupId"></param>        
         /// <param name="occurrenceDate"></param>
+        /// <param name="includeCheckedIn">
+        /// ROCK-9556: also return members checked in at a Next Gen kiosk whom no leader has confirmed yet,
+        /// with Status "CheckedIn". Without it the list holds only members in group (Status "Present"),
+        /// which is what apps that read any returned row as "attended" expect.
+        /// </param>
         /// <returns></returns>
         [HttpGet]
         [System.Web.Http.Route( "api/GroupApp/Attendance/{groupId}/{occurrenceDate}" )]
-        public IHttpActionResult GetGroupAttendance( int groupId, DateTime occurrenceDate )
+        public IHttpActionResult GetGroupAttendance( int groupId, DateTime occurrenceDate, bool includeCheckedIn = false )
         {
             var currentUser = GetCurrentUserLogin();
             if ( currentUser == null )
@@ -63,12 +69,13 @@ namespace org.secc.Rest.Controllers
             if ( !isGroupLeader && !HasSecurityGrant( group, currentUser.Person ) )
                 return StatusCode( HttpStatusCode.Forbidden );
 
-            return GroupAttendanceResult( group, occurrenceDate );
+            return GroupAttendanceResult( group, occurrenceDate, includeCheckedIn );
         }
 
         // Runs once GetGroupAttendance allows the caller.
-        protected virtual IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate )
+        protected virtual IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate, bool includeCheckedIn )
         {
+            var isPresenceEnabled = IsPresenceEnabled( group );
             var attendees = new AttendanceService( _context )
                 .Queryable()
                 .Where(
@@ -80,8 +87,26 @@ namespace org.secc.Rest.Controllers
                 {
                     a.PersonAlias.PersonId,
                     a.OccurrenceId,
-                    a.Id
+                    a.Id,
+                    a.AttendanceCheckInSessionId,
+                    a.PresentDateTime
                 } )
+                .ToList()
+                .Select( a => new
+                {
+                    a.PersonId,
+                    a.OccurrenceId,
+                    a.Id,
+                    Status = GroupAppAttendanceRules.StatusOf( a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled )
+                } )
+                .Where( a => GroupAppAttendanceRules.IsListed( a.Status, includeCheckedIn ) )
+                // ROCK-9556: one row per person. A student checked in for two services has two records,
+                // and the app keys rows by member, so a confirmed record must win over a checked-in one.
+                .GroupBy( a => a.PersonId )
+                .Select( g => g
+                    .OrderBy( a => GroupAppAttendanceRules.ListOrder( a.Status ) )
+                    .ThenBy( a => a.Id )
+                    .First() )
                 .ToList();
 
             var attendeePersonIds = attendees.Select( a => a.PersonId ).ToList();
@@ -109,7 +134,8 @@ namespace org.secc.Rest.Controllers
                                   AttendanceId = attendee.Id,
                                   GroupMemberId = groupMember.Id,
                                   attendee.OccurrenceId,
-                                  DidNotMeet = occurrence.DidNotOccur
+                                  DidNotMeet = occurrence.DidNotOccur,
+                                  attendee.Status
                               };
 
             if ( !finalResult.Any() )
@@ -221,8 +247,9 @@ namespace org.secc.Rest.Controllers
                 return NotFound();
             }
 
-            attendanceItem.DidAttend = true;
-            attendanceItem.Note = "Checked in via Group App";
+            // ROCK-9556: the leader's confirm is what makes a Next Gen kiosk check-in count as in group.
+            GroupAppAttendanceRules.Confirm( attendanceItem, currentUser.Person.PrimaryAliasId, RockDateTime.Now );
+            attendanceItem.Note = GroupAppAttendanceRules.ConfirmNote;
             // Use the scalar PrimaryAliasId (not the PrimaryAlias nav, which can be null and NPE).
             attendanceItem.ModifiedByPersonAliasId = currentUser.Person.PrimaryAliasId;
             if ( attendanceItem.CreatedByPersonAliasId == null )
@@ -269,8 +296,17 @@ namespace org.secc.Rest.Controllers
             if ( !isGroupLeader )
                 return StatusCode( HttpStatusCode.Forbidden );
 
-            // Delete the attendance record
-            attendanceService.Delete( attendance );
+            // ROCK-9556: a Rock kiosk check-in in a check-in configuration with Enable Presence is kept and
+            // only loses the leader's present mark, so the check-in itself is not lost and Rock shows it
+            // as checked in, not present. Every other record is deleted as before.
+            if ( GroupAppAttendanceRules.Uncheck( attendance, IsPresenceEnabled( group ) ) )
+            {
+                attendanceService.Delete( attendance );
+            }
+            else
+            {
+                attendance.ModifiedByPersonAliasId = currentUser.Person.PrimaryAliasId;
+            }
             _context.SaveChanges();
 
             return Ok();
@@ -337,16 +373,17 @@ namespace org.secc.Rest.Controllers
 
             // check if there is attendance record for the currentuser for the occurrence
             var attendanceService = new AttendanceService( _context );
-            var attendance = attendanceService
+            // ROCK-9556: same in-group rule as the leader's list, so a Rock kiosk check-in nobody has
+            // marked present does not read as present here either.
+            var isPresenceEnabled = IsPresenceEnabled( group );
+            var isPresent = attendanceService
                 .Queryable()
                 .Where( a => a.Occurrence.GroupId == groupId && a.Occurrence.OccurrenceDate == occurrenceDate && a.PersonAlias.PersonId == currentUser.Person.Id && a.DidAttend == true )
-                .FirstOrDefault();
-            if ( attendance == null )
-            {
-                return Ok( false );
-            }
+                .Select( a => new { a.AttendanceCheckInSessionId, a.PresentDateTime } )
+                .ToList()
+                .Any( a => GroupAppAttendanceRules.StatusOf( a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) == GroupAppAttendanceRules.StatusPresent );
 
-            return Ok( true );
+            return Ok( isPresent );
         }
 
         /// <summary>
@@ -447,9 +484,19 @@ namespace org.secc.Rest.Controllers
             }
             else
             {
-                attendance.DidAttend = present;
                 attendance.Note = "Self check-in via Group App";
                 attendance.StartDateTime = currentTime;
+
+                // ROCK-9556: on a Rock kiosk check-in in a presence area, the present mark follows the
+                // self-report and the check-in itself is kept. Every other record is set as before.
+                if ( present == true )
+                {
+                    GroupAppAttendanceRules.Confirm( attendance, currentUser.Person.PrimaryAliasId, currentTime );
+                }
+                else
+                {
+                    GroupAppAttendanceRules.MarkNotInGroup( attendance, IsPresenceEnabled( group ) );
+                }
             }
 
             _context.SaveChanges();
@@ -517,10 +564,13 @@ namespace org.secc.Rest.Controllers
             }
 
             var attendanceItems = attendanceData.ToList();
+            var isPresenceEnabled = IsPresenceEnabled( group );
 
             foreach ( var attendanceItem in attendanceItems )
             {
-                attendanceItem.DidAttend = false;
+                // ROCK-9556: a Rock kiosk check-in in a presence area keeps its check-in and loses only
+                // the present mark. Every other record is set to not attended, as before.
+                GroupAppAttendanceRules.MarkNotInGroup( attendanceItem, isPresenceEnabled );
                 attendanceItem.Note = "Group did not meet";
                 // Scalar PrimaryAliasId, not the PrimaryAlias nav (which can be null and NPE).
                 attendanceItem.ModifiedByPersonAliasId = currentUser.Person.PrimaryAliasId;
@@ -633,6 +683,18 @@ namespace org.secc.Rest.Controllers
         protected virtual bool AnyGroupMember( Expression<Func<GroupMember, bool>> predicate ) => new GroupMemberService( _context ).Queryable().Any( predicate );
 
         protected virtual bool Authorized( Rock.Security.ISecured entity, string action, Person person ) => Rock.Security.Authorization.Authorized( entity, action, person );
+
+        /// <summary>
+        /// ROCK-9556: whether the group's check-in configuration has Enable Presence turned on. Uses the
+        /// same lookup as Rock's Check-in Manager roster, which walks up from the group's type to its
+        /// check-in configuration. False for a group that is not under a check-in configuration.
+        /// </summary>
+        protected virtual bool IsPresenceEnabled( Group group )
+        {
+            return GroupTypeCache.Get( group.GroupTypeId )
+                ?.GetCheckInConfigurationAttributeValue( Rock.SystemKey.GroupTypeAttributeKey.CHECKIN_GROUPTYPE_ENABLE_PRESENCE )
+                .AsBoolean() ?? false;
+        }
 
         private bool HasSecurityGrant( Group group, Person person ) => GroupMemberServiceHelper.HasSecurityGrant( action => Authorized( group, action, person ) );
 
@@ -817,6 +879,123 @@ namespace org.secc.Rest.Controllers
         public override string ToString()
         {
             return $"OccurrenceId: {OccurrenceId}, GroupId: {GroupId}, LocationId: {LocationId}, ScheduleId: {ScheduleId}, OccurrenceDate: {OccurrenceDate}, StartDateTime: {StartDateTime}, DidNotMeet: {DidNotMeet}";
+        }
+    }
+
+    /// <summary>
+    /// ROCK-9556: when a GroupApp attendance record counts as "in group".
+    /// Rock Next Gen check-in with Enable Presence saves a kiosk check-in with DidAttend = true and no
+    /// PresentDateTime, and gives it an AttendanceCheckInSessionId. Records the SECC kiosk or a leader
+    /// creates have no check-in session. So a record is in group when it has no check-in session, or
+    /// when someone marked it present. Check-in areas without Enable Presence set PresentDateTime at
+    /// check-in, so their records are always in group.
+    /// </summary>
+    internal static class GroupAppAttendanceRules
+    {
+        /// <summary>In group: no check-in session, or marked present.</summary>
+        public const string StatusPresent = "Present";
+
+        /// <summary>Checked in at a Next Gen kiosk and not marked present yet.</summary>
+        public const string StatusCheckedIn = "CheckedIn";
+
+        /// <summary>
+        /// The status of an attended record. Callers only pass records with DidAttend = true.
+        /// </summary>
+        internal static string StatusOf( int? attendanceCheckInSessionId, DateTime? presentDateTime )
+        {
+            return attendanceCheckInSessionId == null || presentDateTime != null ? StatusPresent : StatusCheckedIn;
+        }
+
+        /// <summary>
+        /// The status of an attended record, applying the rule only when the group's check-in
+        /// configuration has Enable Presence. Everywhere else attended alone means in group, as before.
+        /// </summary>
+        internal static string StatusOf( int? attendanceCheckInSessionId, DateTime? presentDateTime, bool isPresenceEnabled )
+        {
+            return isPresenceEnabled ? StatusOf( attendanceCheckInSessionId, presentDateTime ) : StatusPresent;
+        }
+
+        /// <summary>
+        /// Whether the attendance GET returns a record with this status. By default only records in
+        /// group, because the deployed app shows every returned record as checked.
+        /// </summary>
+        internal static bool IsListed( string status, bool includeCheckedIn )
+        {
+            return includeCheckedIn || status == StatusPresent;
+        }
+
+        /// <summary>
+        /// Which of a person's records the GET returns when they have several: in group first.
+        /// </summary>
+        internal static int ListOrder( string status )
+        {
+            return status == StatusPresent ? 0 : 1;
+        }
+
+        /// <summary>The note PostGroupAttendance leaves on a record a leader confirmed.</summary>
+        public const string ConfirmNote = "Checked in via Group App";
+
+        /// <summary>
+        /// The person is confirmed in group: attended, and for a Rock kiosk check-in also present from
+        /// now if not already. A record without a check-in session gets no present mark, so it is saved
+        /// exactly as before this rule existed. Sets only the dates and leaves CheckInStatus alone, so
+        /// Rock's save hook works the status out from them; setting CheckInStatus directly would clear
+        /// EndDateTime and undo a checkout.
+        /// </summary>
+        internal static void Confirm( Attendance attendance, int? confirmedByPersonAliasId, DateTime now )
+        {
+            attendance.DidAttend = true;
+            if ( attendance.AttendanceCheckInSessionId != null && attendance.PresentDateTime == null )
+            {
+                attendance.PresentDateTime = now;
+                attendance.PresentByPersonAliasId = confirmedByPersonAliasId;
+            }
+        }
+
+        /// <summary>
+        /// The person is marked not in group (self-report "not present", or the group did not meet).
+        /// A Rock kiosk check-in whose check-in configuration has Enable Presence keeps its check-in
+        /// and only loses the present mark. Every other record is set to not attended, as before.
+        /// </summary>
+        internal static void MarkNotInGroup( Attendance attendance, bool isPresenceEnabled )
+        {
+            if ( attendance.AttendanceCheckInSessionId != null && isPresenceEnabled )
+            {
+                ClearPresent( attendance );
+                return;
+            }
+
+            attendance.DidAttend = false;
+        }
+
+        /// <summary>Removes the present mark and who set it.</summary>
+        internal static void ClearPresent( Attendance attendance )
+        {
+            attendance.PresentDateTime = null;
+            attendance.PresentByPersonAliasId = null;
+        }
+
+        /// <summary>
+        /// The leader takes back a confirm. Returns true when the caller should delete the record, as
+        /// before: every record without a check-in session, and a kiosk check-in whose check-in
+        /// configuration does not have Enable Presence (there the kiosk set the present time, and
+        /// clearing it would leave a state that area never has). A kiosk check-in with Enable Presence
+        /// is kept, still attended, and loses its present mark and the confirm note.
+        /// </summary>
+        internal static bool Uncheck( Attendance attendance, bool isPresenceEnabled )
+        {
+            if ( attendance.AttendanceCheckInSessionId == null || !isPresenceEnabled )
+            {
+                return true;
+            }
+
+            ClearPresent( attendance );
+            if ( attendance.Note == ConfirmNote )
+            {
+                attendance.Note = null;
+            }
+
+            return false;
         }
     }
 }
