@@ -145,6 +145,15 @@ namespace org.secc.Rest.Tests
             Assert.True( GroupAppAttendanceRules.IsListed( GroupAppAttendanceRules.StatusCheckedIn, includeCheckedIn: true ) );
         }
 
+        // ListOrder: with two records for one person (checked in for two services), the GET
+        // returns the confirmed one, so a confirmed student never shows as only checked in.
+        [Fact]
+        public void ListOrder_PresentComesBeforeCheckedIn()
+        {
+            Assert.True( GroupAppAttendanceRules.ListOrder( GroupAppAttendanceRules.StatusPresent )
+                < GroupAppAttendanceRules.ListOrder( GroupAppAttendanceRules.StatusCheckedIn ) );
+        }
+
         // Confirm
 
         [Fact]

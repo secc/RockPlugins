@@ -100,6 +100,13 @@ namespace org.secc.Rest.Controllers
                     Status = GroupAppAttendanceRules.StatusOf( a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled )
                 } )
                 .Where( a => GroupAppAttendanceRules.IsListed( a.Status, includeCheckedIn ) )
+                // ROCK-9556: one row per person. A student checked in for two services has two records,
+                // and the app keys rows by member, so a confirmed record must win over a checked-in one.
+                .GroupBy( a => a.PersonId )
+                .Select( g => g
+                    .OrderBy( a => GroupAppAttendanceRules.ListOrder( a.Status ) )
+                    .ThenBy( a => a.Id )
+                    .First() )
                 .ToList();
 
             var attendeePersonIds = attendees.Select( a => a.PersonId ).ToList();
@@ -915,6 +922,14 @@ namespace org.secc.Rest.Controllers
         internal static bool IsListed( string status, bool includeCheckedIn )
         {
             return includeCheckedIn || status == StatusPresent;
+        }
+
+        /// <summary>
+        /// Which of a person's records the GET returns when they have several: in group first.
+        /// </summary>
+        internal static int ListOrder( string status )
+        {
+            return status == StatusPresent ? 0 : 1;
         }
 
         /// <summary>The note PostGroupAttendance leaves on a record a leader confirmed.</summary>
