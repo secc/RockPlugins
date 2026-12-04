@@ -6,6 +6,7 @@ using System.Linq;
 using System.Web.UI.WebControls;
 using org.secc.FamilyCheckin.Cache;
 using org.secc.GroupManager;
+using org.secc.GroupManager.Model;
 using org.secc.Microframe;
 using Rock;
 using Rock.Attribute;
@@ -81,7 +82,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
 
                 if ( attendance != null )
                 {
-                    attendance.DidAttend = true;
+                    // ROCK-9556: Has Arrived is the leader's confirm, so a Next Gen kiosk check-in is marked present.
+                    AttendancePresenceRules.Confirm( attendance, CurrentPersonAliasId );
                     rockContext.SaveChanges();
                     AttendanceCache.AddOrUpdate( attendance );
                 }
@@ -170,6 +172,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                             PersonAliasId = a.PersonAliasId,
                             PersonId = a.PersonAlias != null ? a.PersonAlias.PersonId : ( int? ) null,
                             DidAttend = !a.DidAttend.HasValue ? false : a.DidAttend.Value,
+                            AttendanceCheckInSessionId = a.AttendanceCheckInSessionId,
+                            PresentDateTime = a.PresentDateTime,
                             StartDateTime = a.StartDateTime,
                             EndDateTime = a.EndDateTime
                         } )
@@ -250,7 +254,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                 switch ( ddlFilter.SelectedValue.AsInteger() )
                 {
                     case 1:
-                        noResultsPart2 = "are enroute";
+                        noResultsPart2 = "are checked in and waiting to arrive";
                         break;
                     case 2:
                         noResultsPart2 = "have arrived";
@@ -293,8 +297,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                     hlCheckinStatus.CssClass = "label-success pull-right";
                     break;
                 case AttendanceState.EnRoute:
-                    hlCheckinStatus.Text = "Enroute";
-                    hlCheckinStatus.CssClass = "label-danger pull-right";
+                    hlCheckinStatus.Text = "Checked in";
+                    hlCheckinStatus.CssClass = "label-warning pull-right";
                     break;
                 default:
                     hlCheckinStatus.Text = "Checked Out";
@@ -378,7 +382,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                         case AttendanceState.InRoom:
                             return "Arrived";
                         case AttendanceState.EnRoute:
-                            return "EnRoute";
+                            return "Checked in";
                         default:
                             return "Checked Out";
                     }
@@ -423,6 +427,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
             public int? PersonAliasId { get; set; }
             public int? PersonId { get; set; }
             public bool DidAttend { get; set; }
+            public int? AttendanceCheckInSessionId { get; set; }
+            public DateTime? PresentDateTime { get; set; }
             public int? QualifierValueId { get; set; }
             public DateTime StartDateTime { get; set; }
             public DateTime? EndDateTime { get; set; }
@@ -434,7 +440,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                     {
                         return AttendanceState.CheckedOut;
                     }
-                    if ( DidAttend == true )
+                    // ROCK-9556: a Next Gen kiosk check-in is not in the room until a leader confirms it.
+                    if ( AttendancePresenceRules.IsInGroup( DidAttend, AttendanceCheckInSessionId, PresentDateTime ) )
                     {
                         return AttendanceState.InRoom;
                     }

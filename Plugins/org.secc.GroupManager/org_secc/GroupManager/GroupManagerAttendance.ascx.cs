@@ -21,6 +21,7 @@ using System.Web.UI;
 using System.Web.UI.HtmlControls;
 using System.Web.UI.WebControls;
 using org.secc.GroupManager;
+using org.secc.GroupManager.Model;
 using Rock;
 using Rock.Attribute;
 using Rock.Data;
@@ -318,15 +319,19 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                             attendanceOccurenceService.Add( occurrence );
                         }
                         occurrence.DidNotOccur = true;
+                        // ROCK-9556: a Next Gen kiosk check-in in a presence area keeps its check-in and loses
+                        // only the leader's present mark. Every other record is set to not attended, as before.
+                        var isPresenceEnabled = AttendancePresenceRules.IsPresenceEnabled( CurrentGroup );
                         foreach (var attendee in occurrence.Attendees)
                         {
-                            attendee.DidAttend = false;
+                            AttendancePresenceRules.MarkNotInGroup( attendee, isPresenceEnabled );
                         }
                     }
                     else
                     {
                         var attendanceService = new AttendanceService( _rockContext );
                         var personAliasService = new PersonAliasService( _rockContext );
+                        var isPresenceEnabled = AttendancePresenceRules.IsPresenceEnabled( CurrentGroup );
 
                         foreach (var item in lvMembers.Items)
                         {
@@ -346,7 +351,16 @@ namespace RockWeb.Plugins.org_secc.GroupManager
 
                             if (attendanceItem != null)
                             {
-                                attendanceItem.DidAttend = cbMember.Checked;
+                                // ROCK-9556: unchecking a Next Gen kiosk check-in keeps the check-in and only
+                                // clears the leader's present mark.
+                                if (cbMember.Checked)
+                                {
+                                    AttendancePresenceRules.Confirm( attendanceItem, CurrentPersonAliasId );
+                                }
+                                else
+                                {
+                                    AttendancePresenceRules.MarkNotInGroup( attendanceItem, isPresenceEnabled );
+                                }
                             }
                         }
                     }
@@ -483,6 +497,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                     groupMembers = CurrentGroupMembers;
                 }
 
+                var isPresenceEnabled = AttendancePresenceRules.IsPresenceEnabled( CurrentGroup );
                 var items = groupMembers
                     .Where( gm => gm.GroupMemberStatus == GroupMemberStatus.Active )
                     .OrderBy( gm => gm.Person.LastName )
@@ -491,10 +506,10 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                     {
                         PersonId = m.PersonId.ToString(),
                         FullName = m.ToString(),
-                        Active = (attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Any()
-                         && (attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).FirstOrDefault().DidAttend ?? false)) ? "active" : "",
-                        Attended = (attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Any()
-                         && (attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).FirstOrDefault().DidAttend ?? false))
+                        // ROCK-9556: in a presence area a Next Gen kiosk check-in shows unchecked, with a "Checked in" note, until a leader confirms it.
+                        Active = attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault() ? "active" : "",
+                        Attended = attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault(),
+                        CheckedInNote = attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsCheckedInNotPresent( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault() ? "Checked in" : ""
                     }
                     )
                     .ToList();
@@ -506,7 +521,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                 var occurrence = attendanceOccurenceService.Get( occurrenceDate, groupId, locationId, scheduleId );
 
                 cbDidNotMeet.Checked = (
-                       (attendanceData.Where( a => a.DidAttend == true ).Count() <= 0
+                       (attendanceData.Where( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).Count() <= 0
                        && attendanceData.Where( a => a.Occurrence.DidNotOccur == true ).Count() > 0)
                        || (occurrence != null && occurrence.DidNotOccur == true)
                        );
