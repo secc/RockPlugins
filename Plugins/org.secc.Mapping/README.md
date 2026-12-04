@@ -58,7 +58,9 @@ endpoint returns `BadRequest`. The defined value's **EntityType** attribute sele
 | `ClosestCampusAction` ("Closest Campus") | SECC > Mapping | Resolve the campus closest to an address and write its Guid to a Campus attribute. | **Origin** (text-or-attribute, Lava), **Campus** (Campus attribute, output) |
 
 The action runs the async lookup synchronously (`Task.Run(...).Wait()`); exceptions are logged to
-the workflow action and execution still returns `true`.
+the workflow action and execution still returns `true`. If no campus distance can be calculated (the
+origin can't be geocoded, Azure Maps fails, or the per-minute budget is used up), the action logs
+"No campus distance could be calculated for the origin" and leaves the Campus attribute unchanged.
 
 ### Models
 
@@ -73,6 +75,15 @@ the workflow action and execution still returns `true`.
 table only (`AddOrUpdate`); the in-memory region is filled the next time `LoadDurations` reads them
 from the table.
 
+Origins and destinations are matched case-insensitively and with surrounding spaces trimmed
+(`LocationDistanceStoreService.MatchKey`), in the cache, in `LoadDurations` and in `AddOrUpdate`.
+The table's SQL collation is case-insensitive, so before this a stored row whose address differed from
+the group's address only in letter case was found by SQL but not matched in C#, and was re-requested
+from Azure and updated in place on every search. Existing rows keep their stored text.
+
+The **Attribute** resolver drops values whose Location no longer exists (an unmatched Guid gives no
+`LocationId`), instead of turning them into a blank-address destination.
+
 The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` works in two steps:
 
 1. **Coordinates.**
@@ -84,18 +95,31 @@ The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` 
      of the per-minute budget, so a stream of unique origins is rate-limited. If Azure can't find it
      (or the call fails), nothing is routed and no destination budget is used.
    - Each destination uses the first coordinates it can find: its own `Latitude`/`Longitude` (campuses
-     fill these from `CampusCache.Location`), then its Rock Location's `GeoPoint`, and only then a
-     geocode of its address.
+     fill these from `CampusCache.Location`), then its Rock Location's `GeoPoint`, then a cached
+     geocode, and only then a geocode of its address.
    - Geocode results are cached in the `org.secc.Mapping.Geocode` `RockCache` region: found
      addresses for 24 hours, addresses Azure can't find for 6 hours.
-   - After the first failed geocode call (HTTP error or timeout), the rest of that request makes no
-     more geocode calls (cached geocodes are still used), so an Azure outage writes one error-log
-     row, not one per destination.
+   - A geocode result counts as **not found** (cached for 6 hours, not routed) when, in
+     `features[0].properties` of the Geocoding 2023-06-01 response, `confidence` is `Low`; or
+     `matchCodes` contains `Ambiguous` and `confidence` isn't `High`; or `type` is `CountryRegion` or
+     `AdminDivision1` (a whole country or state, whose centre point gives a meaningless distance). A
+     result with no `confidence` field is used.
+   - Destination geocodes run at most **4 at a time**, at most **50 per request**, and stop at a
+     **20-second deadline** for the geocoding step (calls still running then are cancelled and not
+     logged). Destinations left over are skipped for that request and filled in on later searches,
+     once their geocodes are cached. Cached geocodes are always used.
+   - After the first failed geocode call (HTTP error or timeout), no new geocode calls start for that
+     request (calls already running finish; cached geocodes are still used), so an Azure outage writes
+     about one error-log row, not one per destination.
 2. **Route matrix.**
    - One synchronous `POST route/matrix?api-version=2025-01-01` request per batch of up to 100
      destinations, `travelMode: driving`.
    - Only cells with `statusCode` 200 are used. A 2xx response with no `properties.matrix` array is
      logged (status and the first 500 characters of the body) and treated as a failed batch.
+   - A cell with a 4xx status (other than 429) means Azure can't route that pair. The origin and
+     destination pair is remembered for 24 hours in the `org.secc.Mapping.Unroutable` `RockCache`
+     region and left out of later requests, so it isn't billed on every search. 5xx and 429 cells are
+     treated as transient and retried next time. Nothing is written to the table for these.
    - Each batch is saved as it comes back. If a batch fails, the rest are skipped and the saved
      batches are kept.
 
@@ -135,8 +159,9 @@ Ships Rock plugin migrations under `/Migrations/`:
 *Noticed while documenting — not a full audit.*
 
 - **Improvement:** The `ComputeBrake` per-minute budget counts route-matrix destinations and an
-  uncached origin geocode. Destination geocode calls are billed separately and aren't counted,
-  though most destinations use stored coordinates and geocodes are cached.
+  uncached origin geocode. Destination geocode calls are billed separately and aren't counted. They
+  are bounded per request instead (at most 50, see above), and most destinations use stored
+  coordinates and cached geocodes.
 - **Improvement:** `AzureDistanceMatrix.OrderDestinations` returns **only** destinations where
   `IsCalculated == true`, sorted by `TravelDuration`. Any address Azure can't route (bad/foreign
   address, API failure) is silently dropped from the results rather than reported, so the caller can't
@@ -154,8 +179,9 @@ Ships Rock plugin migrations under `/Migrations/`:
 - The Azure Maps request shapes live in `Azure/AzureDistanceMatrix.cs`, including the geocode and
   route-matrix URLs, travel mode, batch size and auth header. Distance is converted to miles and
   duration to minutes there.
-- Caching behavior (in-memory region + `LocationDistanceStore` table) is in
-  `Model/LocationDistanceStoreService.cs`.
+- Caching behavior (in-memory region + `LocationDistanceStore` table, and the address matching rule)
+  is in `Model/LocationDistanceStoreService.cs`. The geocode and unroutable caches, the geocoding
+  limits and the confidence rule are in `Azure/AzureDistanceMatrix.cs`.
 - The "Closest Campus" workflow action is MEF-discovered (`[Export(typeof(ActionComponent))]`); see
   [org.secc.Workflow](../org.secc.Workflow/README.md) for the broader library of SECC workflow actions.
 
