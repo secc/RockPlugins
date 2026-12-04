@@ -148,10 +148,29 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
-                    // Geocode the origin before spending any budget. An origin Azure can't find (a
-                    // typo, a foreign zip) is ordinary user input, so it isn't logged; a failed call
-                    // has already been logged by GetCoordinates. Either way nothing is routed, so the
-                    // per-minute budget is left for the next search.
+                    // Geocode the origin before spending the destination budget. An uncached origin
+                    // is a billed Azure call, so it costs 1 unit of the per-minute budget first; a
+                    // stream of unique origins is rate-limited like any other compute. An origin
+                    // Azure can't find (a typo, a foreign zip) is ordinary user input, so it isn't
+                    // logged; a failed call has already been logged by GetCoordinates. Either way
+                    // nothing is routed, so a bad origin never spends the destination budget.
+                    int budgetPerMinute = ComputeBrake.GetBudgetPerMinute();
+                    bool shouldAlert;
+                    if ( GetCachedCoordinates( origin ) == null
+                        && !ComputeBrake.TryConsume( 1, budgetPerMinute, out shouldAlert ) )
+                    {
+                        if ( shouldAlert )
+                        {
+                            Rock.Model.ExceptionLogService.LogException( new Exception(
+                                $"Mapping Azure Maps compute brake tripped: the origin geocode would exceed this node's per-minute budget of {budgetPerMinute}. Skipping the Azure Maps call and returning cached results only for the rest of this minute. Tune via the '{ComputeBrake.BudgetAttributeKey}' Global Attribute." ) );
+                        }
+
+                        return destinations
+                            .Where( d => d.IsCalculated == true )
+                            .OrderBy( d => d.TravelDuration )
+                            .ToList();
+                    }
+
                     var originResult = await GetCoordinates( origin, azureMapsKey );
                     if ( originResult.Status != GeocodeStatus.Found )
                     {
@@ -170,8 +189,6 @@ namespace org.secc.Mapping
                     // below and falls through to the normal cached-only return rather than
                     // propagating a 500 -- the "never throws" guarantee is structural, not just by
                     // convention.
-                    int budgetPerMinute = ComputeBrake.GetBudgetPerMinute();
-                    bool shouldAlert;
                     if ( !ComputeBrake.TryConsume( pending.Count, budgetPerMinute, out shouldAlert ) )
                     {
                         // Budget hit -- degrade gracefully to cached-only (do NOT call Azure, do NOT throw).

@@ -91,8 +91,9 @@ The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` 
      zip code (`12345` or `12345-6789`) is sent as `postalCode` with `countryRegion=US`, so a zip such
      as 40223 (also a German postal code) resolves in the US. Anything else is sent as `query`, with
      no country: Azure Maps returns 400 when `countryRegion` is combined with `query`.
-   - The origin is geocoded before the per-minute budget is checked. If Azure can't find it (or the
-     call fails), nothing is routed and no budget is used.
+   - The origin is geocoded before the destination budget is checked. An uncached origin costs 1 unit
+     of the per-minute budget, so a stream of unique origins is rate-limited. If Azure can't find it
+     (or the call fails), nothing is routed and no destination budget is used.
    - Each destination uses the first coordinates it can find: its own `Latitude`/`Longitude` (campuses
      fill these from `CampusCache.Location`), then its Rock Location's `GeoPoint`, then a cached
      geocode, and only then a geocode of its address.
@@ -157,9 +158,10 @@ Ships Rock plugin migrations under `/Migrations/`:
 
 *Noticed while documenting — not a full audit.*
 
-- **Improvement:** The `ComputeBrake` per-minute budget counts route-matrix destinations only. Geocode
-  calls are billed separately and aren't counted. They are bounded per request instead (at most 50,
-  see above), and most destinations use stored coordinates and cached geocodes.
+- **Improvement:** The `ComputeBrake` per-minute budget counts route-matrix destinations and an
+  uncached origin geocode. Destination geocode calls are billed separately and aren't counted. They
+  are bounded per request instead (at most 50, see above), and most destinations use stored
+  coordinates and cached geocodes.
 - **Improvement:** `AzureDistanceMatrix.OrderDestinations` returns **only** destinations where
   `IsCalculated == true`, sorted by `TravelDuration`. Any address Azure can't route (bad/foreign
   address, API failure) is silently dropped from the results rather than reported, so the caller can't
