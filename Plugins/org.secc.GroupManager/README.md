@@ -74,7 +74,7 @@ Categories in Rock: **SECC > Groups**, **SECC > Camp**, and **Groups**.
 | LWYA Roster | GroupManagerBlock | Roster variant (Live Where You Are). |
 | Group Detail Lava | GroupManagerBlock | Group info rendered via Lava. |
 | Group Manager Attendance | GroupManagerBlock | List members for an occurrence and mark attendance. A Rock Next Gen kiosk check-in shows unchecked with a "Checked in" note until a leader checks it; unchecking one whose check-in configuration has Enable Presence keeps the check-in and only clears the present mark (`Model/AttendancePresenceRules.cs`). |
-| Group Member Tracker | GroupManagerBlock | Let a leader confirm a member attended after check-in. A Rock Next Gen kiosk check-in stays under "Checked in" until the leader taps Has Arrived, which marks it present (`Model/AttendancePresenceRules.cs`). |
+| Group Member Tracker | GroupManagerBlock | Let a leader confirm a member attended after check-in. In a group whose check-in configuration has Enable Presence, a Rock Next Gen kiosk check-in stays under "Checked in" until the leader taps Has Arrived, which marks it present (`Model/AttendancePresenceRules.cs`). |
 | Group Registration Modal | GroupManagerBlock | Register a person for a group (modal). |
 | Group Creator | RockBlock | Create new groups. |
 | Group Recommit | RockBlock | Sign up to lead a new group or copy an existing one. |

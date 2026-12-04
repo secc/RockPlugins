@@ -75,6 +75,7 @@ namespace org.secc.Rest.Controllers
         // Runs once GetGroupAttendance allows the caller.
         protected virtual IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate, bool includeCheckedIn )
         {
+            var isPresenceEnabled = IsPresenceEnabled( group );
             var attendees = new AttendanceService( _context )
                 .Queryable()
                 .Where(
@@ -96,7 +97,7 @@ namespace org.secc.Rest.Controllers
                     a.PersonId,
                     a.OccurrenceId,
                     a.Id,
-                    Status = GroupAppAttendanceRules.StatusOf( a.AttendanceCheckInSessionId, a.PresentDateTime )
+                    Status = GroupAppAttendanceRules.StatusOf( a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled )
                 } )
                 .Where( a => GroupAppAttendanceRules.IsListed( a.Status, includeCheckedIn ) )
                 .ToList();
@@ -367,12 +368,13 @@ namespace org.secc.Rest.Controllers
             var attendanceService = new AttendanceService( _context );
             // ROCK-9556: same in-group rule as the leader's list, so a Rock kiosk check-in nobody has
             // marked present does not read as present here either.
+            var isPresenceEnabled = IsPresenceEnabled( group );
             var isPresent = attendanceService
                 .Queryable()
                 .Where( a => a.Occurrence.GroupId == groupId && a.Occurrence.OccurrenceDate == occurrenceDate && a.PersonAlias.PersonId == currentUser.Person.Id && a.DidAttend == true )
                 .Select( a => new { a.AttendanceCheckInSessionId, a.PresentDateTime } )
                 .ToList()
-                .Any( a => GroupAppAttendanceRules.StatusOf( a.AttendanceCheckInSessionId, a.PresentDateTime ) == GroupAppAttendanceRules.StatusPresent );
+                .Any( a => GroupAppAttendanceRules.StatusOf( a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) == GroupAppAttendanceRules.StatusPresent );
 
             return Ok( isPresent );
         }
@@ -475,19 +477,18 @@ namespace org.secc.Rest.Controllers
             }
             else
             {
-                attendance.DidAttend = present;
                 attendance.Note = "Self check-in via Group App";
                 attendance.StartDateTime = currentTime;
 
-                // ROCK-9556: on a Rock kiosk check-in, the present mark follows the self-report, so the
-                // leader's list agrees with what the person was just told.
+                // ROCK-9556: on a Rock kiosk check-in in a presence area, the present mark follows the
+                // self-report and the check-in itself is kept. Every other record is set as before.
                 if ( present == true )
                 {
                     GroupAppAttendanceRules.Confirm( attendance, currentUser.Person.PrimaryAliasId, currentTime );
                 }
                 else
                 {
-                    GroupAppAttendanceRules.ClearPresent( attendance );
+                    GroupAppAttendanceRules.MarkNotInGroup( attendance, IsPresenceEnabled( group ) );
                 }
             }
 
@@ -556,12 +557,13 @@ namespace org.secc.Rest.Controllers
             }
 
             var attendanceItems = attendanceData.ToList();
+            var isPresenceEnabled = IsPresenceEnabled( group );
 
             foreach ( var attendanceItem in attendanceItems )
             {
-                attendanceItem.DidAttend = false;
-                // ROCK-9556: nobody was present at a meeting that did not happen.
-                GroupAppAttendanceRules.ClearPresent( attendanceItem );
+                // ROCK-9556: a Rock kiosk check-in in a presence area keeps its check-in and loses only
+                // the present mark. Every other record is set to not attended, as before.
+                GroupAppAttendanceRules.MarkNotInGroup( attendanceItem, isPresenceEnabled );
                 attendanceItem.Note = "Group did not meet";
                 // Scalar PrimaryAliasId, not the PrimaryAlias nav (which can be null and NPE).
                 attendanceItem.ModifiedByPersonAliasId = currentUser.Person.PrimaryAliasId;
@@ -898,6 +900,15 @@ namespace org.secc.Rest.Controllers
         }
 
         /// <summary>
+        /// The status of an attended record, applying the rule only when the group's check-in
+        /// configuration has Enable Presence. Everywhere else attended alone means in group, as before.
+        /// </summary>
+        internal static string StatusOf( int? attendanceCheckInSessionId, DateTime? presentDateTime, bool isPresenceEnabled )
+        {
+            return isPresenceEnabled ? StatusOf( attendanceCheckInSessionId, presentDateTime ) : StatusPresent;
+        }
+
+        /// <summary>
         /// Whether the attendance GET returns a record with this status. By default only records in
         /// group, because the deployed app shows every returned record as checked.
         /// </summary>
@@ -926,7 +937,23 @@ namespace org.secc.Rest.Controllers
             }
         }
 
-        /// <summary>Removes the present mark. Does nothing to a record that has none.</summary>
+        /// <summary>
+        /// The person is marked not in group (self-report "not present", or the group did not meet).
+        /// A Rock kiosk check-in whose check-in configuration has Enable Presence keeps its check-in
+        /// and only loses the present mark. Every other record is set to not attended, as before.
+        /// </summary>
+        internal static void MarkNotInGroup( Attendance attendance, bool isPresenceEnabled )
+        {
+            if ( attendance.AttendanceCheckInSessionId != null && isPresenceEnabled )
+            {
+                ClearPresent( attendance );
+                return;
+            }
+
+            attendance.DidAttend = false;
+        }
+
+        /// <summary>Removes the present mark and who set it.</summary>
         internal static void ClearPresent( Attendance attendance )
         {
             attendance.PresentDateTime = null;

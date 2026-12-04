@@ -368,6 +368,9 @@ namespace RockWeb.Plugins.org_secc.GroupManager
 
 
                 _rockContext.SaveChanges();
+                // ROCK-9556: rebind so the "Checked in" notes match what was just saved.
+                ShowDetails();
+                nbNotice.Heading = string.Empty;
                 nbNotice.Text = "Attendance Saved";
                 nbNotice.NotificationBoxType = NotificationBoxType.Success;
                 nbNotice.Visible = true;

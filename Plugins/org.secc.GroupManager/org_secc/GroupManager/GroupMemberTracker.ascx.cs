@@ -152,6 +152,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
         private void LoadCurrentOccurrence()
         {
             var today = RockDateTime.Now.Date;
+            // ROCK-9556: the in-group rule only applies in a check-in configuration with Enable Presence.
+            var isPresenceEnabled = AttendancePresenceRules.IsPresenceEnabled( CurrentGroup );
             using ( var rockContext = new RockContext() )
             {
                 currentOccurrence = new AttendanceOccurrenceService( rockContext )
@@ -174,6 +176,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                             DidAttend = !a.DidAttend.HasValue ? false : a.DidAttend.Value,
                             AttendanceCheckInSessionId = a.AttendanceCheckInSessionId,
                             PresentDateTime = a.PresentDateTime,
+                            IsPresenceEnabled = isPresenceEnabled,
                             StartDateTime = a.StartDateTime,
                             EndDateTime = a.EndDateTime
                         } )
@@ -429,6 +432,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
             public bool DidAttend { get; set; }
             public int? AttendanceCheckInSessionId { get; set; }
             public DateTime? PresentDateTime { get; set; }
+            public bool IsPresenceEnabled { get; set; }
             public int? QualifierValueId { get; set; }
             public DateTime StartDateTime { get; set; }
             public DateTime? EndDateTime { get; set; }
@@ -440,8 +444,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                     {
                         return AttendanceState.CheckedOut;
                     }
-                    // ROCK-9556: a Next Gen kiosk check-in is not in the room until a leader confirms it.
-                    if ( AttendancePresenceRules.IsInGroup( DidAttend, AttendanceCheckInSessionId, PresentDateTime ) )
+                    // ROCK-9556: in a presence area a Next Gen kiosk check-in is not in the room until a leader confirms it.
+                    if ( AttendancePresenceRules.IsInGroup( DidAttend, AttendanceCheckInSessionId, PresentDateTime, IsPresenceEnabled ) )
                     {
                         return AttendanceState.InRoom;
                     }

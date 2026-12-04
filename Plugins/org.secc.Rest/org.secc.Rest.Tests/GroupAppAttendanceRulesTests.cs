@@ -74,6 +74,60 @@ namespace org.secc.Rest.Tests
             Assert.Equal( GroupAppAttendanceRules.StatusPresent, GroupAppAttendanceRules.StatusOf( null, Confirmed ) );
         }
 
+        // Outside a check-in configuration with Enable Presence the rule does not apply: attended
+        // alone means in group, so nothing changes for those groups.
+        [Fact]
+        public void StatusOf_PresenceNotEnabled_SessionWithoutPresentTimeIsPresent()
+        {
+            Assert.Equal( GroupAppAttendanceRules.StatusPresent,
+                GroupAppAttendanceRules.StatusOf( SessionId, null, isPresenceEnabled: false ) );
+        }
+
+        [Fact]
+        public void StatusOf_PresenceEnabled_SessionWithoutPresentTimeIsCheckedIn()
+        {
+            Assert.Equal( GroupAppAttendanceRules.StatusCheckedIn,
+                GroupAppAttendanceRules.StatusOf( SessionId, null, isPresenceEnabled: true ) );
+        }
+
+        // MarkNotInGroup: self-report "not present" and "did not meet".
+
+        [Fact]
+        public void MarkNotInGroup_NextGenInPresenceArea_KeepsCheckInAndClearsPresent()
+        {
+            var attendance = NextGenCheckIn();
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+
+            GroupAppAttendanceRules.MarkNotInGroup( attendance, isPresenceEnabled: true );
+
+            Assert.True( attendance.DidAttend );
+            Assert.Null( attendance.PresentDateTime );
+            Assert.Null( attendance.PresentByPersonAliasId );
+        }
+
+        [Fact]
+        public void MarkNotInGroup_NoSessionRecord_SetsNotAttendedAsBefore()
+        {
+            var attendance = NoSessionRecord( didAttend: true );
+
+            GroupAppAttendanceRules.MarkNotInGroup( attendance, isPresenceEnabled: true );
+
+            Assert.False( attendance.DidAttend );
+        }
+
+        // Where presence is off the kiosk stamped the present time; it is left alone, as before.
+        [Fact]
+        public void MarkNotInGroup_SessionRecordWithoutEnablePresence_SetsNotAttendedAndKeepsKioskPresentTime()
+        {
+            var attendance = NextGenCheckIn();
+            attendance.PresentDateTime = CheckIn;
+
+            GroupAppAttendanceRules.MarkNotInGroup( attendance, isPresenceEnabled: false );
+
+            Assert.False( attendance.DidAttend );
+            Assert.Equal( CheckIn, attendance.PresentDateTime );
+        }
+
         // IsListed: the GET's default must keep the deployed app working, since it shows every
         // returned record as checked.
 
