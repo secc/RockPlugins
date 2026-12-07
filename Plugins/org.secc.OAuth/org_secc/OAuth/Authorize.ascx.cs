@@ -217,7 +217,7 @@ namespace RockWeb.Plugins.org_secc.OAuth
                 authentication.Challenge( DefaultAuthenticationTypes.ApplicationCookie );
                 //Send them off to log in
                 StoreQueryStringCookie();
-                Response.Redirect( OAuthSettings["OAuthLoginPath"], true );
+                Response.Redirect( GetLoginUrl(), true );
             }
             //The user has an OAuth identity
             else
@@ -266,6 +266,28 @@ namespace RockWeb.Plugins.org_secc.OAuth
                     throw new Exception( "Invalid Client ID for OAuth authentication." );
                 }
             }
+        }
+
+        /// <summary>
+        /// Gets the login page URL with a ReturnUrl that brings the user back to this request.
+        /// </summary>
+        /// <remarks>
+        /// The login page may have a Redirect Page set for external logins (such as Office 365),
+        /// and that setting overrides any ReturnUrl. Without a ReturnUrl here, the only way back was
+        /// the OAuthQueryString cookie replayed by the OAuth Session Restorer, which made that
+        /// Redirect Page necessary. Passing the ReturnUrl lets the Redirect Page be cleared so that
+        /// other flows that send users to the same login page (such as Rock's OpenID Connect
+        /// /Auth/Authorize) also get back to where they started. The cookie is still written so the
+        /// restorer keeps working while the Redirect Page is set.
+        ///
+        /// The return URL is encoded twice, the same way Rock encodes it when it sends a user to a
+        /// site's login page, because Rock's login blocks decode it twice before redirecting.
+        /// </remarks>
+        /// <returns>The login page URL.</returns>
+        private string GetLoginUrl()
+        {
+            var returnUrl = Server.UrlEncode( Server.UrlEncode( Request.RawUrl ) );
+            return OAuthSettings["OAuthLoginPath"] + "?ReturnUrl=" + returnUrl;
         }
 
         private void StoreQueryStringCookie()
