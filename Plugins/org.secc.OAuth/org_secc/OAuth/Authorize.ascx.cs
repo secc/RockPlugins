@@ -86,6 +86,8 @@ namespace RockWeb.Plugins.org_secc.OAuth
         internal static class PageParameterKeys
         {
             internal const string ClientId = "client_id";
+            internal const string OAuthLogout = "OAuthLogout";
+            internal const string OAuthRestore = "OAuthRestore";
         }
 
         internal static class CookieKeys
@@ -117,14 +119,16 @@ namespace RockWeb.Plugins.org_secc.OAuth
             }
 
             CheckAcceptableDomain();
+            RestoreQueryString();
 
             // Log the user out
-            if ( !String.IsNullOrEmpty( PageParameter( "OAuthLogout" ) ) )
+            if ( !String.IsNullOrEmpty( PageParameter( PageParameterKeys.OAuthLogout ) ) )
             {
                 var authentication = HttpContext.Current.GetOwinContext().Authentication;
                 authentication.SignOut( DefaultAuthenticationTypes.ApplicationCookie );
                 authentication.Challenge( DefaultAuthenticationTypes.ApplicationCookie );
-                Response.Redirect( OAuthSettings["OAuthLoginPath"] + "?logout=true&ReturnUrl=" + Server.UrlEncode( Request.RawUrl.Replace( "&OAuthLogout=true", "" ) ) );
+                StoreQueryStringCookie();
+                Response.Redirect( GetLoginUrl( Request.RawUrl.Replace( "&OAuthLogout=true", "" ) ) + "&logout=true" );
             }
             if ( IsPostBack )
             {
@@ -217,7 +221,7 @@ namespace RockWeb.Plugins.org_secc.OAuth
                 authentication.Challenge( DefaultAuthenticationTypes.ApplicationCookie );
                 //Send them off to log in
                 StoreQueryStringCookie();
-                Response.Redirect( GetLoginUrl(), true );
+                Response.Redirect( GetLoginUrl( Request.RawUrl ), true );
             }
             //The user has an OAuth identity
             else
@@ -269,7 +273,7 @@ namespace RockWeb.Plugins.org_secc.OAuth
         }
 
         /// <summary>
-        /// Gets the login page URL with a ReturnUrl that brings the user back to this request.
+        /// Gets the login page URL with a ReturnUrl that brings the user back to the authorize request.
         /// </summary>
         /// <remarks>
         /// The login page may have a Redirect Page set for external logins (such as Office 365),
@@ -281,13 +285,75 @@ namespace RockWeb.Plugins.org_secc.OAuth
         /// restorer keeps working while the Redirect Page is set.
         ///
         /// The return URL is encoded twice, the same way Rock encodes it when it sends a user to a
-        /// site's login page, because Rock's login blocks decode it twice before redirecting.
+        /// site's login page, because Login (Legacy) and SMS Login decode it twice before redirecting.
+        ///
+        /// Login (Legacy) sends the user to the home page instead when the decoded return URL
+        /// contains one of the characters it screens for (a colon outside of http:// or https://,
+        /// such as a port or a custom scheme in redirect_uri, or any of the others). For those
+        /// requests the ReturnUrl is this page with only the OAuthRestore parameter, and the page
+        /// puts the query string back from the OAuthQueryString cookie when the user returns.
         /// </remarks>
+        /// <param name="authorizeUrl">The authorize request to return to, as a site-relative URL.</param>
         /// <returns>The login page URL.</returns>
-        private string GetLoginUrl()
+        private string GetLoginUrl( string authorizeUrl )
         {
-            var returnUrl = Server.UrlEncode( Server.UrlEncode( Request.RawUrl ) );
+            if ( !IsAcceptedByLoginBlock( authorizeUrl ) )
+            {
+                authorizeUrl = authorizeUrl.Split( '?' )[0] + "?" + PageParameterKeys.OAuthRestore + "=true";
+            }
+
+            var returnUrl = Server.UrlEncode( Server.UrlEncode( authorizeUrl ) );
             return OAuthSettings["OAuthLoginPath"] + "?ReturnUrl=" + returnUrl;
+        }
+
+        /// <summary>
+        /// Checks a return URL the same way Rock's Login (Legacy) block does before it redirects.
+        /// </summary>
+        /// <param name="url">The return URL.</param>
+        /// <returns><c>true</c> if Login (Legacy) will redirect to the URL.</returns>
+        private static bool IsAcceptedByLoginBlock( string url )
+        {
+            var decodedUrl = ( url.GetFullyUrlDecodedValue() ?? string.Empty )
+                .Replace( "https://", string.Empty )
+                .Replace( "http://", string.Empty );
+
+            return decodedUrl.IndexOfAny( new char[] { '<', '>', ':', '*' } ) < 0;
+        }
+
+        /// <summary>
+        /// Puts the authorize query string back from the OAuthQueryString cookie when the login
+        /// page returns the user with only the OAuthRestore parameter.
+        /// </summary>
+        private void RestoreQueryString()
+        {
+            if ( PageParameter( PageParameterKeys.OAuthRestore ).IsNullOrWhiteSpace() )
+            {
+                return;
+            }
+
+            var cookie = Request.Cookies[CookieKeys.OAuthQueryString];
+            if ( cookie == null || cookie.Value.IsNullOrWhiteSpace() )
+            {
+                return;
+            }
+
+            Dictionary<string, string> parameters;
+            try
+            {
+                parameters = JsonConvert.DeserializeObject<Dictionary<string, string>>( cookie.Value );
+            }
+            catch ( JsonException )
+            {
+                return;
+            }
+
+            if ( parameters == null || !parameters.Any() )
+            {
+                return;
+            }
+
+            var query = parameters.Select( p => Server.UrlEncode( p.Key ) + "=" + Server.UrlEncode( p.Value ?? string.Empty ) );
+            Response.Redirect( Request.RawUrl.Split( '?' )[0] + "?" + string.Join( "&", query ), true );
         }
 
         private void StoreQueryStringCookie()
@@ -297,6 +363,13 @@ namespace RockWeb.Plugins.org_secc.OAuth
 
             foreach ( var key in queryString.AllKeys )
             {
+                // These two only steer this block, so they aren't part of the authorize request.
+                if ( string.Equals( key, PageParameterKeys.OAuthLogout, StringComparison.OrdinalIgnoreCase )
+                    || string.Equals( key, PageParameterKeys.OAuthRestore, StringComparison.OrdinalIgnoreCase ) )
+                {
+                    continue;
+                }
+
                 queryDict.Add( key, queryString[key] );
             }
 

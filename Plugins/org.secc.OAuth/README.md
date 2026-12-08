@@ -106,7 +106,11 @@ Saving writes the route/SSL/lifespan choices back into the `OAuthSettings` globa
 | **RejectedAuthenticationPage** | linked page | Where to send a restricted user who used a disallowed method. |
 | **AcceptableDomain** | text | If set and the request host differs, redirects to `https://<domain>` (fixes legacy bad URLs). |
 
-When the user isn't signed in, the block sends them to `OAuthLoginPath` with a `ReturnUrl` pointing back to the authorize request. The return URL is encoded twice, the same way Rock encodes it for its own login redirects. It also still writes the `OAuthQueryString` cookie for the **OAuth Session Restorer**. Because of the `ReturnUrl`, the login page's Login (Legacy) block for external providers doesn't need a **Redirect Page** pointing at the restorer. That setting overrides the `ReturnUrl` for external logins, so leaving it set sends other flows that share the login page (such as Rock's OpenID Connect `/Auth/Authorize`) to the restorer instead of back to where they started.
+When the user isn't signed in, the block sends them to `OAuthLoginPath` with a `ReturnUrl` pointing back to the authorize request. The return URL is encoded twice, the same way Rock encodes it for its own login redirects, because Login (Legacy) and SMS Login decode it twice. The plugin's own **OAuth Login** block accepts it either way. Rock's newer Obsidian **Login** block decodes the return URL completely, which loses escaped characters inside `state` or `redirect_uri`, so keep Login (Legacy) on the OAuth login page. The logout link on the consent screen builds its login URL the same way.
+
+The block also writes the authorize query string to the `OAuthQueryString` cookie. Login (Legacy) sends the user to the home page when a return URL contains `<`, `>`, `*`, or a `:` that isn't part of `http://` or `https://` (a port or a custom scheme in `redirect_uri`, for example). For those requests the `ReturnUrl` is the authorize page with only `OAuthRestore=true`, and the block puts the query string back from the cookie when the user returns. The **OAuth Session Restorer** reads the same cookie.
+
+Because of the `ReturnUrl`, the login page's Login (Legacy) block for external providers doesn't need a **Redirect Page** pointing at the restorer. That setting overrides the `ReturnUrl` for external logins, so leaving it set sends other flows that share the login page (such as Rock's OpenID Connect `/Auth/Authorize`) to the restorer instead of back to where they started.
 
 #### OAuth Login  *(SECC > Security)*
 Mirrors Rock's stock login block: **NewAccountPage**, **HelpPage**, **ConfirmCaption**, **ConfirmationPage**, **ConfirmAccountTemplate**, **LockedOutCaption**, **HideNewAccount**, **NewAccountButtonText**, **PromptMessage**. On success it sets the Rock auth cookie and creates the OWIN OAuth identity (name + first/nick/last name claims).
@@ -194,4 +198,4 @@ Then create a matching **Scope** (Identifier `giving`) in the OAuth Configuratio
 
 ---
 
-**Last updated:** 2026-12-07
+**Last updated:** 2026-12-08
