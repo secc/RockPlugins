@@ -57,6 +57,8 @@ flowchart TD
 - **Refresh tokens** are serialized OWIN tickets with an optional lifespan from `OAuthRefreshTokenLifespan` (hours).
 - **Scopes** are carried as `urn:oauth:scope` claims. A request only gets the intersection of requested scopes and the client's active `ClientScope` rows.
 - **Credential validation** reuses Rock's `AuthenticationContainer` components — the same providers Rock uses for normal login (password, SMS, etc.), respecting `IsConfirmed` / `IsLockedOut`.
+- **`.ROCK` cookie from bearer tokens.** The first middleware in `OnStartup` turns any request whose OWIN user has a name into a Rock forms login (`.ROCK` cookie). Mobile-app web views (e.g. the Group App) depend on this: the app calls a Rock URL with its bearer token and the web view keeps the cookie.
+- **Rock OpenID Connect tokens are honored too.** Tokens from Rock's own OIDC server (`/Auth/*`) are validated by Rock before plugin middleware runs, but their identity has no name. `SignInRockOidcBearerUser` maps the token's `username` claim to the Rock user when the token's client has **Allow User API Access** turned on (Admin Tools > Security > OpenID Connect Clients), so these tokens get the same sign-in and `.ROCK` cookie as this plugin's tokens.
 - Entities are EF models on a dedicated `OAuthContext` that shares the `RockContext` connection but has its EF initializer set to `null` (no auto-migration).
 
 ## Components
@@ -192,4 +194,4 @@ Then create a matching **Scope** (Identifier `giving`) in the OAuth Configuratio
 
 ---
 
-**Last updated:** 2026-10-29
+**Last updated:** 2026-12-08
