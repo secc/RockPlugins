@@ -93,7 +93,10 @@ The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` 
      no country: Azure Maps returns 400 when `countryRegion` is combined with `query`.
    - The origin is geocoded before the destination budget is checked. An uncached origin costs 1 unit
      of the per-minute budget, so a stream of unique origins is rate-limited. If Azure can't find it
-     (or the call fails), nothing is routed and no destination budget is used.
+     (or the call fails), nothing is routed and no destination budget is used. The origin unit and
+     the destinations are charged as one request, so a cold search that is the only activity in its
+     minute still gets the brake's first-request exemption and can warm the cache. If another search
+     charges the brake while the origin is being geocoded, the exemption doesn't apply.
    - Each destination uses the first coordinates it can find: its own `Latitude`/`Longitude` (campuses
      fill these from `CampusCache.Location`), then its Rock Location's `GeoPoint`, then a cached
      geocode, and only then a geocode of its address.
@@ -110,11 +113,13 @@ The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` 
      once their geocodes are cached. Cached geocodes are always used.
    - After the first failed geocode call (HTTP error or timeout), no new geocode calls start for that
      request (calls already running finish; cached geocodes are still used), so an Azure outage writes
-     about one error-log row, not one per destination.
+     about one geocode error-log row per request, not one per destination. A rejected key can add a
+     second row from the route matrix call.
 2. **Route matrix.**
    - One synchronous `POST route/matrix?api-version=2025-01-01` request per batch of up to 100
      destinations, `travelMode: driving`.
-   - Only cells with `statusCode` 200 are used. A 2xx response with no `properties.matrix` array is
+   - Only cells with `statusCode` 200 and a destination index, distance and duration are used; an
+     incomplete cell is skipped rather than failing the batch. A 2xx response with no `properties.matrix` array is
      logged (status and the first 500 characters of the body) and treated as a failed batch.
    - A cell with a 4xx status (other than 429) means Azure can't route that pair. The origin and
      destination pair is remembered for 24 hours in the `org.secc.Mapping.Unroutable` `RockCache`
@@ -185,4 +190,4 @@ Ships Rock plugin migrations under `/Migrations/`:
 - The "Closest Campus" workflow action is MEF-discovered (`[Export(typeof(ActionComponent))]`); see
   [org.secc.Workflow](../org.secc.Workflow/README.md) for the broader library of SECC workflow actions.
 
-Last updated: 2026-12-02
+Last updated: 2026-12-09
