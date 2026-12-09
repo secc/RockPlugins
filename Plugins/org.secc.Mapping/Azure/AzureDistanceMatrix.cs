@@ -127,10 +127,16 @@ namespace org.secc.Mapping
                     // Azure can't find (a typo, a foreign zip) is ordinary user input, so it isn't
                     // logged; a failed call has already been logged by GetCoordinates. Either way
                     // nothing is routed, so a bad origin never spends the destination budget.
+                    // Both charges share one RequestCharge, so the origin unit doesn't cancel the
+                    // brake's first-request-of-the-minute exemption for this search's destinations.
+                    // The origin's cache entry is read once and reused, so it can't expire between
+                    // the budget check and the lookup (which would bill a call with no budget unit).
                     int budgetPerMinute = ComputeBrake.GetBudgetPerMinute();
+                    var charge = new ComputeBrake.RequestCharge();
                     bool shouldAlert;
-                    if ( GetCachedCoordinates( origin ) == null
-                        && !ComputeBrake.TryConsume( 1, budgetPerMinute, out shouldAlert ) )
+                    var cachedOrigin = GetCachedCoordinates( origin );
+                    if ( cachedOrigin == null
+                        && !ComputeBrake.TryConsume( 1, budgetPerMinute, charge, out shouldAlert ) )
                     {
                         if ( shouldAlert )
                         {
@@ -144,7 +150,9 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
-                    var originResult = await GetCoordinates( origin, azureMapsKey );
+                    var originResult = cachedOrigin != null
+                        ? ToGeocodeResult( cachedOrigin )
+                        : await GetCoordinates( origin, azureMapsKey );
                     if ( originResult.Status != GeocodeStatus.Found )
                     {
                         return destinations
@@ -162,7 +170,7 @@ namespace org.secc.Mapping
                     // below and falls through to the normal cached-only return rather than
                     // propagating a 500 -- the "never throws" guarantee is structural, not just by
                     // convention.
-                    if ( !ComputeBrake.TryConsume( pending.Count, budgetPerMinute, out shouldAlert ) )
+                    if ( !ComputeBrake.TryConsume( pending.Count, budgetPerMinute, charge, out shouldAlert ) )
                     {
                         // Budget hit -- degrade gracefully to cached-only (do NOT call Azure, do NOT throw).
                         // Alert at most once per minute bucket to avoid log/DB-write amplification under a flood.
@@ -234,21 +242,27 @@ namespace org.secc.Mapping
 
                 foreach ( var cell in matrix )
                 {
-                    if ( cell["statusCode"] == null || cell["statusCode"].Value<int>() != 200 )
+                    // Read every field as nullable: a 200 cell with a missing or null field is skipped
+                    // instead of throwing, which would lose this batch's save and the later batches.
+                    var statusCode = cell.Value<int?>( "statusCode" );
+                    var index = cell.Value<int?>( "destinationIndex" );
+                    var distanceInMeters = cell.Value<double?>( "distanceInMeters" );
+                    var durationInSeconds = cell.Value<double?>( "durationInSeconds" );
+
+                    if ( statusCode != 200 || !index.HasValue || !distanceInMeters.HasValue || !durationInSeconds.HasValue )
                     {
                         continue;
                     }
 
-                    var index = cell["destinationIndex"].Value<int>();
-                    if ( index < 0 || index >= batch.Count )
+                    if ( index.Value < 0 || index.Value >= batch.Count )
                     {
                         continue;
                     }
 
-                    double travelDistance = cell["distanceInMeters"].Value<double>() / 1609.344; // Convert meters to miles
-                    double travelDuration = cell["durationInSeconds"].Value<double>() / 60; // Convert seconds to minutes
+                    double travelDistance = distanceInMeters.Value / 1609.344; // Convert meters to miles
+                    double travelDuration = durationInSeconds.Value / 60; // Convert seconds to minutes
 
-                    var address = batch[index].Address;
+                    var address = batch[index.Value].Address;
                     foreach ( var destination in destinations.Where( d => d.Address == address ) )
                     {
                         destination.TravelDistance = travelDistance;
@@ -256,7 +270,7 @@ namespace org.secc.Mapping
                         destination.IsCalculated = true;
                     }
 
-                    locationDistanceStoreService.AddOrUpdate( origin, batch[index], "Azure" );
+                    locationDistanceStoreService.AddOrUpdate( origin, batch[index.Value], "Azure" );
                     anySaved = true;
                 }
 
@@ -354,6 +368,16 @@ namespace org.secc.Mapping
         }
 
         /// <summary>
+        /// Turns a cached geocode (a [longitude, latitude] pair or the not-found marker) into a result.
+        /// </summary>
+        private static GeocodeResult ToGeocodeResult( double[] cached )
+        {
+            return cached.Length == 2
+                ? new GeocodeResult { Status = GeocodeStatus.Found, Point = cached }
+                : new GeocodeResult { Status = GeocodeStatus.NotFound };
+        }
+
+        /// <summary>
         /// Geocodes an address (or zip code) with Azure Maps. A found address comes back with its
         /// [longitude, latitude]. Found and not-found results are both cached, so repeat lookups
         /// aren't billed again. A failed call (HTTP error, timeout, unreadable response) is logged
@@ -371,9 +395,7 @@ namespace org.secc.Mapping
             var cached = RockCache.Get( cacheKey, GeocodeCacheRegion ) as double[];
             if ( cached != null )
             {
-                return cached.Length == 2
-                    ? new GeocodeResult { Status = GeocodeStatus.Found, Point = cached }
-                    : new GeocodeResult { Status = GeocodeStatus.NotFound };
+                return ToGeocodeResult( cached );
             }
 
             if ( cacheOnly )
