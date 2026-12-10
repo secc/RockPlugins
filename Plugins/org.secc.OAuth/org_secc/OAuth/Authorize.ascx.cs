@@ -347,6 +347,12 @@ namespace RockWeb.Plugins.org_secc.OAuth
                 return;
             }
 
+            // Skip the keys that only steer this block. A cookie holding OAuthRestore would
+            // otherwise send the user back here forever.
+            parameters = parameters?
+                .Where( p => !IsBlockOnlyParameter( p.Key ) )
+                .ToDictionary( p => p.Key, p => p.Value );
+
             if ( parameters == null || !parameters.Any() )
             {
                 return;
@@ -363,14 +369,14 @@ namespace RockWeb.Plugins.org_secc.OAuth
 
             foreach ( var key in queryString.AllKeys )
             {
-                // These two only steer this block, so they aren't part of the authorize request.
-                if ( string.Equals( key, PageParameterKeys.OAuthLogout, StringComparison.OrdinalIgnoreCase )
-                    || string.Equals( key, PageParameterKeys.OAuthRestore, StringComparison.OrdinalIgnoreCase ) )
+                // A key with no "=" (like "&foo") comes through as null and isn't part of the
+                // authorize request.
+                if ( IsBlockOnlyParameter( key ) )
                 {
                     continue;
                 }
 
-                queryDict.Add( key, queryString[key] );
+                queryDict[key] = queryString[key];
             }
 
             var serializedQuery = JsonConvert.SerializeObject( queryDict );
@@ -378,6 +384,17 @@ namespace RockWeb.Plugins.org_secc.OAuth
             HttpCookie clientCookie = new HttpCookie( CookieKeys.OAuthQueryString );
             clientCookie.Value = serializedQuery;
             this.Page.Response.Cookies.Set( clientCookie );
+        }
+
+        /// <summary>
+        /// Returns true for query keys that aren't part of the authorize request: blank keys and
+        /// the OAuthLogout and OAuthRestore keys, which only steer this block.
+        /// </summary>
+        private static bool IsBlockOnlyParameter( string key )
+        {
+            return key.IsNullOrWhiteSpace()
+                || string.Equals( key, PageParameterKeys.OAuthLogout, StringComparison.OrdinalIgnoreCase )
+                || string.Equals( key, PageParameterKeys.OAuthRestore, StringComparison.OrdinalIgnoreCase );
         }
 
         private bool IsAuthenticationNotPermitted()
