@@ -179,6 +179,15 @@ jobs:
         iu git fetch --depth=2 origin b478c69c8db321869e85683efbd5428b2926e287
         iu git cherry-pick b478c69c8db321869e85683efbd5428b2926e287
 
+        # Connection Request Board list view shows the group type's DEFAULT role instead of
+        # each request's assigned role (e.g. every 2026 Christmas Kids sign-up reads
+        # "Kids Nursery | ADULT"; the request modal is correct). Display only - placement
+        # already uses the assigned role. Backport of upstream 8c8221ba
+        # (SparkDevNetwork/Rock#6166). Upstream fix, already in Rock v17.0 - remove after
+        # upgrading to v17+.
+        iu git fetch --depth=2 https://github.com/SparkDevNetwork/Rock.git 8c8221ba6721151a4210e2511775afdefb41e0ea
+        iu git cherry-pick 8c8221ba6721151a4210e2511775afdefb41e0ea
+
   - task: PowerShell@2
     displayName: Hash Obsidian sources
     inputs:
