@@ -57,6 +57,12 @@ flowchart TD
 - **Refresh tokens** are serialized OWIN tickets with an optional lifespan from `OAuthRefreshTokenLifespan` (hours).
 - **Scopes** are carried as `urn:oauth:scope` claims. A request only gets the intersection of requested scopes and the client's active `ClientScope` rows.
 - **Credential validation** reuses Rock's `AuthenticationContainer` components — the same providers Rock uses for normal login (password, SMS, etc.), respecting `IsConfirmed` / `IsLockedOut`.
+- **`.ROCK` cookie from bearer tokens.** The first middleware in `OnStartup` turns any request whose OWIN user has a name into a Rock forms login (`.ROCK` cookie). Mobile-app web views (e.g. the Group App) depend on this: the app calls a Rock URL with its bearer token and the web view keeps the cookie. The cookie is set again when the request already carries a `.ROCK` cookie that is expired, unreadable or for a different user, so a web view that kept the last user's cookie switches to the token's user.
+- **Rock OpenID Connect tokens are honored too.** Tokens from Rock's own OIDC server (`/Auth/*`) are validated by Rock before plugin middleware runs, but their identity has no name. `SignInRockOidcBearerUser` maps the token's `username` claim to the Rock user, so these tokens get the same sign-in and `.ROCK` cookie as this plugin's tokens. It only does so when all of these hold:
+  - The token's client (`AuthClient`) is active and has `AllowUserApiAccess` on. Rock 1.16 has no setting for this on the OpenID Connect Clients page; set it in the database: `UPDATE [AuthClient] SET [AllowUserApiAccess] = 1 WHERE [ClientId] = '<client id>'`. New clients default to off.
+  - The login exists, is confirmed, is not locked out and doesn't need a password change.
+  - The login still belongs to the person in the token's `sub` claim (their primary alias guid). A user name that was renamed or reused doesn't sign in someone else.
+  - Limits: the `.ROCK` cookie lasts for the forms timeout in `web.config`, not the token's lifetime, and it is not a two-factor login, so a person whose protection profile requires two-factor is sent to the login page.
 - Entities are EF models on a dedicated `OAuthContext` that shares the `RockContext` connection but has its EF initializer set to `null` (no auto-migration).
 
 ## Components
