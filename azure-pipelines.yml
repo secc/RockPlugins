@@ -179,7 +179,7 @@ jobs:
         iu git fetch --depth=2 origin b478c69c8db321869e85683efbd5428b2926e287
         iu git cherry-pick b478c69c8db321869e85683efbd5428b2926e287
 
-        # Connection Request Board list view shows the group type's DEFAULT role instead of
+        # ROCK-9579 Connection Request Board list view shows the group type's DEFAULT role instead of
         # each request's assigned role (e.g. every 2026 Christmas Kids sign-up reads
         # "Kids Nursery | ADULT"; the request modal is correct). Display only - placement
         # already uses the assigned role. Backport of upstream 8c8221ba
