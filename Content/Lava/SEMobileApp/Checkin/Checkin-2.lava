@@ -27,7 +27,7 @@ SE!KIDS Check In Page
                     "type":"navigation",
                     "style":"internal",
                     "contentUrl": "{{kidsCheckin}}{{campusIdParam}}",
-                    "authProviderId": "ccaf1fb2-03e0-4093-8f97-f8f60f125ddc"
+                    "authProviderId": "67180ac1-46f3-4d3d-909d-da8ec09f7398"
                 }
             }
         },
@@ -42,7 +42,7 @@ SE!KIDS Check In Page
                     "type":"navigation",
                     "style":"internal",
                     "contentUrl": "{{kidsCheckin}}{{campusIdParam}}",
-                    "authProviderId": "ccaf1fb2-03e0-4093-8f97-f8f60f125ddc"
+                    "authProviderId": "67180ac1-46f3-4d3d-909d-da8ec09f7398"
                 }
             }
         },
@@ -95,7 +95,7 @@ SE!KIDS Check In Page
                     "type":"navigation",
                     "style":"internal",
                     "contentUrl": "{{kidsCheckin}}{{campusIdParam}}",
-                    "authProviderId": "ccaf1fb2-03e0-4093-8f97-f8f60f125ddc"
+                    "authProviderId": "67180ac1-46f3-4d3d-909d-da8ec09f7398"
                 }
             }
         }
