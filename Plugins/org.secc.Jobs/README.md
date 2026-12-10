@@ -42,6 +42,7 @@ Rock job attributes (read from the `JobDataMap`).
 | `DisableCommunicationsForInactivePeople` | Turn off email/SMS for inactive people; snapshot original prefs to a DefinedType. | Inactive Person Communication Overrides Defined Type, Lookback Days, Dry Run |
 | `RestoreCommunicationsForReactivatedPeople` | Restore email/SMS prefs for re-activated people from the stored snapshots. | Inactive Person Communication Overrides Defined Type, Dry Run |
 | `EasterChildrensAttendance` | Pull Easter SEKids vs. worship-service attendance analytics. | Easter Sunday Date, SE!Kids / Worship Schedule Categories, Command Timeout |
+| `SendAttendanceReminderForCheckIns` | Rock's legacy group-type attendance reminder, except kiosk check-ins a leader has not confirmed do not count as attendance entered (see [below](#sendattendancereminderforcheckins)). | Group Type, System Communication, Send Reminders, Send Using, Campuses, Parent Group |
 | `SetFirstAttendanceDate` | Backfill each person's first-attendance date (batched SQL). | Command Timeout, Take |
 | `StoreAttendanceFromInteraction` | Convert WiFi-presence interactions into attendance records. | Interaction Channel, Component Campus Mapping, Operation, Group Type, Date Range |
 | `GroupLeaderMedicationNotifications` | Notify small-group leaders of campers with medications. | Parent Group, Communication List, Medication Checkin Days, Communication Template |
@@ -55,6 +56,21 @@ Rock job attributes (read from the `JobDataMap`).
 | `Event.CopyCommunityGivesBackSchools` | Copy Community Gives Back school records into a new campaign. | Destination Campaign Name, Source Campaign, Copy Inactive Schools |
 | `Event.CampPlacementImportBackgroundJob` | Background runner for a camp-placement CSV import (driven by a `RunId`). | RunId (passed via JobDataMap, not a job attribute) |
 | `Rock13.PhoneNumberCleanup` | Clean up duplicate phone-number types (Rock v13). **Note: not in the `.csproj` `<Compile>` list, so it is not currently built.** | (none) |
+
+### SendAttendanceReminderForCheckIns
+
+ROCK-9556. A copy of Rock's `Rock.Jobs.SendAttendanceReminder` (Rock 1.16.12.1) with one change.
+Rock skips a group's reminder when its occurrence has any attendee. Next Gen check-in with Enable
+Presence saves each kiosk tap as an attendee with a check-in session and no present time, so one
+kiosk tap used to stop the leader's reminder before the leader took attendance.
+
+This job counts an occurrence as entered when it is marked did not meet, or it has an attendee that
+is not an unconfirmed kiosk check-in (no check-in session, or a present time). Leader saves in Group
+Manager, the Group Tracker and the Group App, and legacy SECC kiosk records, all count as before.
+
+The settings and their keys match Rock's job. Moving a job to this class (Jobs, edit the job, change
+Job Type) shows the settings empty again, so re-enter them. On PROD the HSM and MSM Group Attendance
+Reminder jobs use it. Tests live in `org.secc.Jobs.Tests`.
 
 ### CloseDeseasedPastoralWorkflows
 

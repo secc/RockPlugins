@@ -109,6 +109,7 @@
     <Compile Include="RemoveDevicesFromPersons.cs" />
     <Compile Include="RestoreCommunicationsForReactivatedPeople.cs" />
     <Compile Include="RemoveEventCanCheckinRelationships.cs" />
+    <Compile Include="SendAttendanceReminderForCheckIns.cs" />
     <Compile Include="SetFirstAttendanceDate.cs" />
     <Compile Include="PushPayDownloadCheckNumbers.cs" />
     <Compile Include="StoreAttendanceFromInteraction.cs" />
