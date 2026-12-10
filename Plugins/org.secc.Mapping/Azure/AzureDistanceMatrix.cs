@@ -45,7 +45,7 @@ namespace org.secc.Mapping
         private const string GeocodeBaseUrl = "https://atlas.microsoft.com/geocode?api-version=2023-06-01&top=1";
         private const string GeocodeZipParameters = "&countryRegion=US&postalCode=";
         private const string GeocodeQueryParameter = "&query=";
-        private static readonly System.Text.RegularExpressions.Regex UsZipPattern = new System.Text.RegularExpressions.Regex( @"^\d{5}(-\d{4})?$" );
+        private static readonly System.Text.RegularExpressions.Regex _usZipPattern = new System.Text.RegularExpressions.Regex( @"^\d{5}(-\d{4})?$" );
         private const string RouteMatrixUrl = "https://atlas.microsoft.com/route/matrix?api-version=2025-01-01";
 
         // One origin per call, so cells = destinations. Kept well under the synchronous matrix
@@ -56,14 +56,14 @@ namespace org.secc.Mapping
 
         // Found addresses are remembered for a day. Addresses Azure can't find are remembered for
         // six hours so a bad address isn't geocoded (and billed) again on every request.
-        private static readonly TimeSpan GeocodeFoundCacheDuration = TimeSpan.FromHours( 24 );
-        private static readonly TimeSpan GeocodeNotFoundCacheDuration = TimeSpan.FromHours( 6 );
+        private static readonly TimeSpan _geocodeFoundCacheDuration = TimeSpan.FromHours( 24 );
+        private static readonly TimeSpan _geocodeNotFoundCacheDuration = TimeSpan.FromHours( 6 );
 
         // Stored in the geocode cache for an address Azure couldn't find.
-        private static readonly double[] NotFoundPoint = new double[0];
+        private static readonly double[] _notFoundPoint = new double[0];
 
         // A missing key is logged at most once per interval, not on every request.
-        private static readonly TimeSpan MissingKeyLogInterval = TimeSpan.FromMinutes( 10 );
+        private static readonly TimeSpan _missingKeyLogInterval = TimeSpan.FromMinutes( 10 );
         private static DateTime _lastMissingKeyLog = DateTime.MinValue;
         private static readonly object _missingKeyLogLock = new object();
 
@@ -205,7 +205,7 @@ namespace org.secc.Mapping
         {
             lock ( _missingKeyLogLock )
             {
-                if ( RockDateTime.Now - _lastMissingKeyLog < MissingKeyLogInterval )
+                if ( RockDateTime.Now - _lastMissingKeyLog < _missingKeyLogInterval )
                 {
                     return;
                 }
@@ -361,7 +361,7 @@ namespace org.secc.Mapping
         {
             if ( address.IsNullOrWhiteSpace() )
             {
-                return NotFoundPoint;
+                return _notFoundPoint;
             }
 
             return RockCache.Get( address.Trim().ToLower(), GeocodeCacheRegion ) as double[];
@@ -406,7 +406,7 @@ namespace org.secc.Mapping
             try
             {
                 var trimmed = address.Trim();
-                var url = GeocodeBaseUrl + ( UsZipPattern.IsMatch( trimmed ) ? GeocodeZipParameters : GeocodeQueryParameter ) + Uri.EscapeDataString( trimmed );
+                var url = GeocodeBaseUrl + ( _usZipPattern.IsMatch( trimmed ) ? GeocodeZipParameters : GeocodeQueryParameter ) + Uri.EscapeDataString( trimmed );
                 using ( var request = new HttpRequestMessage( HttpMethod.Get, url ) )
                 {
                     request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
@@ -422,12 +422,12 @@ namespace org.secc.Mapping
                     var coordinates = JObject.Parse( json ).SelectToken( "features[0].geometry.coordinates" );
                     if ( coordinates == null || coordinates.Count() < 2 )
                     {
-                        RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, NotFoundPoint, GeocodeNotFoundCacheDuration );
+                        RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, _notFoundPoint, _geocodeNotFoundCacheDuration );
                         return new GeocodeResult { Status = GeocodeStatus.NotFound };
                     }
 
                     var point = new[] { coordinates[0].Value<double>(), coordinates[1].Value<double>() };
-                    RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, point, GeocodeFoundCacheDuration );
+                    RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, point, _geocodeFoundCacheDuration );
                     return new GeocodeResult { Status = GeocodeStatus.Found, Point = point };
                 }
             }
