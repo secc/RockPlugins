@@ -47,7 +47,7 @@ namespace org.secc.Mapping
         private const string GeocodeBaseUrl = "https://atlas.microsoft.com/geocode?api-version=2023-06-01&top=1";
         private const string GeocodeZipParameters = "&countryRegion=US&postalCode=";
         private const string GeocodeQueryParameter = "&query=";
-        private static readonly System.Text.RegularExpressions.Regex UsZipPattern = new System.Text.RegularExpressions.Regex( @"^\d{5}(-\d{4})?$" );
+        private static readonly System.Text.RegularExpressions.Regex _usZipPattern = new System.Text.RegularExpressions.Regex( @"^\d{5}(-\d{4})?$" );
         private const string RouteMatrixUrl = "https://atlas.microsoft.com/route/matrix?api-version=2025-01-01";
 
         // One origin per call, so cells = destinations. Kept well under the synchronous matrix
@@ -59,33 +59,33 @@ namespace org.secc.Mapping
         // Found addresses are remembered for a day. Addresses Azure can't find (or finds only with
         // low confidence) are remembered for six hours so a bad address isn't geocoded (and billed)
         // again on every request.
-        private static readonly TimeSpan GeocodeFoundCacheDuration = TimeSpan.FromHours( 24 );
-        private static readonly TimeSpan GeocodeNotFoundCacheDuration = TimeSpan.FromHours( 6 );
+        private static readonly TimeSpan _geocodeFoundCacheDuration = TimeSpan.FromHours( 24 );
+        private static readonly TimeSpan _geocodeNotFoundCacheDuration = TimeSpan.FromHours( 6 );
 
         // Stored in the geocode cache for an address Azure couldn't find.
-        private static readonly double[] NotFoundPoint = new double[0];
+        private static readonly double[] _notFoundPoint = new double[0];
 
         // Destination geocoding (addresses with no stored coordinates and no cached geocode) runs at
         // most MaxConcurrentGeocodeCalls at a time, makes at most MaxGeocodeCallsPerRequest calls per
-        // request, and stops starting calls once GeocodePhaseDeadline has passed (calls still running
+        // request, and stops starting calls once _geocodePhaseDeadline has passed (calls still running
         // then are cancelled). Destinations left over are skipped for this request; their geocodes
         // are made on later requests and cached, so a large list fills in over a few searches instead
         // of holding one request for minutes. Most destinations use stored coordinates, so the cap is
         // rarely reached.
         private const int MaxConcurrentGeocodeCalls = 4;
         private const int MaxGeocodeCallsPerRequest = 50;
-        private static readonly TimeSpan GeocodePhaseDeadline = TimeSpan.FromSeconds( 20 );
+        private static readonly TimeSpan _geocodePhaseDeadline = TimeSpan.FromSeconds( 20 );
 
         // Origin and destination pairs Azure Maps answered with a 4xx matrix cell (no route, e.g. a
         // point on an island or off the road network) are remembered for a day and left out of later
         // requests, so they aren't billed on every search. 5xx and 429 cells are treated as transient
         // and not remembered. Memory only: nothing is written to the database for these.
         private const string UnroutableCacheRegion = "org.secc.Mapping.Unroutable";
-        private static readonly TimeSpan UnroutableCacheDuration = TimeSpan.FromHours( 24 );
+        private static readonly TimeSpan _unroutableCacheDuration = TimeSpan.FromHours( 24 );
         private const string UnroutableMarker = "unroutable";
 
         // A missing key is logged at most once per interval, not on every request.
-        private static readonly TimeSpan MissingKeyLogInterval = TimeSpan.FromMinutes( 10 );
+        private static readonly TimeSpan _missingKeyLogInterval = TimeSpan.FromMinutes( 10 );
         private static DateTime _lastMissingKeyLog = DateTime.MinValue;
         private static readonly object _missingKeyLogLock = new object();
 
@@ -230,7 +230,7 @@ namespace org.secc.Mapping
         {
             lock ( _missingKeyLogLock )
             {
-                if ( RockDateTime.Now - _lastMissingKeyLog < MissingKeyLogInterval )
+                if ( RockDateTime.Now - _lastMissingKeyLog < _missingKeyLogInterval )
                 {
                     return;
                 }
@@ -248,7 +248,7 @@ namespace org.secc.Mapping
 
         private static void MarkUnroutable( string origin, string address )
         {
-            RockCache.AddOrUpdate( LocationDistanceStoreService.PairKey( origin, address ), UnroutableCacheRegion, UnroutableMarker, UnroutableCacheDuration );
+            RockCache.AddOrUpdate( LocationDistanceStoreService.PairKey( origin, address ), UnroutableCacheRegion, UnroutableMarker, _unroutableCacheDuration );
         }
 
         /// <summary>
@@ -436,7 +436,7 @@ namespace org.secc.Mapping
 
         /// <summary>
         /// Geocodes addresses with at most <see cref="MaxConcurrentGeocodeCalls"/> calls in flight,
-        /// until <see cref="GeocodePhaseDeadline"/>. After the first failed call (HTTP error,
+        /// until <see cref="_geocodePhaseDeadline"/>. After the first failed call (HTTP error,
         /// timeout), no new calls are started: if Azure is rejecting calls (throttling, a rotated
         /// key), the rest would fail too and each would write its own error-log row. Calls already in
         /// flight finish. Addresses not attempted come back as Skipped (or are missing).
@@ -447,7 +447,7 @@ namespace org.secc.Mapping
             var failed = new int[1];
 
             using ( var throttle = new SemaphoreSlim( MaxConcurrentGeocodeCalls ) )
-            using ( var deadline = new CancellationTokenSource( GeocodePhaseDeadline ) )
+            using ( var deadline = new CancellationTokenSource( _geocodePhaseDeadline ) )
             {
                 var tasks = addresses.Select( async address =>
                 {
@@ -539,7 +539,7 @@ namespace org.secc.Mapping
             try
             {
                 var trimmed = address.Trim();
-                var url = GeocodeBaseUrl + ( UsZipPattern.IsMatch( trimmed ) ? GeocodeZipParameters : GeocodeQueryParameter ) + Uri.EscapeDataString( trimmed );
+                var url = GeocodeBaseUrl + ( _usZipPattern.IsMatch( trimmed ) ? GeocodeZipParameters : GeocodeQueryParameter ) + Uri.EscapeDataString( trimmed );
                 using ( var request = new HttpRequestMessage( HttpMethod.Get, url ) )
                 {
                     request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
@@ -556,12 +556,12 @@ namespace org.secc.Mapping
                     var coordinates = feature == null ? null : feature.SelectToken( "geometry.coordinates" );
                     if ( coordinates == null || coordinates.Count() < 2 || IsUnusableMatch( feature ) )
                     {
-                        RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, NotFoundPoint, GeocodeNotFoundCacheDuration );
+                        RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, _notFoundPoint, _geocodeNotFoundCacheDuration );
                         return new GeocodeResult { Status = GeocodeStatus.NotFound };
                     }
 
                     var point = new[] { coordinates[0].Value<double>(), coordinates[1].Value<double>() };
-                    RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, point, GeocodeFoundCacheDuration );
+                    RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, point, _geocodeFoundCacheDuration );
                     return new GeocodeResult { Status = GeocodeStatus.Found, Point = point };
                 }
             }
