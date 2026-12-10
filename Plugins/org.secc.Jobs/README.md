@@ -69,8 +69,9 @@ is not an unconfirmed kiosk check-in (no check-in session, or a present time). L
 Manager, the Group Tracker and the Group App, and legacy SECC kiosk records, all count as before.
 
 The settings and their keys match Rock's job. Moving a job to this class (Jobs, edit the job, change
-Job Type) shows the settings empty again, so re-enter them. On PROD the HSM and MSM Group Attendance
-Reminder jobs use it. Tests live in `org.secc.Jobs.Tests`.
+Job Type) shows the settings empty again, so re-enter them. It is meant for the HSM and MSM Group
+Attendance Reminder jobs on PROD, which run Rock's job until they are moved to this class after
+deploy. Tests live in `org.secc.Jobs.Tests`.
 
 ### CloseDeseasedPastoralWorkflows
 
