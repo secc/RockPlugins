@@ -58,15 +58,16 @@ namespace org.secc.GroupManager.Model
         }
 
         /// <summary>
-        /// A leader confirms the person is in group: attended, and for a Rock kiosk check-in also present
-        /// from now if not already. Sets only the dates and leaves CheckInStatus alone, so Rock's save hook
-        /// works the status out from them; setting CheckInStatus directly would clear EndDateTime and undo
-        /// a checkout.
+        /// A leader confirms the person is in group: attended, and for a Rock kiosk check-in whose check-in
+        /// configuration has Enable Presence also present from now if not already. Everywhere else only
+        /// attended is set, as before. Sets only the dates and leaves CheckInStatus alone, so Rock's save
+        /// hook works the status out from them; setting CheckInStatus directly would clear EndDateTime and
+        /// undo a checkout.
         /// </summary>
-        public static void Confirm( Attendance attendance, int? confirmedByPersonAliasId )
+        public static void Confirm( Attendance attendance, int? confirmedByPersonAliasId, bool isPresenceEnabled )
         {
             attendance.DidAttend = true;
-            if ( attendance.AttendanceCheckInSessionId != null && attendance.PresentDateTime == null )
+            if ( isPresenceEnabled && attendance.AttendanceCheckInSessionId != null && attendance.PresentDateTime == null )
             {
                 attendance.PresentDateTime = RockDateTime.Now;
                 attendance.PresentByPersonAliasId = confirmedByPersonAliasId;

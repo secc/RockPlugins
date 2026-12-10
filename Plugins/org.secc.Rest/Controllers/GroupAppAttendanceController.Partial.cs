@@ -126,6 +126,12 @@ namespace org.secc.Rest.Controllers
             .Where( o => o.GroupId == group.Id && o.OccurrenceDate == occurrenceDate )
             .ToList();
 
+            // ROCK-9556: "did not meet" is one answer for the date. Kiosk check-ins sit on the kiosk's own
+            // room and service time, so a per-row flag from their occurrence would read "met" and untick the
+            // app's box. Read the occurrence PostDidNotMeet writes (group location, group schedule), and fall
+            // back to any flagged occurrence when that one does not exist.
+            var didNotMeetForDate = GroupAppAttendanceRules.DidNotMeetForDate( occurrences, GetGroupLocationId( group ), group.ScheduleId );
+
             var finalResult = from attendee in attendees
                               join groupMember in groupMembers on attendee.PersonId equals groupMember.PersonId
                               join occurrence in occurrences on attendee.OccurrenceId equals occurrence.Id
@@ -134,14 +140,13 @@ namespace org.secc.Rest.Controllers
                                   AttendanceId = attendee.Id,
                                   GroupMemberId = groupMember.Id,
                                   attendee.OccurrenceId,
-                                  DidNotMeet = occurrence.DidNotOccur,
+                                  DidNotMeet = ( bool? ) didNotMeetForDate,
                                   attendee.Status
                               };
 
             if ( !finalResult.Any() )
             {
-                var didNotMeetValue = occurrences.FirstOrDefault()?.DidNotOccur ?? false;
-                return Ok( new { DidNotMeet = didNotMeetValue } );
+                return Ok( new { DidNotMeet = didNotMeetForDate } );
             }
 
             return Ok( finalResult );
@@ -248,7 +253,7 @@ namespace org.secc.Rest.Controllers
             }
 
             // ROCK-9556: the leader's confirm is what makes a Next Gen kiosk check-in count as in group.
-            GroupAppAttendanceRules.Confirm( attendanceItem, currentUser.Person.PrimaryAliasId, RockDateTime.Now );
+            GroupAppAttendanceRules.Confirm( attendanceItem, currentUser.Person.PrimaryAliasId, RockDateTime.Now, IsPresenceEnabled( group ) );
             attendanceItem.Note = GroupAppAttendanceRules.ConfirmNote;
             // Use the scalar PrimaryAliasId (not the PrimaryAlias nav, which can be null and NPE).
             attendanceItem.ModifiedByPersonAliasId = currentUser.Person.PrimaryAliasId;
@@ -491,7 +496,7 @@ namespace org.secc.Rest.Controllers
                 // self-report and the check-in itself is kept. Every other record is set as before.
                 if ( present == true )
                 {
-                    GroupAppAttendanceRules.Confirm( attendance, currentUser.Person.PrimaryAliasId, currentTime );
+                    GroupAppAttendanceRules.Confirm( attendance, currentUser.Person.PrimaryAliasId, currentTime, IsPresenceEnabled( group ) );
                 }
                 else
                 {
@@ -577,6 +582,29 @@ namespace org.secc.Rest.Controllers
                 if ( attendanceItem.CreatedByPersonAliasId == null )
                 {
                     attendanceItem.CreatedByPersonAliasId = currentUser.Person.PrimaryAliasId;
+                }
+            }
+
+            // ROCK-9556: a kiosk check-in usually sits on the kiosk's own room and service time, so the
+            // loop above never reaches it. A leader can still confirm it from the app, and it would stay
+            // present on a date the group did not meet. Take the present mark off those too. The check-in
+            // itself is kept.
+            if ( isPresenceEnabled )
+            {
+                var handledIds = attendanceItems.Select( a => a.Id ).ToList();
+                var otherKioskItems = attendanceService
+                    .Queryable()
+                    .Where( a => a.Occurrence.GroupId == groupId
+                              && a.Occurrence.OccurrenceDate == occurrenceDate
+                              && a.AttendanceCheckInSessionId != null
+                              && a.PresentDateTime != null
+                              && !handledIds.Contains( a.Id ) )
+                    .ToList();
+
+                foreach ( var kioskItem in otherKioskItems )
+                {
+                    GroupAppAttendanceRules.Uncheck( kioskItem, isPresenceEnabled );
+                    kioskItem.ModifiedByPersonAliasId = currentUser.Person.PrimaryAliasId;
                 }
             }
 
@@ -925,6 +953,20 @@ namespace org.secc.Rest.Controllers
         }
 
         /// <summary>
+        /// The app's "We Did Not Meet" answer for a date. Uses the occurrence PostDidNotMeet writes (the
+        /// group's location and schedule), so kiosk occurrences on another room or service time never
+        /// override it. Without that occurrence, any flagged occurrence for the date counts.
+        /// </summary>
+        internal static bool DidNotMeetForDate( IEnumerable<AttendanceOccurrence> occurrences, int? groupLocationId, int? groupScheduleId )
+        {
+            var list = occurrences.ToList();
+            var own = list.FirstOrDefault( o => o.LocationId == groupLocationId && o.ScheduleId == groupScheduleId );
+            return own != null
+                ? own.DidNotOccur == true
+                : list.Any( o => o.DidNotOccur == true );
+        }
+
+        /// <summary>
         /// Which of a person's records the GET returns when they have several: in group first.
         /// </summary>
         internal static int ListOrder( string status )
@@ -936,16 +978,16 @@ namespace org.secc.Rest.Controllers
         public const string ConfirmNote = "Checked in via Group App";
 
         /// <summary>
-        /// The person is confirmed in group: attended, and for a Rock kiosk check-in also present from
-        /// now if not already. A record without a check-in session gets no present mark, so it is saved
-        /// exactly as before this rule existed. Sets only the dates and leaves CheckInStatus alone, so
+        /// The person is confirmed in group: attended, and for a Rock kiosk check-in whose check-in
+        /// configuration has Enable Presence also present from now if not already. Every other record
+        /// gets no present mark, so it is saved exactly as before this rule existed. Sets only the dates and leaves CheckInStatus alone, so
         /// Rock's save hook works the status out from them; setting CheckInStatus directly would clear
         /// EndDateTime and undo a checkout.
         /// </summary>
-        internal static void Confirm( Attendance attendance, int? confirmedByPersonAliasId, DateTime now )
+        internal static void Confirm( Attendance attendance, int? confirmedByPersonAliasId, DateTime now, bool isPresenceEnabled )
         {
             attendance.DidAttend = true;
-            if ( attendance.AttendanceCheckInSessionId != null && attendance.PresentDateTime == null )
+            if ( isPresenceEnabled && attendance.AttendanceCheckInSessionId != null && attendance.PresentDateTime == null )
             {
                 attendance.PresentDateTime = now;
                 attendance.PresentByPersonAliasId = confirmedByPersonAliasId;

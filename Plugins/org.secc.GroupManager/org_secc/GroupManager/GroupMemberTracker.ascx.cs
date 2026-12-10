@@ -83,7 +83,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                 if ( attendance != null )
                 {
                     // ROCK-9556: Has Arrived is the leader's confirm, so a Next Gen kiosk check-in is marked present.
-                    AttendancePresenceRules.Confirm( attendance, CurrentPersonAliasId );
+                    AttendancePresenceRules.Confirm( attendance, CurrentPersonAliasId, AttendancePresenceRules.IsPresenceEnabled( CurrentGroup ) );
                     rockContext.SaveChanges();
                     AttendanceCache.AddOrUpdate( attendance );
                 }
@@ -176,6 +176,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                             DidAttend = !a.DidAttend.HasValue ? false : a.DidAttend.Value,
                             AttendanceCheckInSessionId = a.AttendanceCheckInSessionId,
                             PresentDateTime = a.PresentDateTime,
+                            DeviceId = a.DeviceId,
                             IsPresenceEnabled = isPresenceEnabled,
                             StartDateTime = a.StartDateTime,
                             EndDateTime = a.EndDateTime
@@ -198,8 +199,11 @@ namespace RockWeb.Plugins.org_secc.GroupManager
             var includeLeaders = GetAttributeValue( "DisplayGroupLeaders" ).AsBoolean();
 
 
+            // ROCK-9556: a leader's "not here" mark (attended = no, no kiosk) is not a check-in, so it is not listed.
+            var trackedAttendees = currentOccurrence.OccurrenceAttendees.Where( a => a.IsCheckIn );
+
             var groupMembersQry = CurrentGroupMembers
-                .GroupJoin( currentOccurrence.OccurrenceAttendees, gm => gm.PersonId, a => a.PersonId,
+                .GroupJoin( trackedAttendees, gm => gm.PersonId, a => a.PersonId,
                     ( gm, o ) => new
                     {
                         Id = gm.Id,
@@ -432,7 +436,15 @@ namespace RockWeb.Plugins.org_secc.GroupManager
             public bool DidAttend { get; set; }
             public int? AttendanceCheckInSessionId { get; set; }
             public DateTime? PresentDateTime { get; set; }
+            public int? DeviceId { get; set; }
             public bool IsPresenceEnabled { get; set; }
+
+            /// <summary>
+            /// A real check-in: attended, or recorded by a kiosk (a legacy SECC kiosk saves attended = no until a
+            /// leader confirms). A row a leader saved as not attended in Group Manager has neither.
+            /// </summary>
+            public bool IsCheckIn => DidAttend || DeviceId.HasValue;
+
             public int? QualifierValueId { get; set; }
             public DateTime StartDateTime { get; set; }
             public DateTime? EndDateTime { get; set; }

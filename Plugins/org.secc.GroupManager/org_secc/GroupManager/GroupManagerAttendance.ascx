@@ -134,6 +134,7 @@
                                     <asp:ListView ID="lvMembers" runat="server">
                                         <ItemTemplate>
                                             <asp:HiddenField ID="hfMember" runat="server" Value='<%# Eval("PersonId") %>' />
+                                            <asp:HiddenField ID="hfAttended" runat="server" Value='<%# Eval("Attended") %>' />
                                             <label class='btn <%# Eval("Active") %>'>
                                                 <input type="checkbox" id="cbMember" runat="server" checked='<%# Eval("Attended") %>' />
                                                 <i class="fa fa-square-o fa-2x"></i>

@@ -337,9 +337,19 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                         {
                             var hfMember = item.FindControl( "hfMember" ) as HiddenField;
                             var cbMember = item.FindControl( "cbMember" ) as HtmlInputCheckBox;
+                            var hfAttended = item.FindControl( "hfAttended" ) as HiddenField;
                             var personId = hfMember.Value.AsInteger();
                             var attendanceItem = attendanceData.Where( a => a.PersonAlias.PersonId == personId )
                                 .FirstOrDefault();
+
+                            // ROCK-9556: leave an existing record alone when the leader did not change its box.
+                            // A page opened before someone marked the student present (Check-in Manager, the
+                            // Group App) would otherwise save its stale unchecked box over that present mark.
+                            if (attendanceItem != null && hfAttended != null && cbMember.Checked == hfAttended.Value.AsBoolean())
+                            {
+                                continue;
+                            }
+
                             if (attendanceItem == null)
                             {
                                 var attendancePerson = new PersonService( _rockContext ).Get( personId );
@@ -355,7 +365,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                                 // clears the leader's present mark.
                                 if (cbMember.Checked)
                                 {
-                                    AttendancePresenceRules.Confirm( attendanceItem, CurrentPersonAliasId );
+                                    AttendancePresenceRules.Confirm( attendanceItem, CurrentPersonAliasId, isPresenceEnabled );
                                 }
                                 else
                                 {
@@ -482,9 +492,20 @@ namespace RockWeb.Plugins.org_secc.GroupManager
 
 
 
+                // Read only the values the page needs, straight from the database. After a save this context
+                // still tracks the records AddOrUpdate just created, and those have no PersonAlias loaded,
+                // so reading a.PersonAlias.PersonId from the entities threw a NullReferenceException.
                 var attendanceData = new AttendanceService( _rockContext )
                     .Queryable()
                     .Where( a => a.Occurrence.GroupId == groupId && a.Occurrence.LocationId == locationId && a.Occurrence.ScheduleId == scheduleId && a.Occurrence.OccurrenceDate == occurrenceDate )
+                    .Select( a => new
+                    {
+                        PersonId = ( int? ) a.PersonAlias.PersonId,
+                        a.DidAttend,
+                        a.AttendanceCheckInSessionId,
+                        a.PresentDateTime,
+                        DidNotOccur = a.Occurrence.DidNotOccur
+                    } )
                     .ToList();
 
                 lvMembers.Items.Clear();
@@ -510,9 +531,9 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                         PersonId = m.PersonId.ToString(),
                         FullName = m.ToString(),
                         // ROCK-9556: in a presence area a Next Gen kiosk check-in shows unchecked, with a "Checked in" note, until a leader confirms it.
-                        Active = attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault() ? "active" : "",
-                        Attended = attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault(),
-                        CheckedInNote = attendanceData.Where( a => a.PersonAlias.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsCheckedInNotPresent( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault() ? "Checked in" : ""
+                        Active = attendanceData.Where( a => a.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault() ? "active" : "",
+                        Attended = attendanceData.Where( a => a.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault(),
+                        CheckedInNote = attendanceData.Where( a => a.PersonId == m.PersonId ).Select( a => AttendancePresenceRules.IsCheckedInNotPresent( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).FirstOrDefault() ? "Checked in" : ""
                     }
                     )
                     .ToList();
@@ -525,7 +546,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
 
                 cbDidNotMeet.Checked = (
                        (attendanceData.Where( a => AttendancePresenceRules.IsInGroup( a.DidAttend, a.AttendanceCheckInSessionId, a.PresentDateTime, isPresenceEnabled ) ).Count() <= 0
-                       && attendanceData.Where( a => a.Occurrence.DidNotOccur == true ).Count() > 0)
+                       && attendanceData.Where( a => a.DidNotOccur == true ).Count() > 0)
                        || (occurrence != null && occurrence.DidNotOccur == true)
                        );
                 if (cbDidNotMeet.Checked)

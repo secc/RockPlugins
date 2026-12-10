@@ -96,7 +96,7 @@ namespace org.secc.Rest.Tests
         public void MarkNotInGroup_NextGenInPresenceArea_KeepsCheckInAndClearsPresent()
         {
             var attendance = NextGenCheckIn();
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
 
             GroupAppAttendanceRules.MarkNotInGroup( attendance, isPresenceEnabled: true );
 
@@ -161,7 +161,7 @@ namespace org.secc.Rest.Tests
         {
             var attendance = NextGenCheckIn();
 
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
 
             Assert.True( attendance.DidAttend );
             Assert.Equal( Now, attendance.PresentDateTime );
@@ -177,7 +177,7 @@ namespace org.secc.Rest.Tests
             attendance.PresentDateTime = Confirmed;
             attendance.PresentByPersonAliasId = EarlierConfirmerAliasId;
 
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
 
             Assert.Equal( Confirmed, attendance.PresentDateTime );
             Assert.Equal( EarlierConfirmerAliasId, attendance.PresentByPersonAliasId );
@@ -190,7 +190,7 @@ namespace org.secc.Rest.Tests
         {
             var attendance = NoSessionRecord( didAttend: false );
 
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
 
             Assert.True( attendance.DidAttend );
             Assert.Null( attendance.PresentDateTime );
@@ -208,7 +208,7 @@ namespace org.secc.Rest.Tests
             attendance.EndDateTime = Now;
             attendance.CheckInStatus = Rock.Enums.Event.CheckInStatus.CheckedOut;
 
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
 
             Assert.Equal( Now, attendance.EndDateTime );
             Assert.Equal( Rock.Enums.Event.CheckInStatus.CheckedOut, attendance.CheckInStatus );
@@ -220,7 +220,7 @@ namespace org.secc.Rest.Tests
         public void Uncheck_NextGenConfirmed_KeepsRecordAttendedAndClearsPresent()
         {
             var attendance = NextGenCheckIn();
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
             attendance.Note = GroupAppAttendanceRules.ConfirmNote;
 
             var delete = GroupAppAttendanceRules.Uncheck( attendance, isPresenceEnabled: true );
@@ -272,7 +272,7 @@ namespace org.secc.Rest.Tests
         public void ClearPresent_RemovesTimeAndConfirmer()
         {
             var attendance = NextGenCheckIn();
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
 
             GroupAppAttendanceRules.ClearPresent( attendance );
 
@@ -284,13 +284,70 @@ namespace org.secc.Rest.Tests
         public void Uncheck_ThenConfirm_MarksPresentAgain()
         {
             var attendance = NextGenCheckIn();
-            GroupAppAttendanceRules.Confirm( attendance, EarlierConfirmerAliasId, Confirmed );
+            GroupAppAttendanceRules.Confirm( attendance, EarlierConfirmerAliasId, Confirmed, isPresenceEnabled: true );
             GroupAppAttendanceRules.Uncheck( attendance, isPresenceEnabled: true );
 
-            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now );
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
 
             Assert.Equal( Now, attendance.PresentDateTime );
             Assert.Equal( LeaderAliasId, attendance.PresentByPersonAliasId );
+        }
+            [Fact]
+        public void Confirm_SessionRecordOutsidePresenceArea_SetsAttendedOnly()
+        {
+            var attendance = NextGenCheckIn();
+
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: false );
+
+            Assert.True( attendance.DidAttend );
+            Assert.Null( attendance.PresentDateTime );
+            Assert.Null( attendance.PresentByPersonAliasId );
+        }
+
+        [Fact]
+        public void DidNotMeetForDate_KioskOccurrenceOnAnotherServiceTime_DoesNotOverrideGroupOccurrence()
+        {
+            var occurrences = new[]
+            {
+                Occurrence( locationId: 10, scheduleId: 20, didNotOccur: true ),
+                Occurrence( locationId: 10, scheduleId: 99, didNotOccur: null ),
+            };
+
+            Assert.True( GroupAppAttendanceRules.DidNotMeetForDate( occurrences, 10, 20 ) );
+        }
+
+        [Fact]
+        public void DidNotMeetForDate_GroupOccurrenceMet_IgnoresOtherFlaggedOccurrence()
+        {
+            var occurrences = new[]
+            {
+                Occurrence( locationId: 10, scheduleId: 20, didNotOccur: false ),
+                Occurrence( locationId: 11, scheduleId: 20, didNotOccur: true ),
+            };
+
+            Assert.False( GroupAppAttendanceRules.DidNotMeetForDate( occurrences, 10, 20 ) );
+        }
+
+        [Fact]
+        public void DidNotMeetForDate_NoGroupOccurrence_AnyFlaggedOccurrenceCounts()
+        {
+            var occurrences = new[]
+            {
+                Occurrence( locationId: 11, scheduleId: 99, didNotOccur: true ),
+            };
+
+            Assert.True( GroupAppAttendanceRules.DidNotMeetForDate( occurrences, 10, null ) );
+        }
+
+        [Fact]
+        public void DidNotMeetForDate_NoOccurrences_IsFalse()
+        {
+            Assert.False( GroupAppAttendanceRules.DidNotMeetForDate( new AttendanceOccurrence[0], 10, 20 ) );
+        }
+
+        private static AttendanceOccurrence Occurrence( int? locationId, int? scheduleId, bool? didNotOccur )
+        {
+            return new AttendanceOccurrence { LocationId = locationId, ScheduleId = scheduleId, DidNotOccur = didNotOccur };
         }
     }
 }
