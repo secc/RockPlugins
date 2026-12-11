@@ -239,10 +239,14 @@ namespace org.secc.Rest.Controllers
                 // Create at the group's location (the same one "did not meet" uses); the match above stays
                 // location-agnostic.
                 var createLocationId = locationId ?? GetGroupLocationId( group );
+                // ROCK-9556: without a scheduleId from the app, use the group's own schedule, as
+                // PostDidNotMeet does. An occurrence with no schedule is invisible to the attendance
+                // reminder job, so a leader who only added walk-ins would still be reminded.
+                var createScheduleId = scheduleId ?? group.ScheduleId;
                 var attendancePerson = new PersonService( _context ).Get( groupMember.PersonId );
                 if ( attendancePerson != null && attendancePerson.PrimaryAliasId.HasValue )
                 {
-                    attendanceItem = attendanceService.AddOrUpdate( attendancePerson.PrimaryAliasId.Value, occurrenceDate, groupId, createLocationId, scheduleId, group.CampusId );
+                    attendanceItem = attendanceService.AddOrUpdate( attendancePerson.PrimaryAliasId.Value, occurrenceDate, groupId, createLocationId, createScheduleId, group.CampusId );
                 }
             }
 
@@ -979,9 +983,11 @@ namespace org.secc.Rest.Controllers
 
         /// <summary>
         /// The person is confirmed in group: attended, and for a Rock kiosk check-in whose check-in
-        /// configuration has Enable Presence also present from now if not already. Every other record
-        /// gets no present mark, so it is saved exactly as before this rule existed. Sets only the dates and leaves CheckInStatus alone, so
-        /// Rock's save hook works the status out from them; setting CheckInStatus directly would clear
+        /// configuration has Enable Presence also present if not already. The present time is now,
+        /// or the check-in's own start time when the leader confirms a past day, so it never lands
+        /// after that day's checkout. Every other record gets no present mark, so it is saved exactly
+        /// as before this rule existed. Sets only the dates and leaves CheckInStatus alone, so Rock's
+        /// save hook works the status out from them; setting CheckInStatus directly would clear
         /// EndDateTime and undo a checkout.
         /// </summary>
         internal static void Confirm( Attendance attendance, int? confirmedByPersonAliasId, DateTime now, bool isPresenceEnabled )
@@ -989,7 +995,7 @@ namespace org.secc.Rest.Controllers
             attendance.DidAttend = true;
             if ( isPresenceEnabled && attendance.AttendanceCheckInSessionId != null && attendance.PresentDateTime == null )
             {
-                attendance.PresentDateTime = now;
+                attendance.PresentDateTime = attendance.StartDateTime.Date < now.Date ? attendance.StartDateTime : now;
                 attendance.PresentByPersonAliasId = confirmedByPersonAliasId;
             }
         }

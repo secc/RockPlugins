@@ -183,6 +183,20 @@ namespace org.secc.Rest.Tests
             Assert.Equal( EarlierConfirmerAliasId, attendance.PresentByPersonAliasId );
         }
 
+        // Confirming a past day's check-in uses the check-in's own start time, so the present time
+        // never lands after that day's checkout.
+        [Fact]
+        public void Confirm_NextGenCheckInOnPastDay_MarksPresentAtCheckInTime()
+        {
+            var attendance = NextGenCheckIn();
+
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now.AddDays( 4 ), isPresenceEnabled: true );
+
+            Assert.True( attendance.DidAttend );
+            Assert.Equal( CheckIn, attendance.PresentDateTime );
+            Assert.Equal( LeaderAliasId, attendance.PresentByPersonAliasId );
+        }
+
         // A record without a check-in session is saved as before: attended, no present mark. So
         // backfilling a past meeting does not stamp today's time on it.
         [Fact]

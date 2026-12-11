@@ -67,6 +67,8 @@ kiosk tap used to stop the leader's reminder before the leader took attendance.
 This job counts an occurrence as entered when it is marked did not meet, or it has an attendee that
 is not an unconfirmed kiosk check-in (no check-in session, or a present time). Leader saves in Group
 Manager, the Group Tracker and the Group App, and legacy SECC kiosk records, all count as before.
+Like Rock's job, it only looks at occurrences that have a schedule, so the Group App saves a
+leader-added record on the group's own schedule when the app sends none.
 
 The settings and their keys match Rock's job. Moving a job to this class (Jobs, edit the job, change
 Job Type) shows the settings empty again, so re-enter them. It is meant for the HSM and MSM Group
@@ -148,4 +150,4 @@ Ships Rock plugin migrations under `/Migrations/`:
   [org.secc.PastoralCare](../org.secc.PastoralCare/README.md); attendance utilities live in
   [org.secc.FamilyCheckin](../org.secc.FamilyCheckin/README.md).
 
-Last updated: 2026-10-09
+Last updated: 2026-12-10
