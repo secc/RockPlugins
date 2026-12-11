@@ -125,7 +125,7 @@ namespace org.secc.Rest.Tests
 
             protected override bool AnyGroupMember( Expression<Func<GroupMember, bool>> predicate ) => false;
 
-            protected override IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate )
+            protected override IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate, bool includeCheckedIn )
             {
                 DataCalls++;
                 return Ok();

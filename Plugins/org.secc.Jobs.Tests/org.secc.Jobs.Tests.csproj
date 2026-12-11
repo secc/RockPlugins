@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- Test project: do not copy anything into RockWeb. -->
+    <CopyToRockWeb>false</CopyToRockWeb>
+    <LangVersion>latest</LangVersion>
+    <!-- Build org.secc.FamilyCheckin, which org.secc.Jobs references, only through org.secc.Jobs,
+         so the properties below apply to it too. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+
+  <!-- Resolve RockWeb the same way FamilyCheckin.Tests does: honor an explicit /p:RockWebPath,
+       then the Rock solution layout (SolutionDir), then a Rock checkout in the Plugins folder. -->
+  <PropertyGroup>
+    <RockWebPath Condition="'$(RockWebPath)' == '' And Exists('$(SolutionDir)RockWeb\Bin')">$(SolutionDir)RockWeb</RockWebPath>
+    <RockWebPath Condition="'$(RockWebPath)' == '' And Exists('..\Rock\RockWeb\Bin')">..\Rock\RockWeb</RockWebPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+    <PackageReference Include="xunit" Version="2.7.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- org.secc.Jobs skips its copy into RockWeb when CopyToRockWeb is false, and an empty
+         PostBuildEvent turns off any project's post-build event. -->
+    <ProjectReference Include="..\org.secc.Jobs\org.secc.Jobs.csproj" AdditionalProperties="CopyToRockWeb=false;PostBuildEvent=" />
+    <!-- The reminder tests build attendance occurrences in memory and run the job's
+         "attendance entered" rule over them. Nothing touches the database. -->
+    <Reference Include="Rock">
+      <HintPath>$(RockWebPath)\Bin\Rock.dll</HintPath>
+    </Reference>
+    <Reference Include="Rock.Common">
+      <HintPath>$(RockWebPath)\Bin\Rock.Common.dll</HintPath>
+    </Reference>
+    <Reference Include="Rock.Enums">
+      <HintPath>$(RockWebPath)\Bin\Rock.Enums.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Web" />
+  </ItemGroup>
+
+</Project>
