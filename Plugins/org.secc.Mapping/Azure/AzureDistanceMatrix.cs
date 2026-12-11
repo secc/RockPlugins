@@ -13,11 +13,13 @@
 // </copyright>
 //
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data.Entity;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -54,13 +56,33 @@ namespace org.secc.Mapping
 
         private const string GeocodeCacheRegion = "org.secc.Mapping.Geocode";
 
-        // Found addresses are remembered for a day. Addresses Azure can't find are remembered for
-        // six hours so a bad address isn't geocoded (and billed) again on every request.
+        // Found addresses are remembered for a day. Addresses Azure can't find (or finds only with
+        // low confidence) are remembered for six hours so a bad address isn't geocoded (and billed)
+        // again on every request.
         private static readonly TimeSpan _geocodeFoundCacheDuration = TimeSpan.FromHours( 24 );
         private static readonly TimeSpan _geocodeNotFoundCacheDuration = TimeSpan.FromHours( 6 );
 
         // Stored in the geocode cache for an address Azure couldn't find.
         private static readonly double[] _notFoundPoint = new double[0];
+
+        // Destination geocoding (addresses with no stored coordinates and no cached geocode) runs at
+        // most MaxConcurrentGeocodeCalls at a time, makes at most MaxGeocodeCallsPerRequest calls per
+        // request, and stops starting calls once _geocodePhaseDeadline has passed (calls still running
+        // then are cancelled). Destinations left over are skipped for this request; their geocodes
+        // are made on later requests and cached, so a large list fills in over a few searches instead
+        // of holding one request for minutes. Most destinations use stored coordinates, so the cap is
+        // rarely reached.
+        private const int MaxConcurrentGeocodeCalls = 4;
+        private const int MaxGeocodeCallsPerRequest = 50;
+        private static readonly TimeSpan _geocodePhaseDeadline = TimeSpan.FromSeconds( 20 );
+
+        // Origin and destination pairs Azure Maps answered with a 4xx matrix cell (no route, e.g. a
+        // point on an island or off the road network) are remembered for a day and left out of later
+        // requests, so they aren't billed on every search. 5xx and 429 cells are treated as transient
+        // and not remembered. Memory only: nothing is written to the database for these.
+        private const string UnroutableCacheRegion = "org.secc.Mapping.Unroutable";
+        private static readonly TimeSpan _unroutableCacheDuration = TimeSpan.FromHours( 24 );
+        private const string UnroutableMarker = "unroutable";
 
         // A missing key is logged at most once per interval, not on every request.
         private static readonly TimeSpan _missingKeyLogInterval = TimeSpan.FromMinutes( 10 );
@@ -71,7 +93,10 @@ namespace org.secc.Mapping
         {
             Found,
             NotFound,
-            Failed
+            Failed,
+
+            // Not attempted, or cancelled at the geocoding deadline. Not logged, not cached.
+            Skipped
         }
 
         private class GeocodeResult
@@ -97,12 +122,14 @@ namespace org.secc.Mapping
             LocationDistanceStoreService locationDistanceStoreService = new LocationDistanceStoreService( rockContext );
             locationDistanceStoreService.LoadDurations( origin, destinations );
 
-            // One entry per distinct uncalculated address, keeping the first destination for each
-            // so its coordinates (if any) can be used.
+            // One entry per distinct uncalculated address (matched case-insensitively and trimmed, the
+            // same way stored rows are), keeping the first destination for each so its coordinates (if
+            // any) can be used. Pairs Azure recently reported as unroutable are left out.
             var pending = destinations
                 .Where( d => !d.IsCalculated && d.Address.IsNotNullOrWhiteSpace() )
-                .GroupBy( d => d.Address )
+                .GroupBy( d => LocationDistanceStoreService.MatchKey( d.Address ) )
                 .Select( g => g.First() )
+                .Where( d => !IsUnroutable( origin, d.Address ) )
                 .ToList();
 
             if ( pending.Any() )
@@ -150,9 +177,7 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
-                    var originResult = cachedOrigin != null
-                        ? ToGeocodeResult( cachedOrigin )
-                        : await GetCoordinates( origin, azureMapsKey );
+                    var originResult = cachedOrigin ?? await GetCoordinates( origin, azureMapsKey );
                     if ( originResult.Status != GeocodeStatus.Found )
                     {
                         return destinations
@@ -169,7 +194,9 @@ namespace org.secc.Mapping
                     // try/catch so that even an unexpected throw on the brake/degrade path is caught
                     // below and falls through to the normal cached-only return rather than
                     // propagating a 500 -- the "never throws" guarantee is structural, not just by
-                    // convention.
+                    // convention. It runs before destination coordinates are resolved, so a denied
+                    // search makes no geocode calls either; CalculateDistances then gives back the
+                    // units for destinations that turn out to have no coordinates.
                     if ( !ComputeBrake.TryConsume( pending.Count, budgetPerMinute, charge, out shouldAlert ) )
                     {
                         // Budget hit -- degrade gracefully to cached-only (do NOT call Azure, do NOT throw).
@@ -186,7 +213,7 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
-                    await CalculateDistances( origin, originResult.Point, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService );
+                    await CalculateDistances( origin, originResult.Point, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService, charge );
                 }
                 catch ( Exception ex )
                 {
@@ -216,21 +243,49 @@ namespace org.secc.Mapping
             Rock.Model.ExceptionLogService.LogException( new Exception( "Azure Maps key is not set, so no distances are being calculated. Set the 'AzureMapsKey' Global Attribute." ) );
         }
 
+        private static bool IsUnroutable( string origin, string address )
+        {
+            return RockCache.Get( LocationDistanceStoreService.PairKey( origin, address ), UnroutableCacheRegion ) != null;
+        }
+
+        private static void MarkUnroutable( string origin, string address )
+        {
+            RockCache.AddOrUpdate( LocationDistanceStoreService.PairKey( origin, address ), UnroutableCacheRegion, UnroutableMarker, _unroutableCacheDuration );
+        }
+
         /// <summary>
         /// Resolves coordinates for each pending destination, asks the Azure Maps Route Matrix API
         /// for driving distance and time from the already-geocoded origin, and stores the results.
         /// </summary>
-        private static async Task CalculateDistances( string origin, double[] originPoint, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService )
+        private static async Task CalculateDistances( string origin, double[] originPoint, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService, ComputeBrake.RequestCharge charge )
         {
-            // The Route Matrix API takes coordinates, not addresses.
+            // The Route Matrix API takes coordinates, not addresses. Keyed by MatchKey(address).
             var points = await GetDestinationCoordinates( pending, azureMapsKey, rockContext );
 
-            var routable = pending.Where( d => points.ContainsKey( d.Address ) ).ToList();
+            var routable = pending.Where( d => points.ContainsKey( LocationDistanceStoreService.MatchKey( d.Address ) ) ).ToList();
+
+            // The brake was charged for every pending destination; give back the ones with no
+            // coordinates, which are never sent to Azure.
+            ComputeBrake.Release( pending.Count - routable.Count, charge );
+
+            if ( !routable.Any() )
+            {
+                return;
+            }
+
+            // Every uncalculated destination, grouped by address key, built once: each result fills
+            // all destinations that share the address without reading Destination.Address (which can
+            // query the database) again per cell.
+            var destinationsByKey = destinations
+                .Where( d => !d.IsCalculated && d.Address.IsNotNullOrWhiteSpace() )
+                .GroupBy( d => LocationDistanceStoreService.MatchKey( d.Address ) )
+                .ToDictionary( g => g.Key, g => g.ToList() );
 
             for ( int start = 0; start < routable.Count; start += MaxDestinationsPerMatrixRequest )
             {
                 var batch = routable.Skip( start ).Take( MaxDestinationsPerMatrixRequest ).ToList();
-                var matrix = await GetRouteMatrix( originPoint, batch.Select( d => points[d.Address] ).ToList(), azureMapsKey );
+                var batchKeys = batch.Select( d => LocationDistanceStoreService.MatchKey( d.Address ) ).ToList();
+                var matrix = await GetRouteMatrix( originPoint, batchKeys.Select( k => points[k] ).ToList(), azureMapsKey );
                 if ( matrix == null )
                 {
                     // The call failed and was logged. Later batches would very likely fail the same
@@ -242,19 +297,30 @@ namespace org.secc.Mapping
 
                 foreach ( var cell in matrix )
                 {
-                    // Read every field as nullable: a 200 cell with a missing or null field is skipped
+                    // Read every field as nullable: a cell with a missing or null field is skipped
                     // instead of throwing, which would lose this batch's save and the later batches.
-                    var statusCode = cell.Value<int?>( "statusCode" );
                     var index = cell.Value<int?>( "destinationIndex" );
-                    var distanceInMeters = cell.Value<double?>( "distanceInMeters" );
-                    var durationInSeconds = cell.Value<double?>( "durationInSeconds" );
-
-                    if ( statusCode != 200 || !index.HasValue || !distanceInMeters.HasValue || !durationInSeconds.HasValue )
+                    if ( !index.HasValue || index.Value < 0 || index.Value >= batch.Count )
                     {
                         continue;
                     }
 
-                    if ( index.Value < 0 || index.Value >= batch.Count )
+                    var status = cell.Value<int?>( "statusCode" ) ?? 0;
+                    if ( status != 200 )
+                    {
+                        // A 4xx cell means Azure can't route this pair; remember it so it isn't billed
+                        // again on every search. Other statuses may be transient and are retried.
+                        if ( status >= 400 && status < 500 && status != 429 )
+                        {
+                            MarkUnroutable( origin, batch[index.Value].Address );
+                        }
+
+                        continue;
+                    }
+
+                    var distanceInMeters = cell.Value<double?>( "distanceInMeters" );
+                    var durationInSeconds = cell.Value<double?>( "durationInSeconds" );
+                    if ( !distanceInMeters.HasValue || !durationInSeconds.HasValue )
                     {
                         continue;
                     }
@@ -262,12 +328,21 @@ namespace org.secc.Mapping
                     double travelDistance = distanceInMeters.Value / 1609.344; // Convert meters to miles
                     double travelDuration = durationInSeconds.Value / 60; // Convert seconds to minutes
 
-                    var address = batch[index.Value].Address;
-                    foreach ( var destination in destinations.Where( d => d.Address == address ) )
+                    List<Destination> sameAddress;
+                    if ( destinationsByKey.TryGetValue( batchKeys[index.Value], out sameAddress ) )
                     {
-                        destination.TravelDistance = travelDistance;
-                        destination.TravelDuration = travelDuration;
-                        destination.IsCalculated = true;
+                        foreach ( var destination in sameAddress )
+                        {
+                            destination.TravelDistance = travelDistance;
+                            destination.TravelDuration = travelDuration;
+                            destination.IsCalculated = true;
+                        }
+                    }
+                    else
+                    {
+                        batch[index.Value].TravelDistance = travelDistance;
+                        batch[index.Value].TravelDuration = travelDuration;
+                        batch[index.Value].IsCalculated = true;
                     }
 
                     locationDistanceStoreService.AddOrUpdate( origin, batch[index.Value], "Azure" );
@@ -284,9 +359,11 @@ namespace org.secc.Mapping
         }
 
         /// <summary>
-        /// Returns a [longitude, latitude] pair for each pending destination address that can be
-        /// located: the destination's own coordinates first, then the stored coordinates of its
-        /// Rock Location, and only then an Azure Maps geocode of the address.
+        /// Returns a [longitude, latitude] pair, keyed by
+        /// <see cref="LocationDistanceStoreService.MatchKey"/> of the address, for each pending
+        /// destination that can be located: the destination's own coordinates first, then the stored
+        /// coordinates of its Rock Location, then a cached geocode, and only then an Azure Maps
+        /// geocode (bounded: see <see cref="MaxGeocodeCallsPerRequest"/>).
         /// </summary>
         private static async Task<Dictionary<string, double[]>> GetDestinationCoordinates( List<Destination> pending, string azureMapsKey, RockContext rockContext )
         {
@@ -315,37 +392,49 @@ namespace org.secc.Mapping
                 }
             }
 
-            // After the first failed geocode call, stop calling Azure for this request. If Azure is
-            // rejecting calls (throttling, a rotated key), the rest would fail too and each would
-            // write its own error-log row. Cached geocodes are still used for every destination.
-            var geocodingFailed = false;
+            // Addresses that need an Azure geocode call (no coordinates, no cached geocode), one per key.
+            var toGeocode = new List<string>();
+            var toGeocodeKeys = new HashSet<string>();
 
             foreach ( var destination in pending )
             {
-                double[] point = null;
+                var key = LocationDistanceStoreService.MatchKey( destination.Address );
 
                 if ( destination.Latitude.HasValue && destination.Longitude.HasValue )
                 {
-                    point = new[] { destination.Longitude.Value, destination.Latitude.Value };
+                    points[key] = new[] { destination.Longitude.Value, destination.Latitude.Value };
                 }
                 else if ( destination.LocationId.HasValue && locationPoints.ContainsKey( destination.LocationId.Value ) )
                 {
-                    point = locationPoints[destination.LocationId.Value];
+                    points[key] = locationPoints[destination.LocationId.Value];
                 }
                 else
                 {
-                    var result = await GetCoordinates( destination.Address, azureMapsKey, cacheOnly: geocodingFailed );
-                    if ( result.Status == GeocodeStatus.Failed )
+                    // Cached geocodes are always used, whatever happens to the calls below.
+                    var cached = GetCachedCoordinates( destination.Address );
+                    if ( cached != null )
                     {
-                        geocodingFailed = true;
+                        if ( cached.Status == GeocodeStatus.Found )
+                        {
+                            points[key] = cached.Point;
+                        }
                     }
-
-                    point = result.Point;
+                    else if ( toGeocodeKeys.Add( key ) )
+                    {
+                        toGeocode.Add( destination.Address );
+                    }
                 }
+            }
 
-                if ( point != null )
+            if ( toGeocode.Any() )
+            {
+                var results = await GeocodeAddresses( toGeocode.Take( MaxGeocodeCallsPerRequest ).ToList(), azureMapsKey );
+                foreach ( var result in results )
                 {
-                    points[destination.Address] = point;
+                    if ( result.Value.Status == GeocodeStatus.Found )
+                    {
+                        points[LocationDistanceStoreService.MatchKey( result.Key )] = result.Value.Point;
+                    }
                 }
             }
 
@@ -353,18 +442,58 @@ namespace org.secc.Mapping
         }
 
         /// <summary>
-        /// Reads an address's cached geocode (found [longitude, latitude] or the not-found marker)
-        /// without calling Azure. Returns null when the address isn't cached, so a lookup would be
-        /// billed. A blank address is never sent to Azure, so it comes back as not found.
+        /// Geocodes addresses with at most <see cref="MaxConcurrentGeocodeCalls"/> calls in flight,
+        /// until <see cref="_geocodePhaseDeadline"/>. After the first failed call (HTTP error,
+        /// timeout), no new calls are started: if Azure is rejecting calls (throttling, a rotated
+        /// key), the rest would fail too and each would write its own error-log row. Calls already in
+        /// flight finish. Addresses not attempted come back as Skipped (or are missing).
         /// </summary>
-        private static double[] GetCachedCoordinates( string address )
+        private static async Task<IDictionary<string, GeocodeResult>> GeocodeAddresses( List<string> addresses, string azureMapsKey )
         {
-            if ( address.IsNullOrWhiteSpace() )
+            var results = new ConcurrentDictionary<string, GeocodeResult>();
+            var failed = new int[1];
+
+            using ( var throttle = new SemaphoreSlim( MaxConcurrentGeocodeCalls ) )
+            using ( var deadline = new CancellationTokenSource( _geocodePhaseDeadline ) )
             {
-                return _notFoundPoint;
+                var tasks = addresses.Select( async address =>
+                {
+                    try
+                    {
+                        await throttle.WaitAsync( deadline.Token );
+                    }
+                    catch ( OperationCanceledException )
+                    {
+                        results[address] = new GeocodeResult { Status = GeocodeStatus.Skipped };
+                        return;
+                    }
+
+                    try
+                    {
+                        if ( Volatile.Read( ref failed[0] ) != 0 || deadline.IsCancellationRequested )
+                        {
+                            results[address] = new GeocodeResult { Status = GeocodeStatus.Skipped };
+                            return;
+                        }
+
+                        var result = await GetCoordinates( address, azureMapsKey, deadline.Token );
+                        if ( result.Status == GeocodeStatus.Failed )
+                        {
+                            Interlocked.Exchange( ref failed[0], 1 );
+                        }
+
+                        results[address] = result;
+                    }
+                    finally
+                    {
+                        throttle.Release();
+                    }
+                } ).ToList();
+
+                await Task.WhenAll( tasks );
             }
 
-            return RockCache.Get( address.Trim().ToLower(), GeocodeCacheRegion ) as double[];
+            return results;
         }
 
         /// <summary>
@@ -378,30 +507,41 @@ namespace org.secc.Mapping
         }
 
         /// <summary>
-        /// Geocodes an address (or zip code) with Azure Maps. A found address comes back with its
-        /// [longitude, latitude]. Found and not-found results are both cached, so repeat lookups
-        /// aren't billed again. A failed call (HTTP error, timeout, unreadable response) is logged
-        /// and not cached. With <paramref name="cacheOnly"/>, only the cache is read and an uncached
-        /// address comes back as Failed without calling Azure. Never throws.
+        /// The cached geocode for an address, or null when there is none.
         /// </summary>
-        private static async Task<GeocodeResult> GetCoordinates( string address, string azureMapsKey, bool cacheOnly = false )
+        private static GeocodeResult GetCachedCoordinates( string address )
         {
             if ( address.IsNullOrWhiteSpace() )
             {
                 return new GeocodeResult { Status = GeocodeStatus.NotFound };
             }
 
-            var cacheKey = address.Trim().ToLower();
-            var cached = RockCache.Get( cacheKey, GeocodeCacheRegion ) as double[];
-            if ( cached != null )
+            var cached = RockCache.Get( address.Trim().ToLower(), GeocodeCacheRegion ) as double[];
+            if ( cached == null )
             {
-                return ToGeocodeResult( cached );
+                return null;
             }
 
-            if ( cacheOnly )
+            return ToGeocodeResult( cached );
+        }
+
+        /// <summary>
+        /// Geocodes an address (or zip code) with Azure Maps. A found address comes back with its
+        /// [longitude, latitude]. Found and not-found results are both cached, so repeat lookups
+        /// aren't billed again. A result Azure is not confident about counts as not found (see
+        /// <see cref="IsUnusableMatch"/>). A failed call (HTTP error, timeout, unreadable response)
+        /// is logged and not cached. A call cancelled by <paramref name="cancellationToken"/> comes
+        /// back as Skipped, not logged. Never throws.
+        /// </summary>
+        private static async Task<GeocodeResult> GetCoordinates( string address, string azureMapsKey, CancellationToken cancellationToken = default( CancellationToken ) )
+        {
+            var cached = GetCachedCoordinates( address );
+            if ( cached != null )
             {
-                return new GeocodeResult { Status = GeocodeStatus.Failed };
+                return cached;
             }
+
+            var cacheKey = address.Trim().ToLower();
 
             try
             {
@@ -410,7 +550,7 @@ namespace org.secc.Mapping
                 using ( var request = new HttpRequestMessage( HttpMethod.Get, url ) )
                 {
                     request.Headers.Add( SubscriptionKeyHeader, azureMapsKey );
-                    var response = await client.SendAsync( request );
+                    var response = await client.SendAsync( request, cancellationToken );
                     var json = await response.Content.ReadAsStringAsync();
 
                     if ( !response.IsSuccessStatusCode )
@@ -419,8 +559,9 @@ namespace org.secc.Mapping
                         return new GeocodeResult { Status = GeocodeStatus.Failed };
                     }
 
-                    var coordinates = JObject.Parse( json ).SelectToken( "features[0].geometry.coordinates" );
-                    if ( coordinates == null || coordinates.Count() < 2 )
+                    var feature = JObject.Parse( json ).SelectToken( "features[0]" );
+                    var coordinates = feature == null ? null : feature.SelectToken( "geometry.coordinates" );
+                    if ( coordinates == null || coordinates.Count() < 2 || IsUnusableMatch( feature ) )
                     {
                         RockCache.AddOrUpdate( cacheKey, GeocodeCacheRegion, _notFoundPoint, _geocodeNotFoundCacheDuration );
                         return new GeocodeResult { Status = GeocodeStatus.NotFound };
@@ -433,9 +574,54 @@ namespace org.secc.Mapping
             }
             catch ( Exception ex )
             {
+                if ( cancellationToken.IsCancellationRequested )
+                {
+                    // Cut off at the geocoding deadline: not an Azure failure, so not logged or cached.
+                    return new GeocodeResult { Status = GeocodeStatus.Skipped };
+                }
+
                 Rock.Model.ExceptionLogService.LogException( new Exception( "Azure Maps geocode call failed.", ex ) );
                 return new GeocodeResult { Status = GeocodeStatus.Failed };
             }
+        }
+
+        /// <summary>
+        /// True when a geocode result shouldn't be used for routing (Azure Maps Geocoding
+        /// 2023-06-01, <c>features[0].properties</c>):
+        /// <list type="bullet">
+        /// <item><c>confidence</c> is <c>Low</c>;</item>
+        /// <item><c>matchCodes</c> contains <c>Ambiguous</c> ("one of a set of possible matches")
+        /// and <c>confidence</c> isn't <c>High</c>;</item>
+        /// <item><c>type</c> is <c>CountryRegion</c> or <c>AdminDivision1</c> (a whole country or
+        /// state: its centre point gives a meaningless driving distance).</item>
+        /// </list>
+        /// A result with no confidence field is used, so a response shape change doesn't stop all
+        /// geocoding.
+        /// </summary>
+        private static bool IsUnusableMatch( JToken feature )
+        {
+            var properties = feature.SelectToken( "properties" );
+            if ( properties == null )
+            {
+                return false;
+            }
+
+            var confidence = ( string ) properties.SelectToken( "confidence" );
+            if ( string.Equals( confidence, "Low", StringComparison.OrdinalIgnoreCase ) )
+            {
+                return true;
+            }
+
+            var matchCodes = properties.SelectToken( "matchCodes" ) as JArray;
+            var ambiguous = matchCodes != null && matchCodes.Any( m => string.Equals( ( string ) m, "Ambiguous", StringComparison.OrdinalIgnoreCase ) );
+            if ( ambiguous && confidence != null && !string.Equals( confidence, "High", StringComparison.OrdinalIgnoreCase ) )
+            {
+                return true;
+            }
+
+            var type = ( string ) properties.SelectToken( "type" );
+            return string.Equals( type, "CountryRegion", StringComparison.OrdinalIgnoreCase )
+                || string.Equals( type, "AdminDivision1", StringComparison.OrdinalIgnoreCase );
         }
 
         /// <summary>

@@ -162,6 +162,36 @@ namespace org.secc.Mapping.Utilities
         }
 
         /// <summary>
+        /// Gives back units this request consumed but won't send to Azure (destinations that turned
+        /// out to have no coordinates), so the count matches what is billed. The destinations are
+        /// charged before their coordinates are resolved so a denied search skips the geocode calls
+        /// too; this corrects the count afterwards. Only units consumed in the current minute are
+        /// returned (an earlier minute's were already reset), and never more than this request
+        /// consumed. Never throws and never performs I/O.
+        /// </summary>
+        /// <param name="computeCount">Number of consumed units that won't be sent.</param>
+        /// <param name="charge">The same charge passed to <see cref="TryConsume(int, int, RequestCharge, out bool)" />.</param>
+        public static void Release( int computeCount, RequestCharge charge )
+        {
+            if ( computeCount <= 0 || charge == null )
+            {
+                return;
+            }
+
+            lock ( syncRoot )
+            {
+                if ( charge.Bucket != currentBucket )
+                {
+                    return;
+                }
+
+                var units = Math.Min( computeCount, charge.Units );
+                currentCount = Math.Max( 0, currentCount - units );
+                charge.Units -= units;
+            }
+        }
+
+        /// <summary>
         /// What one request has consumed from the brake, so a later charge by the same request can
         /// keep the first-request exemption. Create one per request; not shared between requests.
         /// </summary>
