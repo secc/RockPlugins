@@ -11,30 +11,30 @@ shipped it has no REST endpoints, Lava filters, blocks, jobs, field types, model
 
 ## Project Info
 
-- **Project file:** `org.secc.AI.csproj`
+- **Project file:** `org.secc.AI.csproj` (SDK-style, `IsRockPlugin`; Rock assemblies from `RockWeb\Bin`, see [README-SdkStyle](../README-SdkStyle.md))
 - **Root namespace:** `org.secc.AI`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** nothing — no `PostBuildEvent` is defined, so the build output is not copied to `RockWeb/bin/`
+- **Deploys to:** nothing. The project sets `<CopyToRockWeb>false</CopyToRockWeb>`, so the build output is not copied to `RockWeb/bin/`
 
 ## Project Layout
 
 ```
 Class1.cs               Empty placeholder class (no members)
 /Properties/            AssemblyInfo.cs — default scaffolded assembly metadata
-org.secc.AI.csproj      Library project; references Rock.dll / Rock.Rest.dll but uses none of them
+org.secc.AI.csproj      SDK-style library project; gets the default Rock references but uses none of them
 ```
 
 ## Components
 
 None. The only compiled type is an empty `Class1`; there is no Rock-facing functionality to document.
 
-The `.csproj` already references the usual Rock plugin assemblies (`Rock`, `Rock.Rest`, `DotLiquid`,
-`EntityFramework.SqlServer`, `Newtonsoft.Json`), so the project is set up to grow into a real plugin
-without further reference wiring.
+The project gets the default Rock references (`Rock`, `Rock.Common`, `DotLiquid`, `EntityFramework`,
+`Newtonsoft.Json`, ...) from the shared targets. Add others, such as `Rock.Rest`, with a
+`RockReference` item.
 
 ## Dependencies & Integrations
 
-- **Rock:** References `Rock.dll` and `Rock.Rest.dll` but does not call into them yet.
+- **Rock:** References `Rock.dll` (shared default) but does not call into it yet.
 - **Third-party:** References DotLiquid, EntityFramework, and Newtonsoft.Json (unused as shipped).
 
 ## Observations
@@ -43,17 +43,19 @@ without further reference wiring.
 
 - **Improvement:** The plugin is an empty scaffold. `Class1.cs` should be replaced with real code or
   the project removed/renamed before relying on the `org.secc.AI` assembly in production.
-- **Improvement:** No `PostBuildEvent` `xcopy` to `RockWeb/bin/` is defined (unlike sibling plugins
-  such as [org.secc.Jobs](../org.secc.Jobs/README.md)), so even if code were added, the build output
-  would not be deployed until that step is added.
+- **Improvement:** `CopyToRockWeb` is `false` (the old project had no deploy step either), so even
+  if code were added, the build output would not be deployed until that line is removed from
+  the `.csproj`.
 - **Improvement:** `AssemblyInfo.cs` carries empty `AssemblyCompany`/`AssemblyDescription` and a
   generic `"Copyright ©  2024"` rather than Southeast Christian Church attribution.
 
 ## Making Changes
 
-- This is the place to add Southeast's AI integrations. Add new `.cs` files and reference them in the
-  `<Compile>` list of `org.secc.AI.csproj` (or replace the placeholder `Class1.cs`).
-- Before the assembly can load in Rock, add a `PostBuildEvent` `xcopy` of the output to `RockWeb/bin/`
-  — copy the pattern from [org.secc.Jobs](../org.secc.Jobs/README.md) or another deploying sibling.
+- This is the place to add Southeast's AI integrations. Add new `.cs` files (SDK-style project: they
+  compile automatically) or replace the placeholder `Class1.cs`.
+- Before the assembly can load in Rock, remove `<CopyToRockWeb>false</CopyToRockWeb>`
+  from the `.csproj`; the shared targets then copy the DLL to `RockWeb/bin/`.
 - For component patterns (REST controllers, Lava filters, jobs), follow established examples such as
   [org.secc.QRManager](../org.secc.QRManager/README.md) and [org.secc.Jobs](../org.secc.Jobs/README.md).
+
+Last updated: 2026-12-11
