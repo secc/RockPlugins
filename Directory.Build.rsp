@@ -2,7 +2,8 @@
 # folder, from msbuild.exe and from "dotnet build"/"dotnet msbuild". Visual
 # Studio doesn't read it (it restores on its own). SDK-style projects need a
 # NuGet restore before they build, or they fail with NETSDK1004. The pipeline
-# builds each plugin with plain "msbuild <csproj>", so restore here.
+# passes /restore itself (Tools/pipeline-build-plugins.ps1); this covers a plain
+# "msbuild <csproj>" from any other command line.
 # Restore doesn't touch packages.config packages (RestorePackagesConfig is off);
 # those still come from the packages folder as before. Pass -restore:false to
 # skip it (e.g. "msbuild <csproj> -t:Clean -restore:false" with no feed access).

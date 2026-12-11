@@ -4,8 +4,8 @@
     <TargetFramework>net472</TargetFramework>
     <IsPackable>false</IsPackable>
     <LangVersion>latest</LangVersion>
-    <!-- Build org.secc.PersonMatch only through the plugin's own reference, so the empty
-         PostBuildEvent below applies to it too. -->
+    <!-- Build org.secc.PersonMatch only through the plugin's own reference, so the properties
+         on the reference below (CopyToRockWeb=false) apply to it too. -->
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
   </PropertyGroup>
 
@@ -24,10 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The post-build events of the plugin and of org.secc.PersonMatch, which it references, copy
-         their files into RockWeb. An empty PostBuildEvent for this reference turns both off when
-         they're built for the tests; building them on their own or from Rock.sln still copies them. -->
-    <ProjectReference Include="..\org.secc.Workflow.csproj" AdditionalProperties="PostBuildEvent=" />
+    <!-- The plugin's post-build event and the shared copy target of org.secc.PersonMatch (SDK-style),
+         which it references, copy their files into RockWeb. The empty PostBuildEvent turns off the
+         first and CopyToRockWeb=false the second when they're built for the tests; building them on
+         their own or from Rock.sln still copies them. -->
+    <ProjectReference Include="..\org.secc.Workflow.csproj" AdditionalProperties="CopyToRockWeb=false;PostBuildEvent=" />
     <!-- The tests build Rock workflows in memory and don't touch a database. -->
     <Reference Include="Rock">
       <HintPath>$(RockWebPath)\Bin\Rock.dll</HintPath>

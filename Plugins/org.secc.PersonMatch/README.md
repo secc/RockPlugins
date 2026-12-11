@@ -13,10 +13,10 @@ de-duplicate people when ingesting form/registration/SMS data.
 
 ## Project Info
 
-- **Project file:** `org.secc.PersonMatch.csproj`
+- **Project file:** `org.secc.PersonMatch.csproj` (SDK-style, `IsRockPlugin`; Rock assemblies from `RockWeb\Bin`, see [README-SdkStyle](../README-SdkStyle.md))
 - **Root namespace:** `org.secc.PersonMatch`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** `RockWeb/bin/` (assembly only; PostBuildEvent xcopies the DLL)
+- **Deploys to:** `RockWeb/bin/` (assembly + `.pdb`), via the shared `CopyRockPluginToRockWeb` target in the repo-root `Directory.Build.targets`
 
 ## Project Layout
 
@@ -91,4 +91,4 @@ Ships one Rock plugin migration that installs the matching reference data:
   [org.secc.Workflow](../org.secc.Workflow/README.md) — changes to the signature or matching
   behavior ripple there.
 
-Last updated: 2026-10-14
+Last updated: 2026-12-11
