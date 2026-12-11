@@ -194,7 +194,9 @@ namespace org.secc.Mapping
                     // try/catch so that even an unexpected throw on the brake/degrade path is caught
                     // below and falls through to the normal cached-only return rather than
                     // propagating a 500 -- the "never throws" guarantee is structural, not just by
-                    // convention.
+                    // convention. It runs before destination coordinates are resolved, so a denied
+                    // search makes no geocode calls either; CalculateDistances then gives back the
+                    // units for destinations that turn out to have no coordinates.
                     if ( !ComputeBrake.TryConsume( pending.Count, budgetPerMinute, charge, out shouldAlert ) )
                     {
                         // Budget hit -- degrade gracefully to cached-only (do NOT call Azure, do NOT throw).
@@ -211,7 +213,7 @@ namespace org.secc.Mapping
                             .ToList();
                     }
 
-                    await CalculateDistances( origin, originResult.Point, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService );
+                    await CalculateDistances( origin, originResult.Point, pending, destinations, azureMapsKey, rockContext, locationDistanceStoreService, charge );
                 }
                 catch ( Exception ex )
                 {
@@ -255,12 +257,17 @@ namespace org.secc.Mapping
         /// Resolves coordinates for each pending destination, asks the Azure Maps Route Matrix API
         /// for driving distance and time from the already-geocoded origin, and stores the results.
         /// </summary>
-        private static async Task CalculateDistances( string origin, double[] originPoint, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService )
+        private static async Task CalculateDistances( string origin, double[] originPoint, List<Destination> pending, List<Destination> destinations, string azureMapsKey, RockContext rockContext, LocationDistanceStoreService locationDistanceStoreService, ComputeBrake.RequestCharge charge )
         {
             // The Route Matrix API takes coordinates, not addresses. Keyed by MatchKey(address).
             var points = await GetDestinationCoordinates( pending, azureMapsKey, rockContext );
 
             var routable = pending.Where( d => points.ContainsKey( LocationDistanceStoreService.MatchKey( d.Address ) ) ).ToList();
+
+            // The brake was charged for every pending destination; give back the ones with no
+            // coordinates, which are never sent to Azure.
+            ComputeBrake.Release( pending.Count - routable.Count, charge );
+
             if ( !routable.Any() )
             {
                 return;

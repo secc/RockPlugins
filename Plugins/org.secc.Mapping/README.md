@@ -97,6 +97,10 @@ The Route Matrix API takes coordinates, not addresses, so `AzureDistanceMatrix` 
      the destinations are charged as one request, so a cold search that is the only activity in its
      minute still gets the brake's first-request exemption and can warm the cache. If another search
      charges the brake while the origin is being geocoded, the exemption doesn't apply.
+   - The destinations are charged before their coordinates are resolved, so a search the brake
+     denies makes no destination geocode calls. Units for destinations that end up with no
+     coordinates (never sent to Azure) are given back afterwards, so the count matches what is
+     billed.
    - Each destination uses the first coordinates it can find: its own `Latitude`/`Longitude` (campuses
      fill these from `CampusCache.Location`), then its Rock Location's `GeoPoint`, then a cached
      geocode, and only then a geocode of its address.
@@ -190,4 +194,4 @@ Ships Rock plugin migrations under `/Migrations/`:
 - The "Closest Campus" workflow action is MEF-discovered (`[Export(typeof(ActionComponent))]`); see
   [org.secc.Workflow](../org.secc.Workflow/README.md) for the broader library of SECC workflow actions.
 
-Last updated: 2026-12-09
+Last updated: 2026-12-11
