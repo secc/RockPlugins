@@ -1,0 +1,1 @@
+{% comment %}Empty on purpose. This theme is the in-app view (?theme=SECC2019_Child_Invert) and shows no site header, but the site-wide navigation block still includes this file.{% endcomment %}
