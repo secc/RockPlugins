@@ -6,7 +6,6 @@ using System.Linq;
 using System.Web.UI.WebControls;
 using org.secc.FamilyCheckin.Cache;
 using org.secc.GroupManager;
-using org.secc.GroupManager.Model;
 using org.secc.Microframe;
 using Rock;
 using Rock.Attribute;
@@ -82,8 +81,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
 
                 if ( attendance != null )
                 {
-                    // ROCK-9556: Has Arrived is the leader's confirm, so a Next Gen kiosk check-in is marked present.
-                    AttendancePresenceRules.Confirm( attendance, CurrentPersonAliasId, AttendancePresenceRules.IsPresenceEnabled( CurrentGroup ) );
+                    attendance.DidAttend = true;
                     rockContext.SaveChanges();
                     AttendanceCache.AddOrUpdate( attendance );
                 }
@@ -152,8 +150,6 @@ namespace RockWeb.Plugins.org_secc.GroupManager
         private void LoadCurrentOccurrence()
         {
             var today = RockDateTime.Now.Date;
-            // ROCK-9556: the in-group rule only applies in a check-in configuration with Enable Presence.
-            var isPresenceEnabled = AttendancePresenceRules.IsPresenceEnabled( CurrentGroup );
             using ( var rockContext = new RockContext() )
             {
                 currentOccurrence = new AttendanceOccurrenceService( rockContext )
@@ -174,10 +170,6 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                             PersonAliasId = a.PersonAliasId,
                             PersonId = a.PersonAlias != null ? a.PersonAlias.PersonId : ( int? ) null,
                             DidAttend = !a.DidAttend.HasValue ? false : a.DidAttend.Value,
-                            AttendanceCheckInSessionId = a.AttendanceCheckInSessionId,
-                            PresentDateTime = a.PresentDateTime,
-                            DeviceId = a.DeviceId,
-                            IsPresenceEnabled = isPresenceEnabled,
                             StartDateTime = a.StartDateTime,
                             EndDateTime = a.EndDateTime
                         } )
@@ -199,11 +191,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
             var includeLeaders = GetAttributeValue( "DisplayGroupLeaders" ).AsBoolean();
 
 
-            // ROCK-9556: a leader's "not here" mark (attended = no, no kiosk) is not a check-in, so it is not listed.
-            var trackedAttendees = currentOccurrence.OccurrenceAttendees.Where( a => a.IsCheckIn );
-
             var groupMembersQry = CurrentGroupMembers
-                .GroupJoin( trackedAttendees, gm => gm.PersonId, a => a.PersonId,
+                .GroupJoin( currentOccurrence.OccurrenceAttendees, gm => gm.PersonId, a => a.PersonId,
                     ( gm, o ) => new
                     {
                         Id = gm.Id,
@@ -261,7 +250,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                 switch ( ddlFilter.SelectedValue.AsInteger() )
                 {
                     case 1:
-                        noResultsPart2 = "are checked in and waiting to arrive";
+                        noResultsPart2 = "are enroute";
                         break;
                     case 2:
                         noResultsPart2 = "have arrived";
@@ -304,8 +293,8 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                     hlCheckinStatus.CssClass = "label-success pull-right";
                     break;
                 case AttendanceState.EnRoute:
-                    hlCheckinStatus.Text = "Checked in";
-                    hlCheckinStatus.CssClass = "label-warning pull-right";
+                    hlCheckinStatus.Text = "Enroute";
+                    hlCheckinStatus.CssClass = "label-danger pull-right";
                     break;
                 default:
                     hlCheckinStatus.Text = "Checked Out";
@@ -389,7 +378,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                         case AttendanceState.InRoom:
                             return "Arrived";
                         case AttendanceState.EnRoute:
-                            return "Checked in";
+                            return "EnRoute";
                         default:
                             return "Checked Out";
                     }
@@ -434,17 +423,6 @@ namespace RockWeb.Plugins.org_secc.GroupManager
             public int? PersonAliasId { get; set; }
             public int? PersonId { get; set; }
             public bool DidAttend { get; set; }
-            public int? AttendanceCheckInSessionId { get; set; }
-            public DateTime? PresentDateTime { get; set; }
-            public int? DeviceId { get; set; }
-            public bool IsPresenceEnabled { get; set; }
-
-            /// <summary>
-            /// A real check-in: attended, or recorded by a kiosk (a legacy SECC kiosk saves attended = no until a
-            /// leader confirms). A row a leader saved as not attended in Group Manager has neither.
-            /// </summary>
-            public bool IsCheckIn => DidAttend || DeviceId.HasValue;
-
             public int? QualifierValueId { get; set; }
             public DateTime StartDateTime { get; set; }
             public DateTime? EndDateTime { get; set; }
@@ -456,8 +434,7 @@ namespace RockWeb.Plugins.org_secc.GroupManager
                     {
                         return AttendanceState.CheckedOut;
                     }
-                    // ROCK-9556: in a presence area a Next Gen kiosk check-in is not in the room until a leader confirms it.
-                    if ( AttendancePresenceRules.IsInGroup( DidAttend, AttendanceCheckInSessionId, PresentDateTime, IsPresenceEnabled ) )
+                    if ( DidAttend == true )
                     {
                         return AttendanceState.InRoom;
                     }

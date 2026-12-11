@@ -99,7 +99,6 @@
     <Compile Include="Migrations\001_Init.cs" />
     <Compile Include="Migrations\011_AddCampAllergyReportProc.cs" />
     <Compile Include="Migrations\Configuration.cs" />
-    <Compile Include="Model\AttendancePresenceRules.cs" />
     <Compile Include="Model\PublishGroupService.cs" />
     <Compile Include="Model\PublishGroup.cs" />
     <Compile Include="Rest\Controllers\GroupManagerController.Partial.cs" />
