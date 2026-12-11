@@ -79,13 +79,10 @@ Sorry, your account has been locked.  Please contact our office at {{ 'Global' |
             {
                 CreateOAuthIdentity( CurrentUser );
 
-                if ( !string.IsNullOrEmpty( PageParameter( "ReturnUrl" ) ) && RedirectUrlHelper.IsSafeRedirectUrl( PageParameter( "ReturnUrl" ), Request.Url ) )
+                var returnUrl = GetSafeReturnUrl();
+                if ( returnUrl != null )
                 {
-                    Response.Redirect( PageParameter( "ReturnUrl" ) );
-                }
-                else
-                {
-
+                    Response.Redirect( returnUrl );
                 }
             }
             var authentication = HttpContext.Current.GetOwinContext().Authentication;
@@ -137,13 +134,10 @@ Sorry, your account has been locked.  Please contact our office at {{ 'Global' |
 
                                 CreateOAuthIdentity( userLogin );
 
-                                if ( !string.IsNullOrEmpty( PageParameter( "ReturnUrl" ) ) && RedirectUrlHelper.IsSafeRedirectUrl( PageParameter( "ReturnUrl" ), Request.Url ) )
+                                var returnUrl = GetSafeReturnUrl();
+                                if ( returnUrl != null )
                                 {
-                                    Response.Redirect( PageParameter( "ReturnUrl" ) );
-                                }
-                                else
-                                {
-
+                                    Response.Redirect( returnUrl );
                                 }
                             }
                             else
@@ -243,6 +237,31 @@ Sorry, your account has been locked.  Please contact our office at {{ 'Global' |
         #endregion
 
         #region Methods
+
+        /// <summary>
+        /// Gets the ReturnUrl page parameter if it is safe to redirect to.
+        /// </summary>
+        /// <remarks>
+        /// The OAuth Authorize block encodes the return URL twice because Rock's login blocks decode
+        /// it twice, so the value may still be encoded once when it gets here.
+        /// </remarks>
+        /// <returns>The return URL, or <c>null</c> if there isn't one or it isn't safe.</returns>
+        private string GetSafeReturnUrl()
+        {
+            var returnUrl = PageParameter( "ReturnUrl" );
+            if ( string.IsNullOrEmpty( returnUrl ) )
+            {
+                return null;
+            }
+
+            if ( RedirectUrlHelper.IsSafeRedirectUrl( returnUrl, Request.Url ) )
+            {
+                return returnUrl;
+            }
+
+            var decodedUrl = Server.UrlDecode( returnUrl );
+            return RedirectUrlHelper.IsSafeRedirectUrl( decodedUrl, Request.Url ) ? decodedUrl : null;
+        }
 
         /// <summary>
         /// Displays the error.

@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+    <!-- Build org.secc.DevLib, which org.secc.Imaging references, only through
+         org.secc.Imaging, so the empty PostBuildEvent below applies to it too. -->
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+    <PackageReference Include="xunit" Version="2.7.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The post-build events of the plugin and of org.secc.DevLib, which it references, copy
+         their files into RockWeb. An empty PostBuildEvent for this reference turns both off when
+         they're built for the tests; building them on their own or from Rock.sln still copies them.
+         org.secc.Imaging resolves its references from $(SolutionDir), so a command-line build
+         passes /p:SolutionDir. The tests don't touch the database or Azure. -->
+    <ProjectReference Include="..\org.secc.Imaging.csproj" AdditionalProperties="PostBuildEvent=" />
+    <Reference Include="Rock">
+      <HintPath>$(SolutionDir)RockWeb\Bin\Rock.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Azure.CognitiveServices.Vision.Face">
+      <HintPath>$(SolutionDir)packages\Microsoft.Azure.CognitiveServices.Vision.Face.2.7.0-preview.1\lib\net461\Microsoft.Azure.CognitiveServices.Vision.Face.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Rest.ClientRuntime">
+      <HintPath>$(SolutionDir)packages\Microsoft.Rest.ClientRuntime.2.3.24\lib\net461\Microsoft.Rest.ClientRuntime.dll</HintPath>
+    </Reference>
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+</Project>

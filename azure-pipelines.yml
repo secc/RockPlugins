@@ -171,6 +171,14 @@ jobs:
         iu git fetch --depth=2 origin e1f00499198b5624f98a84a6f00b1565ceb99e25
         iu git cherry-pick e1f00499198b5624f98a84a6f00b1565ceb99e25
 
+        # ROCK-9557 Next-gen label rules on GroupRoleNames (and other non-entity label
+        # properties) throw RockDataViewFilterExpressionException. Fork patch: swap the two
+        # label call sites to CheckInFieldFilterBuilder. Fixed upstream in v17+ (822b3cc) -
+        # remove after upgrading to v17+. Pinned to the commit behind tag
+        # secc/ROCK-9557-label-filter-builder (branch bugfix-jw-ROCK9557-LabelFilterBuilder-v16).
+        iu git fetch --depth=2 origin b478c69c8db321869e85683efbd5428b2926e287
+        iu git cherry-pick b478c69c8db321869e85683efbd5428b2926e287
+
   - task: PowerShell@2
     displayName: Hash Obsidian sources
     inputs:

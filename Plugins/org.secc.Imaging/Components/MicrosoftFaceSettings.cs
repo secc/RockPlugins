@@ -24,7 +24,7 @@ namespace org.secc.Imaging.Components
     [Description( "Settings for Microsoft Face." )]
 
     [TextField( "Endpoint" )]
-    [TextField( "Subscription Key", key: "SubscriptionKey" )]
+    [EncryptedTextField( "Subscription Key", key: "SubscriptionKey" )]
 
 
     public class MicrosoftFaceSettings : SettingsComponent
