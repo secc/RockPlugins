@@ -112,6 +112,11 @@ the `RoleRequests` collection before the form binds. Two details matter:
   `PageParameter` resolves route and query keys, so a camel-cased JSON key still takes precedence
   over the same key spelled differently in the block setting.
 
+**UrlKeys** values (from the query string, route or `RoleRequests` JSON) apply only to group member
+attributes of these field types: Defined Value, Campus, Campuses, Single-Select, Multi-Select, Text,
+Schedule, Schedules and Location. For an attribute of any other field type the value is ignored, as
+if the link did not include that key.
+
 A key must also exist as an attribute on the target group member, and hold a non-empty value, to be
 applied — see `AddGroupMemberAttributes` in `VolunteerSignupFormConnections.ascx.cs`. Member
 attribute values, from the link or the form, are written to a request only when that request gets a
@@ -194,4 +199,4 @@ Content share and are copied there by hand, so a change to the partials here has
 - If a URL-supplied attribute value isn't landing on the connection request, check the merge in the
   `RoleRequests` getter and the apply step in `AddGroupMemberAttributes` — a key has to survive both.
 
-Last updated: 2026-11-13
+Last updated: 2026-11-16

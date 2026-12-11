@@ -22,6 +22,7 @@ using System.Web;
 using System.Web.UI;
 using System.Web.UI.WebControls;
 
+using org.secc.Cms.Utility;
 using org.secc.GroupManager.Model;
 
 using Rock;
@@ -62,6 +63,7 @@ namespace RockWeb.Plugins.org_secc.Cms
     [BooleanField( "Enable SMS", "Enable messages being sent by SMS when it is the user's preferred communication method.", false, order: 16 )]
     [DefinedValueField( "611bde1f-7405-4d16-8626-ccfedb0e62be", "SMS From Number", "The SMS Phone Number that the message should come from", false, false, "86604119-a222-4b35-9cd3-1a78db1b7b17", "", order: 17 )]
     [CodeEditorField( "SMS Message Body", "The SMS message body.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, "", "", 18 )]
+    [GroupTypesField( "Group Types Allowed Without A Listing", "Groups of these types can be contacted without an active publish group. The group must still be active and public.", required: false, order: 19, key: "GroupTypesWithoutListing" )]
 
     public partial class ContactGroupLeaders : Rock.Web.UI.RockBlock
     {
@@ -239,10 +241,15 @@ namespace RockWeb.Plugins.org_secc.Cms
                     var normalizedSlug = slug.RemoveAllNonAlphaNumericCharacters();
                     if ( normalizedSlug.IsNotNullOrWhiteSpace() )
                     {
-                        // Slug lookups only reach Approved listings, so a Draft that shares its live row's slug
-                        // is never picked. (Guid lookups accept any status, as they always have.)
+                        // Slug lookups only reach listings that IsListingContactable accepts (Approved, dates
+                        // include today, group active, not archived and public), so a Draft or an expired row
+                        // that shares a live row's slug is never picked over it.
+                        var today = RockDateTime.Today;
                         publishGroup = publishGroupService.Queryable()
-                            .Where( pg => ( pg.Slug == slug || pg.Slug == normalizedSlug ) && pg.PublishGroupStatus == PublishGroupStatus.Approved )
+                            .Where( pg => ( pg.Slug == slug || pg.Slug == normalizedSlug )
+                                && pg.PublishGroupStatus == PublishGroupStatus.Approved
+                                && pg.StartDateTime <= today && pg.EndDateTime >= today
+                                && pg.Group.IsActive && !pg.Group.IsArchived && pg.Group.IsPublic )
                             .OrderByDescending( pg => pg.Id )
                             .FirstOrDefault();
                     }
@@ -250,6 +257,38 @@ namespace RockWeb.Plugins.org_secc.Cms
             }
 
             return targetRequested;
+        }
+
+        /// <summary>
+        /// A group's leaders may be contacted when the group is active, not archived and public, and it has an
+        /// active publish group or its type is in the "Group Types Allowed Without A Listing" setting.
+        /// </summary>
+        private bool IsGroupContactable( Group group, PublishGroupService publishGroupService )
+        {
+            var today = RockDateTime.Today;
+            bool hasActiveListing = publishGroupService.Queryable()
+                .Where( pg => pg.GroupId == group.Id )
+                .ToList()
+                .Any( pg => pg.PublishGroupStatus == PublishGroupStatus.Approved && pg.WasActive( today ) );
+            bool groupTypeAllowed = GetAttributeValue( "GroupTypesWithoutListing" ).SplitDelimitedValues().AsGuidList().Contains( group.GroupType.Guid );
+
+            return ContactTargetRules.IsGroupReachable( group.IsActive, group.IsArchived, group.IsPublic, hasActiveListing, groupTypeAllowed );
+        }
+
+        /// <summary>
+        /// A publish group may be contacted when it is Approved, its dates include today, and its group is
+        /// active, not archived and public.
+        /// </summary>
+        private static bool IsListingContactable( PublishGroup publishGroup )
+        {
+            var group = publishGroup.Group;
+            return ContactTargetRules.IsListingReachable(
+                publishGroup.PublishGroupStatus == PublishGroupStatus.Approved,
+                publishGroup.WasActive( RockDateTime.Today ),
+                group != null,
+                group != null && group.IsActive,
+                group != null && group.IsArchived,
+                group != null && group.IsPublic );
         }
 
         /// <summary>
@@ -294,6 +333,17 @@ namespace RockWeb.Plugins.org_secc.Cms
                 return false;
             }
 
+            var firstName = ContactFormInput.CleanName( tbFirstName.Text );
+            var lastName = ContactFormInput.CleanName( tbLastName.Text );
+            string email;
+            if ( !ContactFormInput.TryGetEmail( tbEmail.Text, out email ) )
+            {
+                lResponse.Visible = true;
+                pnlContactGroupLeaders.Visible = true;
+                lResponse.Text = "<div class='alert alert-danger'>Enter a valid email address and then click Submit.</div>";
+                return false;
+            }
+
             var rockContext = new RockContext();
             var personAliasService = new PersonAliasService( rockContext );
             var groupService = new GroupService( rockContext );
@@ -305,21 +355,22 @@ namespace RockWeb.Plugins.org_secc.Cms
             List<Person> smsRecipients = new List<Person>();
             List<string> skippedRecipients = new List<string>();
 
-            // get person from url
-            if ( PageParameter( "PersonGuid" ).IsNotNullOrWhiteSpace() )
-            {
-                Guid? personGuid = this.PageParameter( "PersonGuid" ).AsGuidOrNull();
-                if ( personGuid.HasValue )
-                {
-                    var person = personAliasService.GetPerson( personGuid.Value );
-                    AddRecipient( person, allowSMS, emailRecipients, smsRecipients, skippedRecipients, "PersonGuid " + personGuid.Value );
-                }
-            }
-
             // get group and/or publish group from url
             Group group;
             PublishGroup publishGroup;
             bool targetRequested = ResolveTargets( groupService, publishGroupService, out group, out publishGroup );
+
+            // A target that can't be contacted is handled like one that didn't resolve: the fallbacks below apply.
+            if ( group != null && !IsGroupContactable( group, publishGroupService ) )
+            {
+                group = null;
+            }
+
+            if ( publishGroup != null && !IsListingContactable( publishGroup ) )
+            {
+                publishGroup = null;
+            }
+
             bool targetUnresolved = targetRequested && group == null && publishGroup == null;
 
             // group route: every active leader
@@ -352,6 +403,7 @@ namespace RockWeb.Plugins.org_secc.Cms
             }
 
             bool usedFallback = false;
+            string fallbackKey = null;
 
             if ( !emailRecipients.Any() && !smsRecipients.Any() )
             {
@@ -361,6 +413,7 @@ namespace RockWeb.Plugins.org_secc.Cms
                     var defaultPerson = personAliasService.GetPerson( defaultRecipient );
                     AddRecipient( defaultPerson, allowSMS, emailRecipients, smsRecipients, skippedRecipients, "Default Recipient" );
                     usedFallback = emailRecipients.Any() || smsRecipients.Any();
+                    fallbackKey = "dr:" + defaultRecipient;
                 }
             }
 
@@ -375,30 +428,91 @@ namespace RockWeb.Plugins.org_secc.Cms
                         AddRecipient( leader, allowSMS, emailRecipients, smsRecipients, skippedRecipients, "Default Contact Group leader" );
                     }
                     usedFallback = emailRecipients.Any() || smsRecipients.Any();
+                    fallbackKey = "dg:" + defaultGroupGuid;
                 }
+            }
+
+            mergeFields.Add( "NickName", firstName );
+            mergeFields.Add( "LastName", lastName );
+            mergeFields.Add( "Phone", tbPhone.Text );
+            mergeFields.Add( "Email", email );
+            mergeFields.Add( "PublishGroup", publishGroup );
+            // Existing Message Body templates use {{ Group.Name }}; make that work on the publish group route too.
+            mergeFields.Add( "Group", group ?? publishGroup?.Group );
+            mergeFields.Add( "Message", tbMessage.Text );
+            mergeFields.Add( "FromEmail", email );
+            mergeFields.Add( "FromName", firstName + " " + lastName );
+
+            // Send limits are counted here, after the recipients are known and before the request is logged or sent;
+            // only the settings warnings below are written earlier. A fallback that delivered is charged too.
+            var targetKeys = new List<string>();
+            if ( group != null )
+            {
+                targetKeys.Add( "g:" + group.Id );
+            }
+
+            if ( publishGroup != null )
+            {
+                targetKeys.Add( "pg:" + publishGroup.Id );
+            }
+
+            if ( usedFallback )
+            {
+                targetKeys.Add( fallbackKey );
+            }
+
+            var limiter = ContactSendLimiter.Shared;
+            bool settingsMalformed;
+            var addressSettings = ContactSenderAddress.ParseSettings( GlobalAttributesCache.Value( ContactSenderAddress.SettingsAttributeKey ), out settingsMalformed );
+            if ( settingsMalformed && limiter.ShouldLog( "settings" ) )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute could not be read." );
+            }
+            else if ( !settingsMalformed && addressSettings == null && limiter.ShouldLog( "settings-unset" ) )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute is not set; the per-visitor send limit is not applied." );
+            }
+
+            ContactSenderMode senderMode;
+            var forwardedFor = Request.Headers["X-Forwarded-For"];
+            var remoteAddr = Request.ServerVariables["REMOTE_ADDR"];
+            var visitorKey = ContactSenderAddress.Visitor( forwardedFor, remoteAddr, Request.Headers["X-Azure-FDID"], addressSettings, out senderMode );
+            if ( senderMode == ContactSenderMode.OutOfRange && limiter.ShouldLog( "range" ) )
+            {
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: Front Door id matched but the forwarding address is not in the configured ranges; refresh SeccClientAddressSettings." );
+            }
+
+            var backstopKey = ContactSenderAddress.LastHop( forwardedFor, remoteAddr );
+            var sendLimit = limiter.TryRegister( backstopKey, visitorKey, targetKeys );
+            if ( sendLimit != ContactSendResult.Allowed )
+            {
+                if ( limiter.ShouldLog( "refused:" + backstopKey ) )
+                {
+                    RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: message not sent on block {BlockId} from {Address}: {Limit} reached.", BlockId, visitorKey ?? backstopKey, sendLimit );
+                }
+
+                if ( sendLimit == ContactSendResult.TargetLimit )
+                {
+                    ShowError( mergeFields );
+                    return false;
+                }
+
+                lResponse.Visible = true;
+                pnlContactGroupLeaders.Visible = true;
+                lResponse.Text = "<div class='alert alert-danger'>We couldn't send your message right now. Please try again later.</div>";
+                return false;
             }
 
             // Diagnostics that should be visible but must not flood the Exception Log on a public form.
             if ( targetUnresolved )
             {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: no Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
+                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: no contactable Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
             }
 
             if ( skippedRecipients.Any() )
             {
                 RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: skipped {Count} recipient(s) with no usable address on {Url}: {Skipped}", skippedRecipients.Count, Request.RawUrl, skippedRecipients.AsDelimited( "; " ) );
             }
-
-            mergeFields.Add( "NickName", tbFirstName.Text );
-            mergeFields.Add( "LastName", tbLastName.Text );
-            mergeFields.Add( "Phone", tbPhone.Text );
-            mergeFields.Add( "Email", tbEmail.Text );
-            mergeFields.Add( "PublishGroup", publishGroup );
-            // Existing Message Body templates use {{ Group.Name }}; make that work on the publish group route too.
-            mergeFields.Add( "Group", group ?? publishGroup?.Group );
-            mergeFields.Add( "Message", tbMessage.Text );
-            mergeFields.Add( "FromEmail", tbEmail.Text );
-            mergeFields.Add( "FromName", tbFirstName.Text + " " + tbLastName.Text );
 
             if ( !emailRecipients.Any() && !smsRecipients.Any() )
             {
@@ -415,7 +529,7 @@ namespace RockWeb.Plugins.org_secc.Cms
             if ( emailRecipients.Any() )
             {
                 List<string> emailErrors;
-                delivered += SendEmail( emailRecipients, mergeFields, out emailErrors );
+                delivered += SendEmail( emailRecipients, mergeFields, ( firstName + " " + lastName ).Trim(), email, out emailErrors );
                 errorMessages.AddRange( emailErrors );
             }
 
@@ -467,15 +581,13 @@ namespace RockWeb.Plugins.org_secc.Cms
         /// Emails each recipient separately (the transport does this anyway) so we know exactly who received it.
         /// </summary>
         /// <returns>The number of recipients the message was delivered to.</returns>
-        private int SendEmail( List<Person> emailrecipients, Dictionary<string, object> mergeFields, out List<string> errorMessages )
+        private int SendEmail( List<Person> emailrecipients, Dictionary<string, object> mergeFields, string visitorName, string visitorEmail, out List<string> errorMessages )
         {
             errorMessages = new List<string>();
 
             var enabledLavaCommands = GetAttributeValue( "EnabledLavaCommands" );
             var subject = GetAttributeValue( "Subject" );
             var body = GetAttributeValue( "MessageBody" );
-            var visitorName = ( tbFirstName.Text + " " + tbLastName.Text ).Trim();
-            var visitorEmail = ( tbEmail.Text ?? string.Empty ).Trim();
             bool saveHistory = GetAttributeValue( "SaveCommunicationHistory" ).AsBoolean();
             int delivered = 0;
 
@@ -493,10 +605,7 @@ namespace RockWeb.Plugins.org_secc.Cms
                 message.AddRecipient( recipient );
                 message.FromEmail = GetAttributeValue( "FromEmail" );
                 message.FromName = visitorName;
-                if ( visitorEmail.IsNotNullOrWhiteSpace() )
-                {
-                    message.ReplyToEmail = visitorEmail;
-                }
+                message.ReplyToEmail = visitorEmail;
                 message.Subject = subject;
                 message.Message = body;
                 message.AppRoot = ResolveRockUrl( "~/" );

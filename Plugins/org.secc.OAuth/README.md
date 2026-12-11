@@ -57,6 +57,12 @@ flowchart TD
 - **Refresh tokens** are serialized OWIN tickets with an optional lifespan from `OAuthRefreshTokenLifespan` (hours).
 - **Scopes** are carried as `urn:oauth:scope` claims. A request only gets the intersection of requested scopes and the client's active `ClientScope` rows.
 - **Credential validation** reuses Rock's `AuthenticationContainer` components — the same providers Rock uses for normal login (password, SMS, etc.), respecting `IsConfirmed` / `IsLockedOut`.
+- **`.ROCK` cookie from bearer tokens.** The first middleware in `OnStartup` turns any request whose OWIN user has a name into a Rock forms login (`.ROCK` cookie). Mobile-app web views (e.g. the Group App) depend on this: the app calls a Rock URL with its bearer token and the web view keeps the cookie. The cookie is set again when the request already carries a `.ROCK` cookie that is expired, unreadable or for a different user, so a web view that kept the last user's cookie switches to the token's user.
+- **Rock OpenID Connect tokens are honored too.** Tokens from Rock's own OIDC server (`/Auth/*`) are validated by Rock before plugin middleware runs, but their identity has no name. `SignInRockOidcBearerUser` maps the token's `username` claim to the Rock user, so these tokens get the same sign-in and `.ROCK` cookie as this plugin's tokens. It only does so when all of these hold:
+  - The token's client (`AuthClient`) is active and has `AllowUserApiAccess` on. Rock 1.16 has no setting for this on the OpenID Connect Clients page; set it in the database: `UPDATE [AuthClient] SET [AllowUserApiAccess] = 1 WHERE [ClientId] = '<client id>'`. New clients default to off.
+  - The login exists, is confirmed, is not locked out and doesn't need a password change.
+  - The login still belongs to the person in the token's `sub` claim (their primary alias guid). A user name that was renamed or reused doesn't sign in someone else.
+  - Limits: the `.ROCK` cookie lasts for the forms timeout in `web.config`, not the token's lifetime, and it is not a two-factor login, so a person whose protection profile requires two-factor is sent to the login page.
 - Entities are EF models on a dedicated `OAuthContext` that shares the `RockContext` connection but has its EF initializer set to `null` (no auto-migration).
 
 ## Components
@@ -105,6 +111,12 @@ Saving writes the route/SSL/lifespan choices back into the `OAuthSettings` globa
 | **ApprovedAuthenticationProviders** | components (`AuthenticationContainer`) | Auth providers permitted for restricted-group members. |
 | **RejectedAuthenticationPage** | linked page | Where to send a restricted user who used a disallowed method. |
 | **AcceptableDomain** | text | If set and the request host differs, redirects to `https://<domain>` (fixes legacy bad URLs). |
+
+When the user isn't signed in, the block sends them to `OAuthLoginPath` with a `ReturnUrl` pointing back to the authorize request. The return URL is encoded twice, the same way Rock encodes it for its own login redirects, because Login (Legacy) and SMS Login decode it twice. The plugin's own **OAuth Login** block accepts it either way. Rock's newer Obsidian **Login** block decodes the return URL completely, which loses escaped characters inside `state` or `redirect_uri`, so keep Login (Legacy) on the OAuth login page. The logout link on the consent screen builds its login URL the same way.
+
+The block also writes the authorize query string to the `OAuthQueryString` cookie. Login (Legacy) sends the user to the home page when a return URL contains `<`, `>`, `*`, or a `:` that isn't part of `http://` or `https://` (a port or a custom scheme in `redirect_uri`, for example). For those requests the `ReturnUrl` is the authorize page with only `OAuthRestore=true`, and the block puts the query string back from the cookie when the user returns. The **OAuth Session Restorer** reads the same cookie.
+
+Because of the `ReturnUrl`, the login page's Login (Legacy) block for external providers doesn't need a **Redirect Page** pointing at the restorer. That setting overrides the `ReturnUrl` for external logins, so leaving it set sends other flows that share the login page (such as Rock's OpenID Connect `/Auth/Authorize`) to the restorer instead of back to where they started.
 
 #### OAuth Login  *(SECC > Security)*
 Mirrors Rock's stock login block: **NewAccountPage**, **HelpPage**, **ConfirmCaption**, **ConfirmationPage**, **ConfirmAccountTemplate**, **LockedOutCaption**, **HideNewAccount**, **NewAccountButtonText**, **PromptMessage**. On success it sets the Rock auth cookie and creates the OWIN OAuth identity (name + first/nick/last name claims).
@@ -192,4 +204,4 @@ Then create a matching **Scope** (Identifier `giving`) in the OAuth Configuratio
 
 ---
 
-**Last updated:** 2026-10-29
+**Last updated:** 2026-12-08
