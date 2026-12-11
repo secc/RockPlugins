@@ -8,10 +8,10 @@ ChangeManager lets users propose edits to Rock data — a person's profile, phon
 
 ## Project Info
 
-- **Project file:** `org.secc.ChangeManager.csproj`
+- **Project file:** `org.secc.ChangeManager.csproj` (SDK-style, `IsRockPlugin`; Rock assemblies from `RockWeb\Bin`, see [README-SdkStyle](../README-SdkStyle.md))
 - **Root namespace:** `org.secc.ChangeManager`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** `RockWeb/bin/` (assembly + `.pdb`) and `RockWeb/Plugins/org_secc/` (block `.ascx` markup), via the PostBuildEvent `xcopy`
+- **Deploys to:** `RockWeb/bin/` (assembly + `.pdb`) and `RockWeb/Plugins/org_secc/` (block `.ascx` + `.ascx.cs`), via the shared `CopyRockPluginToRockWeb` target in the repo-root `Directory.Build.targets`
 
 ## Project Layout
 
@@ -69,7 +69,7 @@ Category in Rock: **SECC > CRM**.
 ## Dependencies & Integrations
 
 - **Rock:** `RockContext` / `Rock.Data.DbContext`, `Rock.Data.Model<T>` + `ISecured`, EntityType/DefinedValue/GroupType caches, `Reflection.GetServiceForEntityType` (reflection-based entity service resolution), `IHasAttributes` (load/set/save attribute values), the workflow engine (`LaunchWorkflow`), `GlobalAttributesCache`, the Rock block/UI framework, plugin migrations (`Rock.Plugin`).
-- **Third-party:** `Hashids.net` (used only by `BasicEntity.IdKey`), EntityFramework 6.
+- **Third-party:** `Hashids.net` (used only by `BasicEntity.IdKey`) and EntityFramework 6, both Rock's copies in `RockWeb\Bin` (no NuGet packages).
 - **Cross-plugin:** none at build time.
 
 ## Migrations
@@ -95,4 +95,4 @@ Ships Rock plugin migrations under `/Migrations/`:
 - New tables/columns or seed data belong in a new numbered migration under `/Migrations/` — don't hand-edit migrations that have already run.
 - The security-notice workflow is keyed off the `ChangeManagerSecurityWorkflow` global attribute; related workflow helpers live in [org.secc.Workflow](../org.secc.Workflow/README.md).
 
-Last updated: 2026-10-27
+Last updated: 2026-12-11
