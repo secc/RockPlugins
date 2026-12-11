@@ -12,10 +12,10 @@ to mass-start or mass-edit workflows without touching each one individually.
 
 ## Project Info
 
-- **Project file:** `org.secc.WorkflowLauncher.csproj`
+- **Project file:** `org.secc.WorkflowLauncher.csproj` (SDK-style, `IsRockPlugin`; Rock assemblies from `RockWeb\Bin`, see [README-SdkStyle](../README-SdkStyle.md))
 - **Root namespace:** `org.secc.WorkflowLauncher`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** `RockWeb/bin/` (assembly) and `RockWeb/Plugins/org_secc/` (block `.ascx` markup), via the PostBuildEvent `xcopy`
+- **Deploys to:** `RockWeb/bin/` (assembly + `.pdb`) and `RockWeb/Plugins/org_secc/` (block `.ascx` + `.ascx.cs`), via the shared `CopyRockPluginToRockWeb` target in the repo-root `Directory.Build.targets`
 
 ## Project Layout
 
@@ -63,7 +63,7 @@ processing errors are shown to the user instead of only landing in the exception
   (`WorkflowService`, `DataViewService`, `RegistrationService`, `GroupMemberService`, `EntitySetService`,
   `AttributeService`), `DbService.GetDataSet` (raw SQL), the workflow engine (`Workflow.Activate` /
   `LaunchWorkflow` extensions), attribute/cache framework, `RockBlock` UI, plugin migrations.
-- **Third-party:** Newtonsoft.Json (bulk-select filter value (de)serialization), DotLiquid (Lava merge-field resolution in bulk update).
+- **Third-party:** Rock's copies in `RockWeb\Bin` (no NuGet packages): Newtonsoft.Json (bulk-select filter value (de)serialization), DotLiquid (Lava merge-field resolution in bulk update).
 - **Cross-plugin:** none required at build time.
 
 ## Migrations
@@ -106,4 +106,4 @@ Ships one Rock plugin migration under `/Migrations/`:
 - Related: [org.secc.Workflow](../org.secc.Workflow/README.md) (custom workflow actions) and the
   workflow-closing jobs in [org.secc.Jobs](../org.secc.Jobs/README.md).
  
-Last updated: 2026-11-11
+Last updated: 2026-12-11
