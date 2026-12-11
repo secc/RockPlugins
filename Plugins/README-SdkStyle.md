@@ -2,8 +2,12 @@
 
 We're moving plugin `.csproj` files from the legacy format (`ToolsVersion="14.0"`,
 `packages.config`, `xcopy` post-build events) to SDK-style projects, one plugin at a
-time. Converted so far: **org.secc.LinkList**, **org.secc.Search**. Every other plugin
-still builds exactly as before.
+time. Every plugin not listed here still builds exactly as before. Converted so far:
+
+- **Pilot:** org.secc.LinkList, org.secc.Search, org.secc.RegistrationCart
+- **Batch 2 (ROCK-9527):** org.secc.AI, org.secc.ChangeManager, org.secc.ConnectionsDigest,
+  org.secc.PersonMatch, org.secc.RecurringCommunications, org.secc.SmsCapture,
+  org.secc.WorkflowLauncher
 
 ## How it works
 
@@ -66,7 +70,9 @@ Start from `org.secc.Search/org.secc.Search.csproj`. Then:
    `bin`, `obj`). SDK projects compile every `.cs` file. Anything on disk that the old
    project didn't list will start compiling: delete it, or add `<Compile Remove>`.
 2. **`Properties\AssemblyInfo.cs`?** Set `<GenerateAssemblyInfo>false</GenerateAssemblyInfo>`
-   (otherwise you get duplicate attribute errors).
+   (otherwise you get duplicate attribute errors). Set it too when the plugin has no
+   `AssemblyInfo.cs` at all (org.secc.WorkflowLauncher), so the assembly keeps version
+   0.0.0.0 instead of gaining generated attributes.
 3. **Output folder.** The pipeline doesn't read `bin\` (the DLL reaches RockWeb through
    the copy target), but if a script of yours picks up `bin\Debug\` / `bin\Release\`, set
    `<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>`.
@@ -80,12 +86,17 @@ Start from `org.secc.Search/org.secc.Search.csproj`. Then:
    - Framework assemblies that aren't implicit in SDK net472 projects must be listed:
      `System.Web`, `System.Net.Http`, `System.ComponentModel.Composition`,
      `System.ComponentModel.DataAnnotations`, `Microsoft.CSharp`, …
-   - Delete `packages.config`.
+   - Before adding a `PackageReference`, check whether the old post-build copied that DLL
+     into RockWeb. If it didn't, the plugin was already running on Rock's copy
+     (org.secc.ChangeManager and `Hashids.net`), so it is a `RockReference`.
+   - Delete `packages.config` and `App.config`. A class library's config file is never
+     read at runtime (RockWeb's `web.config` is), and the binding redirects in ours are stale.
    - Don't add `SparkDevNetwork.Rock.Build.Tasks`. Its copy step no-ops outside a
      rock-dev-tool layout, and its props blank out `RockWebPath`. `SparkDevNetwork.Rock.Analyzers`
      is fine.
 5. **Post-build events.** Delete the `PostBuildEvent`. The `org_secc` and DLL/PDB copies
-   are automatic. Turn every other `xcopy` line into a `RockWebContent` item (or a small
+   are automatic. If the old project had no post-build copy at all (org.secc.AI), set
+   `<CopyToRockWeb>false</CopyToRockWeb>` so the conversion doesn't start deploying it. Turn every other `xcopy` line into a `RockWebContent` item (or a small
    target for anything unusual, like Sass's LibSass runtimes).
 6. **Verify.**
    - The build is clean and only the intended `.cs` files compile
@@ -115,10 +126,13 @@ The "Build Plugins" step of the Azure DevOps "Rock v16" build only runs
 
 ## Known gaps
 
-- **Mixed project references.** Not yet exercised: a legacy project referencing an
-  SDK-style one, or the reverse (e.g. once `org.secc.DevLib` is converted).
+- **Mixed project references.** A legacy project referencing an SDK-style one works at the
+  MSBuild level: restoring or building the legacy project restores and builds the SDK-style
+  reference (org.secc.PersonMatch, referenced by five legacy plugins). Not yet exercised: an
+  SDK-style plugin referencing a legacy one, or converting a project with many dependents
+  (org.secc.DevLib).
 - **Mac/Linux** can compile SDK-style plugins (the .NET SDK supplies the net472 reference
   assemblies), as long as a built RockWeb\Bin is available. Running the tests there needs
   Mono, and running Rock still needs Windows.
 
-Last updated: 2026-11-20
+Last updated: 2026-12-11
