@@ -12,13 +12,11 @@ requests assigned to them without their having to poll the Rock connection board
 
 ## Project Info
 
-- **Project file:** `org.secc.ConnectionsDigest.csproj`
+- **Project file:** `org.secc.ConnectionsDigest.csproj` (SDK-style, `IsRockPlugin`; Rock assemblies from `RockWeb\Bin`, see [README-SdkStyle](../README-SdkStyle.md))
 - **Root namespace:** `org.secc.ConnectionsDigest` (note: the `ConnectionsDigest` class itself is
   declared in namespace `org.secc.Jobs`)
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** `RockWeb/bin/` (assembly, via a PostBuildEvent `xcopy` that copies
-  `bin\Debug\org.secc.ConnectionsDigest.*` — note it copies the Debug output unconditionally,
-  regardless of build configuration)
+- **Deploys to:** `RockWeb/bin/` (assembly + `.pdb`), via the shared `CopyRockPluginToRockWeb` target in the repo-root `Directory.Build.targets`
 
 ## Project Layout
 
@@ -27,8 +25,6 @@ ConnectionsDigest.cs                         The scheduled job (Quartz IJob)
 /Migrations/20180629120000_InitialCreate.cs  Installs the "Connection Digest Email" SystemEmail
 /Properties/AssemblyInfo.cs                  Assembly metadata
 org.secc.ConnectionsDigest.csproj            Project file
-packages.config                              NuGet packages (EntityFramework 6.1.3)
-App.config                                   App config
 BuildPlugin.ps1                              Plugin packaging script
 ```
 
@@ -72,7 +68,7 @@ What the job selects and the merge fields it exposes to the email template:
   `PersonService`, `ServiceJobService`, Rock communication (`RockEmailMessage`,
   `RockEmailMessageRecipient`), Lava merge fields (`Rock.Lava.LavaHelper`), plugin migrations
   (`Rock.Plugin`). Project references `Rock`, `Rock.Common`, and `DotLiquid` (the Lava engine).
-- **NuGet:** EntityFramework 6.1.3.
+- **NuGet:** none. EntityFramework and Quartz are Rock's copies in `RockWeb\Bin`.
 - No third-party APIs.
 
 ## Migrations
@@ -113,3 +109,5 @@ Ships one Rock plugin migration under `/Migrations/`:
   that has already run).
 - This job lives in namespace `org.secc.Jobs`; sibling/related scheduled jobs are in
   [org.secc.Jobs](../org.secc.Jobs/README.md).
+
+Last updated: 2026-12-11
