@@ -33,7 +33,9 @@ namespace org.secc.Mapping.Utilities
                 .Select( c => new Destination
                 {
                     Address = string.Format( "{0} {1} {2}, {3} {4}", c.Location.Street1, c.Location.Street2, c.Location.City, c.Location.State, c.Location.PostalCode ),
-                    EntityId = c.Id
+                    EntityId = c.Id,
+                    Latitude = c.Location.Latitude,
+                    Longitude = c.Location.Longitude
                 } )
                 .ToList();
 

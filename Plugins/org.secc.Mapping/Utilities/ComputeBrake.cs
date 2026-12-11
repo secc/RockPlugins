@@ -19,8 +19,9 @@ using Rock.Web.Cache;
 namespace org.secc.Mapping.Utilities
 {
     /// <summary>
-    /// SOFT, PER-NODE, IN-MEMORY rate brake on the number of billed Azure Maps route-matrix
-    /// computes the plugin will issue per minute. Every distance path funnels through
+    /// SOFT, PER-NODE, IN-MEMORY rate brake on the number of billed Azure Maps computes the plugin
+    /// will issue per minute: route-matrix destinations plus an uncached origin geocode (destination
+    /// geocodes aren't counted; see the README). Every distance path funnels through
     /// <see cref="AzureDistanceMatrix.OrderDestinations" />, so the brake is checked there and
     /// covers the Mapping, GroupManager and Campus callers in one place.
     ///
@@ -76,7 +77,7 @@ namespace org.secc.Mapping.Utilities
         /// Never throws and never performs I/O -- the whole read-reset-increment happens under a
         /// short in-memory lock. The caller is responsible for doing any logging OUTSIDE this call.
         /// </summary>
-        /// <param name="computeCount">Number of uncached destinations about to be billed to Azure.</param>
+        /// <param name="computeCount">Number of billed computes about to be sent to Azure (uncached destinations, or 1 for an uncached origin geocode).</param>
         /// <param name="budgetPerMinute">Resolved per-minute ceiling (see <see cref="GetBudgetPerMinute" />).</param>
         /// <param name="shouldAlert">
         /// On a denial, set true only the FIRST time the brake trips in the current minute bucket
@@ -84,6 +85,25 @@ namespace org.secc.Mapping.Utilities
         /// </param>
         /// <returns>True if allowed (caller may bill Azure); false if it would exceed budget.</returns>
         public static bool TryConsume( int computeCount, int budgetPerMinute, out bool shouldAlert )
+        {
+            return TryConsume( computeCount, budgetPerMinute, null, out shouldAlert );
+        }
+
+        /// <summary>
+        /// Same as <see cref="TryConsume(int, int, out bool)" />, for a request that charges the
+        /// brake more than once (an uncached origin geocode, then its destinations). Pass the same
+        /// <paramref name="charge" /> to each call. Units this request already consumed in the
+        /// current minute don't count as other activity, so the first-request exemption still
+        /// applies when they are the only activity this minute, and charging the origin separately
+        /// doesn't stop a cold search from warming the cache. Units consumed in an earlier minute
+        /// are ignored (the counter was reset).
+        /// </summary>
+        /// <param name="computeCount">Number of billed computes about to be sent to Azure.</param>
+        /// <param name="budgetPerMinute">Resolved per-minute ceiling (see <see cref="GetBudgetPerMinute" />).</param>
+        /// <param name="charge">Tracks what this request has consumed; null behaves like the 3-argument overload.</param>
+        /// <param name="shouldAlert">See <see cref="TryConsume(int, int, out bool)" />.</param>
+        /// <returns>True if allowed (caller may bill Azure); false if it would exceed budget.</returns>
+        public static bool TryConsume( int computeCount, int budgetPerMinute, RequestCharge charge, out bool shouldAlert )
         {
             shouldAlert = false;
 
@@ -107,12 +127,17 @@ namespace org.secc.Mapping.Utilities
                     currentCount = 0;
                 }
 
-                // Deny only if this minute already has activity AND adding this batch would exceed
-                // the budget. The first request of a minute (currentCount == 0) always proceeds --
+                // This request's own earlier units in this same minute (e.g. its origin geocode).
+                var ownCount = charge != null && charge.Bucket == minuteBucket ? charge.Units : 0;
+
+                // Deny only if this minute already has activity from OTHER requests AND adding this
+                // batch would exceed the budget. The first request of a minute always proceeds --
                 // even if it alone exceeds the budget -- so a single legitimate oversized request
                 // (cold cache) warms the cache instead of stalling forever. Single-request SIZE is
-                // already bounded by .Take + Azure's ~100-cell limit; this brake governs FREQUENCY.
-                if ( currentCount > 0 && currentCount + computeCount > budgetPerMinute )
+                // already bounded: the group and attribute callers take at most
+                // GroupUtilities.MaxMatrixDestinations (1000) destinations (the campus list is small),
+                // sent to Azure in route-matrix batches of 100. This brake governs FREQUENCY.
+                if ( currentCount - ownCount > 0 && currentCount + computeCount > budgetPerMinute )
                 {
                     // Denied. Flag the alert only once per bucket so a flood does not spam the log.
                     if ( lastAlertedBucket != minuteBucket )
@@ -125,8 +150,25 @@ namespace org.secc.Mapping.Utilities
                 }
 
                 currentCount += computeCount;
+
+                if ( charge != null )
+                {
+                    charge.Bucket = minuteBucket;
+                    charge.Units = ownCount + computeCount;
+                }
+
                 return true;
             }
+        }
+
+        /// <summary>
+        /// What one request has consumed from the brake, so a later charge by the same request can
+        /// keep the first-request exemption. Create one per request; not shared between requests.
+        /// </summary>
+        public class RequestCharge
+        {
+            internal DateTime Bucket { get; set; }
+            internal int Units { get; set; }
         }
     }
 }
