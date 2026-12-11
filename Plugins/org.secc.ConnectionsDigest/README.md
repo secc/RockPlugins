@@ -67,7 +67,9 @@ What the job selects and the merge fields it exposes to the email template:
 - **Rock:** Quartz job framework (`IJob`, `JobDataMap`), `RockContext`, `ConnectionRequestService`,
   `PersonService`, `ServiceJobService`, Rock communication (`RockEmailMessage`,
   `RockEmailMessageRecipient`), Lava merge fields (`Rock.Lava.LavaHelper`), plugin migrations
-  (`Rock.Plugin`). Project references `Rock`, `Rock.Common`, and `DotLiquid` (the Lava engine).
+  (`Rock.Plugin`). The project gets the shared default Rock references (`Rock`, `Rock.Common`,
+  `DotLiquid`, `EntityFramework`, `Newtonsoft.Json`, ...) and adds `EntityFramework.SqlServer`
+  and `Quartz` as `RockReference` items.
 - **NuGet:** none. EntityFramework and Quartz are Rock's copies in `RockWeb\Bin`.
 - No third-party APIs.
 

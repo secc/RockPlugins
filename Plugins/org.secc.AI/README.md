@@ -14,7 +14,7 @@ shipped it has no REST endpoints, Lava filters, blocks, jobs, field types, model
 - **Project file:** `org.secc.AI.csproj` (SDK-style, `IsRockPlugin`; Rock assemblies from `RockWeb\Bin`, see [README-SdkStyle](../README-SdkStyle.md))
 - **Root namespace:** `org.secc.AI`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** nothing. The project sets `<CopyToRockWeb>false</CopyToRockWeb>`, so the build output is not copied to `RockWeb/bin/`
+- **Deploys to:** nothing. The project sets `<CopyToRockWeb>false</CopyToRockWeb>`, so a Visual Studio, MSBuild or pipeline build does not copy the output to `RockWeb/bin/`. The one exception is `Tools/build-plugin.ps1 AI` without `-NoCopy`, which copies the DLL/PDB of any plugin you name
 
 ## Project Layout
 
