@@ -1,9 +1,8 @@
-# CLAUDE.md
+# RockPlugins agent instructions
 
-SECC's custom Rock RMS plugins (Rock 1.16, .NET Framework 4.7.2). Coding standards, copyright
-header and README rules live in the Copilot instructions; follow them:
-
-@.github/copilot-instructions.md
+This repository contains SECC's custom Rock RMS plugins (Rock 1.16, .NET Framework 4.7.2).
+Read and follow [.github/copilot-instructions.md](.github/copilot-instructions.md) for coding
+standards, copyright headers and README requirements.
 
 `Plugins/README.md` indexes every plugin; each `Plugins/org.secc.*/README.md` describes that
 plugin. Read the plugin's README before changing it.
@@ -18,7 +17,7 @@ plugin. Read the plugin's README before changing it.
   or renaming this folder breaks them.
 - Read Rock platform source from `../Rock` when you need an API or pattern. Don't edit it from
   here; core fixes go to secc/Rock as their own branch.
-- Do parallel work in git worktrees of this repo (`.claude/worktrees/`), not in a second clone.
+- Use Git worktrees of this repo for parallel work. Do not create a second clone.
 - `RockWeb/` at this repo's root is untracked and large. Scope searches to `Plugins/` (or use
   `git grep`); a recursive grep from the root crawls it and times out.
 
@@ -55,7 +54,7 @@ plugins must compile against the Rock we deploy.
   with `Last updated: YYYY-MM-DD`.
 - Repo files are CRLF in the working copy. `sed -i` from Git Bash strips the CRs; use
   `perl -pi -e` or an editor tool for in-place edits.
-- Write long PR bodies to a file and pass `--body-file`.
+- When using GitHub CLI, write long PR bodies to a file and pass `--body-file`.
 
 ## Deployment facts
 

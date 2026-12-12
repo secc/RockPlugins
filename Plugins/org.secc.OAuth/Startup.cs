@@ -62,28 +62,34 @@ namespace org.secc.OAuth
             // Go ahead and set the .ROCK authentication cookie
             app.Use( async ( context, next ) =>
             {
+                SignInRockOidcBearerUser( context );
+
                 await next();
                 var cookieName = System.Web.Security.FormsAuthentication.FormsCookieName;
-                if ( !string.IsNullOrWhiteSpace( context.Authentication?.User?.Identity?.Name ) && context.Request.Cookies[cookieName] == null )
+                var userName = context.Authentication?.User?.Identity?.Name;
+                if ( !string.IsNullOrWhiteSpace( userName ) )
                 {
-                    try
-                    {
-                        Rock.Security.Authorization.SetAuthCookie( context.Authentication.User.Identity.Name, false, false );
-                    }
-                    catch ( System.Web.HttpException )
-                    {
-                        // Just eat this exception.  It's thrown when headers have already been sent
-                    }
-                }
-                else if ( !string.IsNullOrWhiteSpace( context.Authentication?.User?.Identity?.Name ) )
-                {
-                    // Make sure the Forms ticket isn't expired
-                    var ticket = FormsAuthentication.Decrypt( context.Request.Cookies[cookieName] );
-                    if ( ticket == null || ticket.Expired )
+                    // Set the cookie when there isn't one, when its ticket can't be read or is expired,
+                    // or when it belongs to someone else (a web view that kept the last user's cookie).
+                    FormsAuthenticationTicket ticket = null;
+                    var cookieValue = context.Request.Cookies[cookieName];
+                    if ( !string.IsNullOrWhiteSpace( cookieValue ) )
                     {
                         try
                         {
-                            Rock.Security.Authorization.SetAuthCookie( context.Authentication.User.Identity.Name, false, false );
+                            ticket = FormsAuthentication.Decrypt( cookieValue );
+                        }
+                        catch ( Exception )
+                        {
+                            // Decrypt throws on a damaged cookie or one from another environment. Treat it as missing.
+                        }
+                    }
+
+                    if ( ticket == null || ticket.Expired || !string.Equals( ticket.Name, userName, StringComparison.OrdinalIgnoreCase ) )
+                    {
+                        try
+                        {
+                            Rock.Security.Authorization.SetAuthCookie( userName, false, false );
                         }
                         catch ( System.Web.HttpException )
                         {
@@ -155,6 +161,109 @@ namespace org.secc.OAuth
 
             app.UseOAuthBearerAuthentication( new OAuthBearerAuthenticationOptions() );
         }
+
+        #region Rock OpenID Connect Bearer Sign In
+
+        /// <summary>
+        /// The claim Rock's OpenID Connect server puts the client id in.
+        /// </summary>
+        private const string OidcClientIdClaim = "client_id";
+
+        /// <summary>
+        /// The claim Rock's OpenID Connect server puts the Rock user name in.
+        /// </summary>
+        private const string OidcUsernameClaim = "username";
+
+        /// <summary>
+        /// The claim Rock's OpenID Connect server puts the person's primary alias guid in.
+        /// </summary>
+        private const string OidcSubjectClaim = "sub";
+
+        /// <summary>
+        /// Signs in the Rock user for a request that carries a valid access token from Rock's
+        /// OpenID Connect server (/Auth), the same way a token from this plugin's OAuth server does.
+        /// </summary>
+        /// <remarks>
+        /// Rock's OpenID Connect middleware runs before plugin middleware and validates the bearer
+        /// token, but the identity it creates has no name (the access token has no "name" claim).
+        /// Rock pages, Lava webhooks and the .ROCK cookie code below all go by the identity name,
+        /// so without this the request is treated as anonymous and no .ROCK cookie is set. Web views
+        /// opened from a mobile app (such as the Group App) rely on that cookie.
+        /// Only clients with "Allow User API Access" turned on are honored, which matches what
+        /// Rock's REST API requires for the same tokens.
+        /// The login must also still belong to the person the token was issued to (the "sub" claim).
+        /// Refresh tokens keep the user name from the first sign in, and a user name can be renamed
+        /// or reused, so the user name alone could sign in a different person.
+        /// </remarks>
+        /// <param name="context">The OWIN context.</param>
+        private static void SignInRockOidcBearerUser( IOwinContext context )
+        {
+            try
+            {
+                var principal = context.Authentication?.User;
+                if ( principal == null || !string.IsNullOrWhiteSpace( principal.Identity?.Name ) )
+                {
+                    return;
+                }
+
+                var oidcIdentity = principal.Identities.FirstOrDefault( i => i.IsAuthenticated
+                    && i.HasClaim( c => c.Type == OidcClientIdClaim )
+                    && i.HasClaim( c => c.Type == OidcUsernameClaim ) );
+
+                if ( oidcIdentity == null )
+                {
+                    return;
+                }
+
+                var clientId = oidcIdentity.FindFirst( OidcClientIdClaim ).Value;
+                var userName = oidcIdentity.FindFirst( OidcUsernameClaim ).Value;
+
+                var personAliasGuid = oidcIdentity.FindFirst( OidcSubjectClaim )?.Value.AsGuidOrNull();
+
+                if ( string.IsNullOrWhiteSpace( clientId ) || string.IsNullOrWhiteSpace( userName ) || personAliasGuid == null )
+                {
+                    return;
+                }
+
+                using ( var rockContext = new RockContext() )
+                {
+                    var authClient = new AuthClientService( rockContext ).GetByClientId( clientId );
+                    if ( authClient == null || !authClient.IsActive || !authClient.AllowUserApiAccess )
+                    {
+                        return;
+                    }
+
+                    var userLogin = new UserLoginService( rockContext ).GetByUserName( userName );
+                    if ( userLogin == null
+                        || userLogin.IsLockedOut == true
+                        || userLogin.IsConfirmed == false
+                        || userLogin.IsPasswordChangeRequired == true )
+                    {
+                        return;
+                    }
+
+                    // The token's subject is the person's primary alias guid. Make sure the user name
+                    // still belongs to that person.
+                    var personId = new PersonAliasService( rockContext ).GetPersonId( personAliasGuid.Value );
+                    if ( personId == null || personId != userLogin.PersonId )
+                    {
+                        return;
+                    }
+
+                    var identity = new ClaimsIdentity( oidcIdentity.Claims, oidcIdentity.AuthenticationType, ClaimTypes.Name, ClaimTypes.Role );
+                    identity.AddClaim( new Claim( ClaimTypes.Name, userLogin.UserName ) );
+
+                    context.Authentication.User = new ClaimsPrincipal( identity );
+                }
+            }
+            catch ( Exception ex )
+            {
+                // Never fail the request over this; it just stays anonymous.
+                ExceptionLogService.LogException( new Exception( "Could not sign in the user for a Rock OpenID Connect bearer token.", ex ) );
+            }
+        }
+
+        #endregion
 
         #region Refresh Token Provider
         private void CreateRefreshToken( AuthenticationTokenCreateContext context )

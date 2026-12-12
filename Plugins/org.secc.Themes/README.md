@@ -2,7 +2,7 @@
 
 > Southeast's Rock site themes — the master pages, page layouts, and styling that skin Rock's external and check-in sites.
 
-Last updated: 2026-09-28
+Last updated: 2026-12-10
 
 ## Overview
 
@@ -97,6 +97,12 @@ field types here.
   Compass/Sass (`SECC2019Portal/config.rb`). `Styles/.gitignore` files indicate compiled CSS is
   generated, not all committed.
 - **Church Online Platform:** `SECC2019/ChurchOnline` skins use the platform's `Template.liquid` format.
+- **Subsplash app sign-in:** `SEMobileApp/CONNECT.lava` and `SEMobileApp/MORE.lava` build Subsplash `browser`
+  actions with an `authProviderId`, so the app signs the user in before opening the page. Since 2026-12 the
+  provider is Rock's own OpenID Connect server (`/Auth/*`), ID `67180ac1-46f3-4d3d-909d-da8ec09f7398`; the old
+  org.secc.OAuth provider (`ccaf1fb2-03e0-4093-8f97-f8f60f125ddc`) has been turned off. The same ID is hard-coded
+  in `Content/Lava/SEMobileApp/`, in the Lava Webhook and Subsplash Webhook defined values, and in mobile-app
+  content channel items, so change it everywhere at once and clear the Rock cache afterwards.
 
 ## Observations
 
