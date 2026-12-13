@@ -106,6 +106,9 @@ We are sorry, but we could not determine which account this number belongs to.
         /// <param name="e"></param>
         protected void btnLogin_Click( object sender, EventArgs e )
         {
+            var code = tbCode.Text;
+            tbCode.Text = string.Empty;
+            tbCode.Focus();
             nbError.Visible = false;
             if ( Page.IsValid )
             {
@@ -124,7 +127,7 @@ We are sorry, but we could not determine which account this number belongs to.
                 var userLogin = userLoginService.GetByUserName( "SMS_" + person.Id.ToString() );
                 if ( userLogin != null && userLogin.EntityType != null )
                 {
-                    if ( smsAuthentication.Authenticate( userLogin, tbCode.Text ) )
+                    if ( smsAuthentication.Authenticate( userLogin, code ) )
                     {
                         CheckUser( userLogin, Request.QueryString["returnurl"], true );
                         return;
