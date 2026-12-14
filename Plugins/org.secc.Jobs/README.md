@@ -65,8 +65,12 @@ Presence saves each kiosk tap as an attendee with a check-in session and no pres
 kiosk tap used to stop the leader's reminder before the leader took attendance.
 
 This job counts an occurrence as entered when it is marked did not meet, or it has an attendee that
-is not an unconfirmed kiosk check-in (no check-in session, or a present time). Leader saves in Group
-Manager, the Group Tracker and the Group App, and legacy SECC kiosk records, all count as before.
+is not an unconfirmed kiosk check-in (no check-in session, or a present time). Records a leader adds
+in Group Manager or the Group App, and legacy SECC kiosk records, have no check-in session and count
+as before. A Group App confirm stamps the present time on a Next Gen kiosk check-in, so it counts.
+Confirming a kiosk check-in in the Group Tracker, or ticking one that sits on the group's own
+occurrence in Group Manager, only sets `DidAttend` and leaves no present time, so that leader still
+gets the reminder.
 Like Rock's job, it only looks at occurrences that have a schedule, so the Group App saves a
 leader-added record on the group's own schedule when the app sends none.
 
@@ -150,4 +154,4 @@ Ships Rock plugin migrations under `/Migrations/`:
   [org.secc.PastoralCare](../org.secc.PastoralCare/README.md); attendance utilities live in
   [org.secc.FamilyCheckin](../org.secc.FamilyCheckin/README.md).
 
-Last updated: 2026-12-10
+Last updated: 2026-12-14

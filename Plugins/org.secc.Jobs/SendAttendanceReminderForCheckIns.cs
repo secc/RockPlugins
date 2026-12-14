@@ -46,9 +46,11 @@ namespace org.secc.Jobs
     /// one student checking in at the kiosk stopped the leader's reminder even though the leader had
     /// not taken attendance. Here an occurrence counts as entered when it is marked did not meet, or
     /// has at least one attendee that is not an unconfirmed kiosk check-in (no check-in session, or a
-    /// present time). Leader saves in Group Manager, the Group Tracker and the Group App have no
-    /// check-in session or stamp the present time, and legacy SECC kiosk records have no check-in
-    /// session, so they all still count exactly as before.
+    /// present time). Records a leader adds in Group Manager or the Group App, and legacy SECC kiosk
+    /// records, have no check-in session, so they still count exactly as before. A Group App confirm
+    /// stamps the present time on a Next Gen kiosk check-in, so it counts too. Confirming a kiosk
+    /// check-in in the Group Tracker, or ticking one on the group's own occurrence in Group Manager,
+    /// only sets DidAttend and leaves no present time, so the reminder still goes out.
     /// </remarks>
     [DisplayName( "Send Attendance Reminders for Group Type (Check-ins Need Confirming)" )]
     [Description( "Sends a reminder to group leaders about entering attendance for their group meeting. Kiosk check-ins a leader has not confirmed do not count as attendance entered." )]

@@ -493,18 +493,25 @@ namespace org.secc.Rest.Controllers
             }
             else
             {
-                attendance.Note = "Self check-in via Group App";
-                attendance.StartDateTime = currentTime;
+                var isPresenceEnabled = IsPresenceEnabled( group );
+
+                // ROCK-9556: a Rock kiosk check-in in a presence area keeps its own note and check-in
+                // time. Every other record is rewritten, as before.
+                if ( !GroupAppAttendanceRules.KeepsKioskDetails( attendance, isPresenceEnabled ) )
+                {
+                    attendance.Note = "Self check-in via Group App";
+                    attendance.StartDateTime = currentTime;
+                }
 
                 // ROCK-9556: on a Rock kiosk check-in in a presence area, the present mark follows the
                 // self-report and the check-in itself is kept. Every other record is set as before.
                 if ( present == true )
                 {
-                    GroupAppAttendanceRules.Confirm( attendance, currentUser.Person.PrimaryAliasId, currentTime, IsPresenceEnabled( group ) );
+                    GroupAppAttendanceRules.Confirm( attendance, currentUser.Person.PrimaryAliasId, currentTime, isPresenceEnabled );
                 }
                 else
                 {
-                    GroupAppAttendanceRules.MarkNotInGroup( attendance, IsPresenceEnabled( group ) );
+                    GroupAppAttendanceRules.MarkNotInGroup( attendance, isPresenceEnabled );
                 }
             }
 
@@ -580,7 +587,12 @@ namespace org.secc.Rest.Controllers
                 // ROCK-9556: a Rock kiosk check-in in a presence area keeps its check-in and loses only
                 // the present mark. Every other record is set to not attended, as before.
                 GroupAppAttendanceRules.MarkNotInGroup( attendanceItem, isPresenceEnabled );
-                attendanceItem.Note = "Group did not meet";
+                // A kiosk check-in in a presence area stays attended, so it keeps its own note. Writing
+                // "Group did not meet" on it would also outlast an undo of did-not-meet.
+                if ( !GroupAppAttendanceRules.KeepsKioskDetails( attendanceItem, isPresenceEnabled ) )
+                {
+                    attendanceItem.Note = "Group did not meet";
+                }
                 // Scalar PrimaryAliasId, not the PrimaryAlias nav (which can be null and NPE).
                 attendanceItem.ModifiedByPersonAliasId = currentUser.Person.PrimaryAliasId;
                 if ( attendanceItem.CreatedByPersonAliasId == null )
@@ -984,9 +996,9 @@ namespace org.secc.Rest.Controllers
         /// <summary>
         /// The person is confirmed in group: attended, and for a Rock kiosk check-in whose check-in
         /// configuration has Enable Presence also present if not already. The present time is now,
-        /// or the check-in's own start time when the leader confirms a past day, so it never lands
-        /// after that day's checkout. Every other record gets no present mark, so it is saved exactly
-        /// as before this rule existed. Sets only the dates and leaves CheckInStatus alone, so Rock's
+        /// or the check-in's own start time when the leader confirms a past day or a check-in that is
+        /// already checked out, so it never lands after the checkout. Every other record gets no
+        /// present mark, so it is saved exactly as before this rule existed. Sets only the dates and leaves CheckInStatus alone, so Rock's
         /// save hook works the status out from them; setting CheckInStatus directly would clear
         /// EndDateTime and undo a checkout.
         /// </summary>
@@ -995,7 +1007,9 @@ namespace org.secc.Rest.Controllers
             attendance.DidAttend = true;
             if ( isPresenceEnabled && attendance.AttendanceCheckInSessionId != null && attendance.PresentDateTime == null )
             {
-                attendance.PresentDateTime = attendance.StartDateTime.Date < now.Date ? attendance.StartDateTime : now;
+                var isPastDay = attendance.StartDateTime.Date < now.Date;
+                var isCheckedOut = attendance.EndDateTime.HasValue && attendance.EndDateTime.Value < now;
+                attendance.PresentDateTime = isPastDay || isCheckedOut ? attendance.StartDateTime : now;
                 attendance.PresentByPersonAliasId = confirmedByPersonAliasId;
             }
         }
@@ -1014,6 +1028,16 @@ namespace org.secc.Rest.Controllers
             }
 
             attendance.DidAttend = false;
+        }
+
+        /// <summary>
+        /// Whether a GroupApp save leaves the record's note and start time alone. A Rock kiosk check-in
+        /// whose check-in configuration has Enable Presence stays attended through did-not-meet and
+        /// self-report, so it keeps the kiosk's details. Every other record is rewritten, as before.
+        /// </summary>
+        internal static bool KeepsKioskDetails( Attendance attendance, bool isPresenceEnabled )
+        {
+            return attendance.AttendanceCheckInSessionId != null && isPresenceEnabled;
         }
 
         /// <summary>Removes the present mark and who set it.</summary>

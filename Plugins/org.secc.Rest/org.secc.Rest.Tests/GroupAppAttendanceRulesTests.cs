@@ -197,6 +197,41 @@ namespace org.secc.Rest.Tests
             Assert.Equal( LeaderAliasId, attendance.PresentByPersonAliasId );
         }
 
+        // Confirming a check-in that was already checked out earlier the same day uses the check-in's
+        // start time, so the present time never lands after the checkout.
+        [Fact]
+        public void Confirm_NextGenCheckInCheckedOutEarlierToday_MarksPresentAtCheckInTime()
+        {
+            var attendance = NextGenCheckIn();
+            attendance.EndDateTime = Confirmed;
+
+            GroupAppAttendanceRules.Confirm( attendance, LeaderAliasId, Now, isPresenceEnabled: true );
+
+            Assert.Equal( CheckIn, attendance.PresentDateTime );
+            Assert.Equal( LeaderAliasId, attendance.PresentByPersonAliasId );
+        }
+
+        // KeepsKioskDetails: did-not-meet and self-report leave a presence-area kiosk check-in's note
+        // and start time alone, and rewrite every other record as before.
+
+        [Fact]
+        public void KeepsKioskDetails_NextGenInPresenceArea_True()
+        {
+            Assert.True( GroupAppAttendanceRules.KeepsKioskDetails( NextGenCheckIn(), isPresenceEnabled: true ) );
+        }
+
+        [Fact]
+        public void KeepsKioskDetails_SessionRecordWithoutEnablePresence_False()
+        {
+            Assert.False( GroupAppAttendanceRules.KeepsKioskDetails( NextGenCheckIn(), isPresenceEnabled: false ) );
+        }
+
+        [Fact]
+        public void KeepsKioskDetails_NoSessionRecord_False()
+        {
+            Assert.False( GroupAppAttendanceRules.KeepsKioskDetails( NoSessionRecord( didAttend: true ), isPresenceEnabled: true ) );
+        }
+
         // A record without a check-in session is saved as before: attended, no present mark. So
         // backfilling a past meeting does not stamp today's time on it.
         [Fact]
