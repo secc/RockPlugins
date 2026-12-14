@@ -27,11 +27,26 @@ API.cs          Public facade — GetWebEvents / GetHVACZones and the filtering/
 APIMethods.cs   Internal SOAP calls (GetAllBookings, GetEventTypes) + XML deserialization
 APIData.cs      Auto-generated (xsd) DTOs: Bookings/BookingsData, EventTypes, Errors
 Events.cs       Plain output models: webEvent, zoneEvent
-Settings.cs     EMS credentials (app settings) + hard-coded status-id filters
+Settings.cs     EMS credentials (app settings), EMS API URL (global attribute), hard-coded status-id filters
 app.config      WCF basicHttpBinding config for the EMS SOAP endpoint
+Migrations/     001_AddApiUrlSetting: adds the "EMS API URL" global attribute
 Service References/EMSServiceRef/   Generated WCF proxy (Reference.cs) + WSDL/svcmap
 /org_secc/EMS/  ViewEvents block (.ascx + .ascx.cs)
 ```
+
+## Configuration
+
+| Setting | Where | Purpose |
+|---------|-------|---------|
+| **EMS API URL** (`EMSApiUrl`) | Global Attribute | Address of the EMS SOAP API, ending in `/emsapi/service.asmx`. Blank = use the `ServiceSoap` endpoint address in `web.config`. |
+| `EmsUser` / `EmsPassword` | host `web.config` AppSettings | EMS API credentials. |
+| `ServiceSoap` endpoint + `basicHttpBinding` | host `web.config` `<system.serviceModel>` | WCF binding, and the fallback address when **EMS API URL** is blank. |
+
+When the EMS server moves, change **EMS API URL** in Admin Tools > Settings > Global Attributes. The
+next EMS call on every web server uses the new address: Rock's message bus clears the global attribute
+cache on all nodes, so there is no `web.config` edit and no app restart. A value that isn't an absolute
+`http`/`https` URL makes EMS calls fail with an error naming the attribute. The binding in `web.config`
+still applies, so an `https` address also needs a binding with transport security.
 
 ## Components
 
@@ -63,9 +78,9 @@ Not a Rock REST endpoint — a plain C# facade other code (the block, and potent
 
 ## Dependencies & Integrations
 
-- **Rock:** `RockBlock`, Rock grid/filter UI (`Rock:Grid`, `GridFilter`, `DatePicker`), block attributes, user preferences. No `RockContext`/EF — the plugin reads no Rock data.
+- **Rock:** `RockBlock`, Rock grid/filter UI (`Rock:Grid`, `GridFilter`, `DatePicker`), block attributes, user preferences, `GlobalAttributesCache` (EMS API URL). No `RockContext`/EF queries of its own.
 - **Third-party:** EMS Software SOAP web service (`ServiceSoapClient` over `basicHttpBinding`); `System.Runtime.Serialization` / `System.Xml.Serialization` for the response XML.
-- No migrations, jobs, Lava filters, or field types.
+- One plugin migration (the EMS API URL global attribute). No jobs, Lava filters, or field types.
 
 ## Observations
 
@@ -90,5 +105,9 @@ Not a Rock REST endpoint — a plain C# facade other code (the block, and potent
 - The only EMS SOAP operations actually wired up are `GetAllBookings` and `GetEventTypes` (in
   `APIMethods.cs`); the generated proxy exposes many more (`GetRooms`, `AddReservation`, `GetStatuses`,
   etc.) that are available but unused. Add new calls there, following the existing error-XML-detection pattern.
-- EMS endpoint/credentials live in `app.config` (binding) and host `web.config` AppSettings
-  (`EmsUser` / `EmsPassword`), surfaced through `Settings.cs`.
+- The EMS address comes from the **EMS API URL** global attribute, falling back to the `ServiceSoap`
+  endpoint in host `web.config`; credentials are host `web.config` AppSettings (`EmsUser` /
+  `EmsPassword`). All are read through `Settings.cs`. `APIMethods.CallEms` builds the client, applies
+  the address, and closes (or aborts) it after each call; route new SOAP calls through it.
+
+Last updated: 2026-12-14
