@@ -74,15 +74,26 @@ namespace org.secc.Mapping.Rest.Controllers
                 .Where( g => g != null )
                 .ToList();
 
-            var locations = locationService.Queryable()
+            // Guid -> LocationId, built once. A value whose Location no longer exists gets no entry,
+            // so its destination has LocationId null and is dropped by the HasValue filter below
+            // (before, FirstOrDefault gave 0, which passed the filter and became a blank address).
+            var locationIdsByGuid = locationService.Queryable()
                 .Where( l => locationGuids.Contains( l.Guid ) )
-                .ToList();
+                .Select( l => new { l.Guid, l.Id } )
+                .ToList()
+                .GroupBy( l => l.Guid )
+                .ToDictionary( g => g.Key, g => g.First().Id );
 
             var destinations = attributeValues
-                .Select( av => new Destination
+                .Select( av =>
                 {
-                    EntityId = av.EntityId,
-                    LocationId = locations.Where( l => l.Guid == av.Value.AsGuid() ).Select( l => l.Id ).FirstOrDefault()
+                    var guid = av.Value.AsGuidOrNull();
+                    int locationId;
+                    return new Destination
+                    {
+                        EntityId = av.EntityId,
+                        LocationId = guid.HasValue && locationIdsByGuid.TryGetValue( guid.Value, out locationId ) ? locationId : ( int? ) null
+                    };
                 } )
                 .Where( d => d.LocationId.HasValue && d.EntityId.HasValue )
                 // Already a destination list, so the cap applies directly here. Ordered first so the
