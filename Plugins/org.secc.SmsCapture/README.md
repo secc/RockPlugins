@@ -6,11 +6,13 @@ reports success to Rock's communication pipeline so recipient statuses advance t
 Delivered/Sent exactly as they would in production, and a Papercut-style "SMS Capture Inbox"
 block shows everything that would have been sent.
 
-> **DEV / TESTING ONLY.** This transport never delivers a message. It contains no Twilio SDK
-> calls and no outbound HTTP whatsoever. It is deliberately kept in its own assembly
-> (`org.secc.SmsCapture.dll`) so it can be deployed to DEV without ever shipping to production.
-> Fail-closed: if it *is* accidentally deployed and selected on production, messages are
-> captured, not sent — annoying, but safe in the right direction.
+> **USE ON DEV / TESTING ONLY.** This transport never delivers a message. It contains no Twilio
+> SDK calls and no outbound HTTP whatsoever. The assembly (`org.secc.SmsCapture.dll`) and the
+> inbox block deploy to every environment, production included, because the pipeline deploys
+> the whole repo. That is fine: the transport does nothing until someone marks it Active and
+> selects it as the SMS medium's transport, and that step is done on DEV only.
+> Fail-closed: if it *is* accidentally selected on production, messages are captured, not
+> sent — annoying, but safe in the right direction.
 
 ## What gets captured
 
@@ -39,11 +41,12 @@ Component attributes:
 - **Max Captured Messages** (default: 5000) — after each send, the oldest rows beyond this
   cap are trimmed. Set to 0 to disable trimming.
 
-## Manual wiring steps (DEV ONLY)
+## Wiring steps (steps 2-5 on DEV ONLY)
 
-1. Deploy the plugin to all DEV web farm nodes: `org.secc.SmsCapture.dll` (+ `.pdb`) to
-   `RockWeb\bin`, and `org_secc\SmsCapture\` block files to `RockWeb\Plugins\org_secc\SmsCapture\`.
-   The plugin migration creates the capture table automatically on startup.
+1. The pipeline deploys the plugin with the rest of the repo, on DEV and on production:
+   `org.secc.SmsCapture.dll` (+ `.pdb`) to `RockWeb\bin`, and the `org_secc\SmsCapture\` block
+   files to `RockWeb\Plugins\org_secc\SmsCapture\`. The plugin migration creates the capture
+   table automatically on startup (on production too; it stays empty there).
 2. **Admin Tools → Communications → Communication Transports** → confirm **SMS Capture**
    appears; set its attributes and mark it **Active**.
 3. **Admin Tools → Communications → Communication Mediums → SMS** → set the Transport
@@ -73,4 +76,4 @@ test keyword responses and two-way conversations) was deliberately left out of s
 
 ---
 
-**Last updated:** 2026-07-06
+**Last updated:** 2026-12-11

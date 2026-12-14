@@ -34,6 +34,13 @@ namespace org.secc.Mapping
         }
         public int? LocationId { get; set; }
 
+        /// <summary>
+        /// Optional coordinates for the destination. When set, Azure Maps doesn't need to geocode
+        /// the address before calculating the route.
+        /// </summary>
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+
         public double TravelDistance { get; set; }
         public double TravelDuration { get; set; }
         public bool IsCalculated { get; set; } = false;

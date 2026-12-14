@@ -13,10 +13,10 @@ matched people) while carrying the original person through as an `AppliesTo` mer
 
 ## Project Info
 
-- **Project file:** `org.secc.RecurringCommunications.csproj`
+- **Project file:** `org.secc.RecurringCommunications.csproj` (SDK-style, `IsRockPlugin`; Rock assemblies from `RockWeb\Bin`, see [README-SdkStyle](../README-SdkStyle.md))
 - **Root namespace:** `org.secc.RecurringCommunications`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** `RockWeb/bin/` (assembly + `.pdb`) and `RockWeb/Plugins/org_secc/` (block `.ascx` markup), via the PostBuildEvent `xcopy`
+- **Deploys to:** `RockWeb/bin/` (assembly + `.pdb`) and `RockWeb/Plugins/org_secc/` (block `.ascx` + `.ascx.cs`), via the shared `CopyRockPluginToRockWeb` target in the repo-root `Directory.Build.targets`
 
 ## Project Layout
 
@@ -60,7 +60,7 @@ Category in Rock: **SECC > Communication**.
   (`DataView.GetQuery`), Data Transforms (`DataTransformContainer` / `FilterExpressionExtractor`),
   the Communication engine (`CommunicationService`, `ProcessSendCommunication.Message`), Quartz job
   framework, the Rock block/UI framework, and plugin migrations (`Rock.Plugin`).
-- **Third-party:** Quartz, EntityFramework 6, Common.Logging (transitive); DotLiquid / Rock.Lava.Shared (project references).
+- **Third-party:** Quartz, EntityFramework 6, DotLiquid and Rock.Lava.Shared, all Rock's copies in `RockWeb\Bin` (no NuGet packages).
 - No external HTTP APIs.
 
 ## Migrations
@@ -101,3 +101,5 @@ Ships Rock plugin migrations under `/Migrations/` (both `[MigrationNumber]`, not
   migrations that have already run); keep the `RecurringCommunication` model and migration in sync.
 - Related: this plugin builds standard Rock `Communication` records, so it rides on Rock's core
   communication mediums and transports rather than a sibling plugin.
+
+Last updated: 2026-12-11
