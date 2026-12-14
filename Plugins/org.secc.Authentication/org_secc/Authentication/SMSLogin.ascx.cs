@@ -179,27 +179,19 @@ We are sorry, but we could not determine which account this number belongs to.
         /// <param name="rememberMe"></param>
         private void CheckUser( UserLogin userLogin, string returnUrl, bool rememberMe )
         {
-            if ( userLogin != null )
+            if ( ( userLogin.IsConfirmed ?? true ) && !( userLogin.IsLockedOut ?? false ) )
             {
-                if ( ( userLogin.IsConfirmed ?? true ) && !( userLogin.IsLockedOut ?? false ) )
-                {
-                    LoginUser( userLogin.UserName, returnUrl, rememberMe );
-                }
-                else
-                {
-                    var mergeFields = Rock.Lava.LavaHelper.GetCommonMergeFields( RockPage, CurrentPerson );
-
-                    if ( userLogin.FailedPasswordAttemptCount > 5 )
-                    {
-                        pnlCode.Visible = false;
-                        pnlPhoneNumber.Visible = true;
-                    }
-                    else
-                    {
-                        nbError.Visible = true;
-                    }
-                }
+                LoginUser( userLogin.UserName, returnUrl, rememberMe );
+                return;
             }
+
+            // The code is used up by now, so the code panel has nothing left to offer.
+            lbResolve.Text = ( userLogin.IsLockedOut ?? false )
+                ? "Sorry, this login is locked, so we could not log you in. Please contact us for help."
+                : "Sorry, this login has not been confirmed, so we could not log you in. Please contact us for help.";
+            btnResolve.Visible = false;
+            pnlCode.Visible = false;
+            pnlResolve.Visible = true;
         }
 
 
@@ -217,9 +209,12 @@ We are sorry, but we could not determine which account this number belongs to.
 
             Authorization.SetAuthCookie( userName, rememberMe, false );
 
-            if ( !string.IsNullOrWhiteSpace( returnUrl ) )
+            // Rock and the OAuth plugin encode the return URL twice, so it is decoded once more here.
+            string redirectUrl = string.IsNullOrWhiteSpace( returnUrl ) ? null : Server.UrlDecode( returnUrl );
+
+            // A return URL that leaves this Rock instance is ignored.
+            if ( org.secc.Authentication.ReturnUrl.IsLocal( redirectUrl, Request.UrlProxySafe(), IsSiteDomain ) )
             {
-                string redirectUrl = Server.UrlDecode( returnUrl );
                 Response.Redirect( redirectUrl );
                 Context.ApplicationInstance.CompleteRequest();
             }
@@ -231,6 +226,19 @@ We are sorry, but we could not determine which account this number belongs to.
             else
             {
                 RockPage.Layout.Site.RedirectToDefaultPage();
+            }
+        }
+
+        /// <summary>
+        /// True when the host is a domain of one of this Rock instance's sites
+        /// </summary>
+        /// <param name="host"></param>
+        /// <returns></returns>
+        private static bool IsSiteDomain( string host )
+        {
+            using ( var rockContext = new RockContext() )
+            {
+                return new SiteDomainService( rockContext ).GetByDomain( host ) != null;
             }
         }
         #endregion
