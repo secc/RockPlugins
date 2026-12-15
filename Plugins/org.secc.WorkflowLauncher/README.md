@@ -29,6 +29,14 @@ to mass-start or mass-edit workflows without touching each one individually.
 /Migrations/            Rock plugin migration (Workflow Launcher page + block)
 ```
 
+This plugin owns all four blocks under `RockWeb/Plugins/org_secc/Workflow`. Keep them together
+so one directory link exposes all four blocks during local development.
+
+If an existing site's `Workflow` link points to `org.secc.Workflow/org_secc/Workflow`, check for
+local edits there first. Replace only the link with a junction to
+`Plugins/org.secc.WorkflowLauncher/org_secc/Workflow` in the plugin checkout. Leave the source
+files intact. The Rock block paths and registrations stay the same.
+
 ## Components
 
 ### Jobs
@@ -64,7 +72,7 @@ processing errors are shown to the user instead of only landing in the exception
   `AttributeService`), `DbService.GetDataSet` (raw SQL), the workflow engine (`Workflow.Activate` /
   `LaunchWorkflow` extensions), attribute/cache framework, `RockBlock` UI, plugin migrations.
 - **Third-party:** Rock's copies in `RockWeb\Bin` (no NuGet packages): Newtonsoft.Json (bulk-select filter value (de)serialization), DotLiquid (Lava merge-field resolution in bulk update).
-- **Cross-plugin:** none required at build time.
+- **Cross-plugin:** Workflow Bulk Update uses [org.secc.Workflow](../org.secc.Workflow/README.md) at runtime to check edit permissions.
 
 ## Migrations
 
@@ -106,4 +114,4 @@ Ships one Rock plugin migration under `/Migrations/`:
 - Related: [org.secc.Workflow](../org.secc.Workflow/README.md) (custom workflow actions) and the
   workflow-closing jobs in [org.secc.Jobs](../org.secc.Jobs/README.md).
  
-Last updated: 2026-12-11
+Last updated: 2026-12-15
