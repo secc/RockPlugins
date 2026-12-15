@@ -1,6 +1,6 @@
 # org.secc.Workflow
 
-> A library of custom Rock workflow **actions** (plus two bulk-workflow admin blocks) covering people, communications, registrations, media, and workflow control.
+> A library of custom Rock workflow **actions** covering people, communications, registrations, media, and workflow control.
 
 > **Doc tier: deep.** This is a high-traffic, widely-referenced plugin, so it's documented at the
 > deeper technical tier (action contracts, config attributes, data flow, extending). Most SECC
@@ -11,8 +11,7 @@
 This is Southeast's catch-all workflow-extension plugin. It supplies ~27 custom workflow
 **actions** that drop into Rock's workflow engine, organized by area (person matching, SMS,
 connections, registrations/discount codes, attribute-matrix manipulation, and workflow
-control). It also ships two admin blocks for selecting and updating workflows in
-bulk. Actions are discovered by Rock via MEF (`[Export(typeof(ActionComponent))]`) and configured
+control). Rock discovers actions via MEF (`[Export(typeof(ActionComponent))]`). Configure them
 entirely through Rock block/workflow attributes — no code change is needed to wire one into a
 workflow.
 
@@ -21,8 +20,7 @@ workflow.
 - **Project file:** `org.secc.Workflow.csproj`
 - **Root namespace:** `org.secc.Workflow`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** `RockWeb/bin/` (assembly) and
-  `RockWeb/Plugins/org_secc/` (block markup)
+- **Deploys to:** `RockWeb/bin/` (assembly and debug symbols)
 - **Cross-plugin dependency:** [org.secc.PersonMatch](../org.secc.PersonMatch/README.md)
 
 ## How These Actions Work
@@ -139,14 +137,11 @@ the Process Workflows job completes it again on its next pass.
 | Attachment | attribute | MMS attachment (carrier/device dependent). |
 | **SaveCommunicationHistory** | bool (default false) | Persist a communication record (to the person if one is provided). |
 
-## Blocks
+## Bulk workflow blocks
 
-Category in Rock: **SECC > Workflow**.
-
-| Block | Purpose |
-|-------|---------|
-| Workflow Bulk Select | Tool for bulk-selecting workflows. |
-| Workflow Bulk Update | Tool for updating workflows in bulk. Updates only the workflows in the set that the current person can edit and shows how many were skipped. Attribute values and the status resolve Lava merge fields, with no Lava commands enabled. |
+[WorkflowLauncher](../org.secc.WorkflowLauncher/README.md#blocks) owns the Workflow Bulk Select
+and Workflow Bulk Update blocks. Bulk Update calls [WorkflowBulkUpdateAccess](Utility/WorkflowBulkUpdateAccess.cs)
+in `org.secc.Workflow.dll` to check which workflows the current person can edit.
 
 ## Dependencies & Integrations
 
@@ -186,4 +181,4 @@ and the attributes render the configuration UI automatically.
   sibling as a template.
 - Person-matching behavior lives in [org.secc.PersonMatch](../org.secc.PersonMatch/README.md), not here.
 
-**Last updated:** 2026-11-11
+Last updated: 2026-12-15

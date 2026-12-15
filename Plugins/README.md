@@ -69,7 +69,7 @@ documenting* — they are starting points, not a completed audit.
 
 | Plugin | Tier | What it does |
 |--------|------|--------------|
-| [Workflow](./org.secc.Workflow/README.md) | deep | A library of custom Rock workflow actions (plus two bulk-workflow admin blocks) covering people, communications, registrations, media, and workflow control. |
+| [Workflow](./org.secc.Workflow/README.md) | deep | A library of custom Rock workflow actions covering people, communications, registrations, media, and workflow control. |
 | [WorkflowLauncher](./org.secc.WorkflowLauncher/README.md) | standard | Tools for launching and bulk-managing Rock workflows over groups, registrations, data views, and arbitrary SQL result sets. |
 | [Jobs](./org.secc.Jobs/README.md) | standard | A grab-bag of Southeast's custom Rock scheduled jobs (Quartz `IJob`s) for data maintenance, attendance, communications, and one-off migrations. |
 | [PDF](./org.secc.PDF/README.md) | standard | Workflow actions that generate PDFs — render Lava/HTML to PDF, fill a PDF form template, and combine two PDFs — outputting to a binary-file workflow attribute. |
