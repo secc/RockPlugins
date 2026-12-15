@@ -20,18 +20,68 @@
 
 using System;
 using System.IO;
+using System.ServiceModel;
 using System.Xml.Serialization;
+using org.secc.EMS.EMSServiceRef;
 
 namespace org.secc.EMS
 {
     internal class APIMethods
     {
+        /// <summary>
+        /// Calls the EMS SOAP API with a client that uses the "EMS API URL" global attribute when
+        /// it is set, and the ServiceSoap endpoint address in web.config when it is blank. The
+        /// client is closed afterwards, or aborted if the call failed.
+        /// </summary>
+        private static T CallEms<T>( Func<ServiceSoapClient, T> call )
+        {
+            var soapClient = new ServiceSoapClient();
+
+            var apiUrl = Settings.ApiUrl?.Trim();
+            if ( !string.IsNullOrEmpty( apiUrl ) )
+            {
+                if ( !Uri.TryCreate( apiUrl, UriKind.Absolute, out var apiUri )
+                    || ( apiUri.Scheme != Uri.UriSchemeHttp && apiUri.Scheme != Uri.UriSchemeHttps ) )
+                {
+                    soapClient.Abort();
+                    throw new InvalidOperationException( $"The EMS API URL global attribute ({Settings.ApiUrlAttributeKey}) is not an absolute http or https URL: '{apiUrl}'." );
+                }
+
+                soapClient.Endpoint.Address = new EndpointAddress( apiUri );
+            }
+
+            T result;
+            try
+            {
+                result = call( soapClient );
+            }
+            catch
+            {
+                soapClient.Abort();
+                throw;
+            }
+
+            try
+            {
+                soapClient.Close();
+            }
+            catch ( CommunicationException )
+            {
+                soapClient.Abort();
+            }
+            catch ( TimeoutException )
+            {
+                soapClient.Abort();
+            }
+
+            return result;
+        }
+
         internal Bookings GetAllBookings( DateTime beginDate, DateTime endDate, int? buildingID, bool viewComboRoomComponents, out string errorMessage )
         {
             Bookings bookings;
-            var soapClient = new org.secc.EMS.EMSServiceRef.ServiceSoapClient();
-            var bookingsXML = soapClient.GetAllBookings( Settings.UserName, Settings.Password,
-                beginDate, endDate, ( buildingID.HasValue ? buildingID.Value : -1 ), viewComboRoomComponents );
+            var bookingsXML = CallEms( soapClient => soapClient.GetAllBookings( Settings.UserName, Settings.Password,
+                beginDate, endDate, ( buildingID.HasValue ? buildingID.Value : -1 ), viewComboRoomComponents ) );
             if ( bookingsXML.StartsWith( "<Errors>" ) )
             {
                 var errorSerializer = new XmlSerializer( typeof( Errors ) );
@@ -52,8 +102,7 @@ namespace org.secc.EMS
         internal EventTypes GetEventTypes( out string errorMessage )
         {
             EventTypes eventTypes;
-            var soapClient = new org.secc.EMS.EMSServiceRef.ServiceSoapClient();
-            var eventTypesXML = soapClient.GetEventTypes( Settings.UserName, Settings.Password );
+            var eventTypesXML = CallEms( soapClient => soapClient.GetEventTypes( Settings.UserName, Settings.Password ) );
             if ( eventTypesXML.StartsWith( "<Errors>" ) )
             {
                 var errorSerializer = new XmlSerializer( typeof( Errors ) );
