@@ -21,9 +21,10 @@ Authentication lets a person sign in to Rock with their cell phone instead of a 
 ```
 /                              SMSAuthentication.cs — the AuthenticationComponent + SMSRecords/SMSRecord rate-limit helpers
 /                              CallerAddress.cs — the caller address the per-caller limits count against
+/                              ReturnUrl.cs — decides whether a login may redirect to a return URL
 /org_secc/Authentication/      SMSLogin.ascx (+ .ascx.cs) — the two-step phone-number / code login block
 /Properties/                   AssemblyInfo.cs
-/org.secc.Authentication.Tests/ xUnit tests for SMSRecords, SendSMSAuthentication, SendSMS, CallerAddress, and Authenticate's attempt counting, single use and code entry limit (Tools/add-plugins-to-solution.ps1 adds it to Rock.sln with the plugin projects)
+/org.secc.Authentication.Tests/ xUnit tests for SMSRecords, SendSMSAuthentication, SendSMS, CallerAddress, ReturnUrl, and Authenticate's attempt counting, single use and code entry limit (Tools/add-plugins-to-solution.ps1 adds it to Rock.sln with the plugin projects)
 ```
 
 ## How SMS Login Works
@@ -56,7 +57,7 @@ flowchart TD
     Q -->|yes| U{UPDATE uses up the code:<br/>still the same code?}
     U -->|no| N
     U -->|yes| R[Code accepted]
-    R --> O[CheckUser -> Authorization.SetAuthCookie<br/>redirect returnurl / RedirectPage]
+    R --> O[CheckUser -> Authorization.SetAuthCookie<br/>redirect local returnurl / RedirectPage]
 ```
 
 **Conventions / contracts:**
@@ -91,14 +92,18 @@ Notable methods: `SendSMSAuthentication(phone)` (generate + send), `Authenticate
 
 ### Block — SMS Login (`org_secc/Authentication/SMSLogin.ascx`)
 
-Category in Rock: **SECC > Security**. Three panels (phone → code → resolve) in a single `UpdatePanel`. Client-side JS submits on Enter and auto-submits when 6 digits are entered.
+Category in Rock: **SECC > Security**. Three panels (phone → code → resolve) in a single `UpdatePanel`. The sixth digit submits the code automatically, whether it is typed, pasted or autofilled. Login with fewer than 6 digits sends nothing and shows “Enter all 6 digits of your code.” While a login request is pending, the field is read-only, Login shows “Logging in…”, and further clicks, Enter presses and other async postbacks on the page are cancelled, so the code is sent once. The form locks when the request is sent, not on the click. A rejected code clears the field and returns focus for another attempt. If the request fails without an answer from the server, the form unlocks, clears the field and asks for the code again, because the server may have used the code up. Enter on the phone number sends one Generate Code request at a time.
+
+A correct code for a login that is locked out or not confirmed shows a message on the resolve panel instead of signing in; the code is used up either way.
+
+After sign-in the block redirects to the `returnurl` query value, decoded once more than the query string already is (Rock and org.secc.OAuth encode it twice). `ReturnUrl.IsLocal` accepts it only when it is a path on the site (`/...`, not `//...`, no backslash or control character) or an `http(s)` URL whose host is the request's host or an exact Site Domain in Rock. Any other value is ignored and the block uses **Redirect Page**, then the site's default page.
 
 | Setting | Type | Notes |
 |---------|------|-------|
 | **Prompt Message** | code editor (HTML) | Shown above the phone-number entry. |
 | **Resolve Number Page** | linked page, required | Where to send a user whose number couldn't be resolved (to add/fix a mobile number). |
 | **Resolve Message** | code editor (HTML) | Shown when the number can't be resolved to a single account. |
-| **Redirect Page** | linked page, required | Where to send on successful login (falls back to `returnurl`, then site default). |
+| **Redirect Page** | linked page, required | Where to send on successful login when there is no usable `returnurl`; without it, the site's default page. |
 
 ## Dependencies & Integrations
 
@@ -148,4 +153,4 @@ No registration step is needed for the component — MEF discovers `[Export(type
 - org.secc.OAuth's resource-owner grant accepts this provider by type name (`Startup.cs`) — coordinate changes to the `Rock.Security.ExternalAuthentication.SMSAuthentication` type name with that plugin.
 - Building `org.secc.Authentication.Tests` with MSBuild from the command line builds the plugin without its `PostBuildEvent`, so nothing is copied into RockWeb. In Visual Studio, a solution that also contains the plugin builds the plugin as its own project, with its copy into RockWeb, whenever Visual Studio finds the plugin out of date; after a command-line build of the tests, Visual Studio can find the plugin up to date and skip the copy until the plugin changes or is rebuilt. The `Authenticate` tests create a temporary database on `(localdb)\MSSQLLocalDB`, or on the SQL Server named by the `ORG_SECC_TEST_SQLSERVER` environment variable, and drop it when they finish.
 
-_Last updated: 2026-11-20_
+_Last updated: 2026-12-14_
