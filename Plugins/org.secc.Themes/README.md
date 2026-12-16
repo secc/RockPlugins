@@ -2,7 +2,7 @@
 
 > Southeast's Rock site themes — the master pages, page layouts, and styling that skin Rock's external and check-in sites.
 
-Last updated: 2026-12-10
+Last updated: 2026-12-14
 
 ## Overview
 
@@ -48,6 +48,8 @@ and the share (production) is the source of truth. On 2026-09-24 the repo was re
 for the themes the database still uses (ROCK-9086, PR #317) with the Fluid-compatibility fixes re-applied on top;
 `KyleIdlman17`, `SE Kids` and `StarkLess` were not synced (retired / unused). After merging a theme change, copy the
 theme folder to the prod and dev shares (LF line endings, byte-compare, no deletes) and clear the Rock cache.
+Layout `.aspx` and `.Master` files are compiled at runtime, so pages may continue using the old layout until
+the app pool recycles. After deploying a layout change, recycle the relevant app pool to refresh it.
 
 ROCK-9086 passes 6–11 (PR #320, 2026-09-25..28) changed theme Lava again for Fluid, and every change is already on both
 shares. Rendered output is unchanged on DotLiquid except where noted in `Tools/LavaFluidMigration/ROCK-9086/README.md`:
@@ -96,6 +98,9 @@ field types here.
   jQuery and component scripts (Isotope, Magnific Popup, Swiper, WOW, YouTube/Vimeo players, etc.),
   Compass/Sass (`SECC2019Portal/config.rb`). `Styles/.gitignore` files indicate compiled CSS is
   generated, not all committed.
+- **jQuery Migrate:** The affected layouts load Rock's `~/Scripts/jquery-migrate-3.1.0.min.js`, the
+  version used by the `RockJQueryLatest` bundle. It restores compatibility for older Lava using APIs
+  removed in jQuery 3, such as `$(window).load(...)`; Rock does not ship `jquery-migrate-3.0.1.min.js`.
 - **Church Online Platform:** `SECC2019/ChurchOnline` skins use the platform's `Template.liquid` format.
 - **Subsplash app sign-in:** `SEMobileApp/CONNECT.lava` and `SEMobileApp/MORE.lava` build Subsplash `browser`
   actions with an `authProviderId`, so the app signs the user in before opening the page. Since 2026-12 the
