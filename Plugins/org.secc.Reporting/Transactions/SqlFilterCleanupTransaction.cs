@@ -55,7 +55,7 @@ namespace org.secc.Reporting.Transactions
 
             foreach ( var hash in toDelete )
             {
-                rockContext.Database.ExecuteSqlCommand( string.Format( "DELETE FROM _org_secc_Reporting_DataViewSQLFilterStore WHERE Hash = '{0}'", hash ) );
+                rockContext.Database.ExecuteSqlCommand( "DELETE FROM _org_secc_Reporting_DataViewSQLFilterStore WHERE Hash = @p0", hash );
             }
         }
     }

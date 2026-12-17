@@ -26,7 +26,6 @@ using org.secc.Reporting.Transactions;
 using Rock;
 using Rock.Data;
 using Rock.Reporting;
-using Rock.Transactions;
 using Rock.Web.UI.Controls;
 
 namespace org.secc.Reporting.DataFilter
@@ -195,7 +194,17 @@ function() {
                 MethodInfo queryableMethodInfo = serviceInstance.GetType().GetMethod( "Queryable", new Type[] { } );
                 IQueryable<IEntity> entityQuery = queryableMethodInfo.Invoke( serviceInstance, null ) as IQueryable<IEntity>;
 
-                var entityIds = serviceInstance.Context.Database.SqlQuery<int>( selection ).ToList();
+                List<int> entityIds = null;
+
+                //Wrap in transaction so no edits can happen
+                serviceInstance.Context.WrapTransactionIf( () =>
+                {
+                    entityIds = serviceInstance.Context.Database
+                    .SqlQuery<int>( selection )
+                    .DistinctBy( i => i )
+                    .ToList();
+                    return false;
+                } );
 
                 //Small data sets don't need to be put in the database for subselect
                 if ( entityIds.Count <= 1000 )
@@ -227,12 +236,25 @@ function() {
                     //If we need to remove more than 5,000 entries it's faster/safer to just remove all the entries
                     if ( toRemove.Count >= 5000 )
                     {
-                        updateContext.Database.ExecuteSqlCommand( string.Format( "DELETE FROM _org_secc_Reporting_DataViewSQLFilterStore WHERE Hash = '{0}'", hash ) );
+                        updateContext.Database.ExecuteSqlCommand( "DELETE FROM _org_secc_Reporting_DataViewSQLFilterStore WHERE Hash = @p0", hash );
                         toAdd = entityIds;
                     }
                     else if ( toRemove.Any() )
                     {
-                        updateContext.Database.ExecuteSqlCommand( string.Format( "DELETE FROM _org_secc_Reporting_DataViewSQLFilterStore WHERE Hash = '{0}' AND EntityId IN ({1})", hash, string.Join( ",", toRemove ) ) );
+                        var parameters = new List<object> { hash };
+
+                        foreach ( var item in toRemove )
+                        {
+                            parameters.Add( item );
+                        }
+
+                        updateContext.Database.ExecuteSqlCommand( $@"
+                            DELETE FROM
+                              _org_secc_Reporting_DataViewSQLFilterStore 
+                            WHERE 
+                              Hash = @p0
+                            AND
+                              EntityId IN ({string.Join( ", ", toRemove.Select( ( _, index ) => $"@p{index + 1}" ) )})", parameters.ToArray() );
                     }
 
                     if ( toAdd.Any() )
