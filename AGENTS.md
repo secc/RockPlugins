@@ -13,7 +13,8 @@ plugin. Read the plugin's README before changing it.
   `Tools/build-plugin.ps1` looks for Rock there (`-RockPath` overrides).
 - Plugin projects are in `Rock.sln` only locally, added by `Tools/add-plugins-to-solution.ps1`.
   Don't commit that `Rock.sln` change to secc/Rock.
-- `../Rock/RockWeb/Plugins/org_secc/*` are symlinks to absolute paths in this checkout. Moving
+- `../Rock/RockWeb/Plugins/org_secc/*` are directory junctions (older setups: symlinks) to absolute
+  paths in this checkout, made by `Tools/symlink-plugins.ps1` without admin rights. Moving
   or renaming this folder breaks them.
 - Read Rock platform source from `../Rock` when you need an API or pattern. Don't edit it from
   here; core fixes go to secc/Rock as their own branch.
