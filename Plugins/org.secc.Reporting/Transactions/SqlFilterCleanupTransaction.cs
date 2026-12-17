@@ -1,5 +1,4 @@
 ﻿// <copyright>
-
 //
 // Licensed under the  Southeast Christian Church License (the "License");
 // you may not use this file except in compliance with the License.
@@ -55,7 +54,7 @@ namespace org.secc.Reporting.Transactions
 
             foreach ( var hash in toDelete )
             {
-                rockContext.Database.ExecuteSqlCommand( string.Format( "DELETE FROM _org_secc_Reporting_DataViewSQLFilterStore WHERE Hash = '{0}'", hash ) );
+                rockContext.Database.ExecuteSqlCommand( "DELETE FROM _org_secc_Reporting_DataViewSQLFilterStore WHERE Hash = @p0", hash );
             }
         }
     }
