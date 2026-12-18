@@ -22,7 +22,6 @@ using System.Web.UI.WebControls;
 using CSScriptLibrary;
 using org.secc.FamilyCheckin.Cache;
 using org.secc.FamilyCheckin.Model;
-using org.secc.FamilyCheckin.Utilities;
 using Rock;
 using Rock.Attribute;
 using Rock.CheckIn;
@@ -64,11 +63,6 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
         order: 11
         )]
 
-    [BooleanField( "Debug Mode",
-        Description = "Turn on debug mode, for debugging and load testing.",
-        DefaultBooleanValue = false,
-        Key = AttributeKeys.DebugMode )]
-
     public partial class MobileCheckinStart : CheckInBlock
     {
 
@@ -78,7 +72,6 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
             internal const string CodeInstructions = "CodeInstructions";
             internal const string PostCheckinInstructions = "PostCheckinInstructions";
             internal const string NotLoggedInMessage = "NotLoggedInMessage";
-            internal const string DebugMode = MobileCheckinAuthorization.DEBUG_MODE_ATTRIBUTE_KEY;
         }
 
         private static class PageParameterKeys
@@ -115,7 +108,7 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
 
             //This allows us to use a username to build use a username to test or debug
             if ( PageParameter( PageParameterKeys.UserName ).IsNotNullOrWhiteSpace()
-                && MobileCheckinAuthorization.IsImpersonationAllowed( BlockCache, CurrentPerson ) )
+                && this.BlockCache.IsAuthorized( Rock.Security.Authorization.ADMINISTRATE, currentPerson ) )
             {
                 var username = PageParameter( PageParameterKeys.UserName );
                 RockContext rockContext = new RockContext();

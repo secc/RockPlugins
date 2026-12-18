@@ -239,8 +239,7 @@ namespace org.secc.FamilyCheckin.Rest.Controllers
 
                 // ROCK-8765: The caller must be the person whose session this is, judged by
                 // the same gate as MobileCheckinStart's ?UserName= impersonation (shared
-                // helper): an authenticated caller with block ADMINISTRATE, or any
-                // authenticated caller while the block's DebugMode attribute is on.
+                // helper): an authenticated caller with block ADMINISTRATE.
                 // Anonymous callers are always rejected — debug/load-test runs must
                 // authenticate (e.g. a .ROCK auth cookie in the JMeter plan). All
                 // in-memory checks run before the UserLogin lookup so rejected calls
@@ -250,8 +249,6 @@ namespace org.secc.FamilyCheckin.Rest.Controllers
                 {
                     return ControllerContext.Request.CreateResponse( HttpStatusCode.Forbidden, "Forbidden" );
                 }
-
-                var isImpersonationAllowed = MobileCheckinAuthorization.IsImpersonationAllowed( block, currentPerson );
 
                 var rockContext = new Rock.Data.RockContext();
 
@@ -266,7 +263,9 @@ namespace org.secc.FamilyCheckin.Rest.Controllers
                     return ControllerContext.Request.CreateResponse( HttpStatusCode.Forbidden, "Forbidden" );
                 }
 
-                if ( !isImpersonationAllowed && target.PersonId != currentPerson.Id )
+                //Users who can administrate the block are allowed to impersonate other users.
+                if ( target.PersonId != currentPerson.Id 
+                    && !block.IsAuthorized( Rock.Security.Authorization.ADMINISTRATE, currentPerson ) )
                 {
                     return ControllerContext.Request.CreateResponse( HttpStatusCode.Forbidden, "Forbidden" );
                 }
