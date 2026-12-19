@@ -265,6 +265,8 @@
 .regcart .rc-notice-danger { border-left-color: var(--rc-danger); }
 .regcart .rc-notice ul { margin: 6px 0 0; padding-left: 18px; }
 .regcart .rc-error { color: var(--rc-danger); font-weight: 600; font-size: .875rem; }
+.regcart .rc-processing { position: fixed; inset: 0; z-index: 1050; display: flex; align-items: center; justify-content: center; padding: var(--s5); background: rgba(255, 255, 255, .82); }
+.regcart .rc-processing-box { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 360px; text-align: center; background: var(--white); color: var(--black); border: 1px solid var(--hairline); border-radius: var(--radius-card); padding: var(--s5); box-shadow: 0 8px 30px rgba(0, 0, 0, .12); }
 .regcart .rc-empty { text-align: center; padding: 48px 16px; display: flex; flex-direction: column; gap: 16px; align-items: center; }
 
 /* Confirmation */

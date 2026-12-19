@@ -174,10 +174,17 @@ namespace org.secc.RegistrationCart.Services
                 : group.GroupType.DefaultGroupRoleId ?? group.GroupType.Roles.Select( r => r.Id ).FirstOrDefault();
 
         /// <summary>Event date text per instance id, for cart and checkout lines (empty when unknown).</summary>
-        public Dictionary<int, string> GetEventDateTexts( IEnumerable<int> instanceIds )
+        public Dictionary<int, string> GetEventDateTexts( IEnumerable<int> instanceIds ) =>
+            GetEventDates( instanceIds ).ToDictionary( d => d.Key, d => DateRangeText( d.Value.Start, d.Value.End ) );
+
+        /// <summary>When each instance's event starts (null when unknown).</summary>
+        public Dictionary<int, DateTime?> GetEventStarts( IEnumerable<int> instanceIds ) =>
+            GetEventDates( instanceIds ).ToDictionary( d => d.Key, d => d.Value.Start );
+
+        private Dictionary<int, (DateTime? Start, DateTime? End)> GetEventDates( IEnumerable<int> instanceIds )
         {
             var ids = instanceIds.Distinct().ToList();
-            var result = ids.ToDictionary( id => id, id => "" );
+            var result = ids.ToDictionary( id => id, id => ((DateTime?) null, (DateTime?) null) );
             if ( !ids.Any() )
             {
                 return result;
@@ -194,8 +201,7 @@ namespace org.secc.RegistrationCart.Services
             {
                 settings.TryGetValue( id, out var setting );
                 linked.TryGetValue( id, out var link );
-                var (start, end) = EventDates( setting?.EventStartDate, setting?.EventEndDate, link?.Start, link?.End );
-                result[id] = DateRangeText( start, end );
+                result[id] = EventDates( setting?.EventStartDate, setting?.EventEndDate, link?.Start, link?.End );
             }
 
             return result;

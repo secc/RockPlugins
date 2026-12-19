@@ -2,6 +2,15 @@
     <div class="regcart">
         <FieldGuide />
 
+        <!-- Shown from the moment the shopper pays until the answer is on the page. -->
+        <div v-if="isPlacing" class="rc-processing" role="status" aria-live="assertive">
+            <div class="rc-processing-box">
+                <LoadingIndicator />
+                <b>{{ amountToPay > 0 ? "Processing your payment…" : "Completing your registration…" }}</b>
+                <span class="rc-small">Please don't close or refresh this page.</span>
+            </div>
+        </div>
+
         <!-- Confirmation -->
         <div v-if="completed" class="rc-confirm">
             <span class="rc-confirm-mark"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>
@@ -10,6 +19,7 @@
             <p v-if="completed.total > 0" class="rc-lead">Your payment of <b>{{ money(completed.total) }}</b> went through.</p>
             <p v-else class="rc-lead">No payment was needed.</p>
             <p v-if="completed.transactionId" class="rc-small rc-muted">Transaction #{{ completed.transactionId }}</p>
+            <p v-if="completed.balanceDue > 0" class="rc-lead">Balance still due: <b>{{ money(completed.balanceDue) }}</b>.</p>
             <div class="rc-panel" style="width: 100%; text-align: left;">
                 <span class="rc-eyebrow">Registered</span>
                 <ul style="margin-top: 10px;">
@@ -54,6 +64,7 @@
                                     <span>{{ line.offeringTitle }} — {{ line.variantName }}<span v-if="paidAddOns(line).length" class="rc-muted rc-small"> (+ {{ paidAddOns(line).join(", ") }})</span> <span v-if="line.isWaitList" class="rc-badge">Wait list</span></span>
                                     <span v-if="line.dateText" class="rc-small rc-muted">{{ line.dateText }}</span>
                                     <span v-if="line.discountCode" class="rc-small rc-muted">{{ line.discountCode }}<template v-if="line.discountAmount > 0"> −{{ money(line.discountAmount) }}</template></span>
+                                    <span v-if="showSplit && !line.isWaitList" class="rc-small rc-muted">Paying today {{ money(paidToday(line)) }} · Balance {{ money(owed(line) - paidToday(line)) }}</span>
                                     <span v-if="line.problem" class="rc-small rc-error" role="alert">
                                         {{ line.problem }}
                                         <a v-if="line.editUrl" :href="line.editUrl" :aria-label="`Edit ${line.registrantName}'s ${line.offeringTitle} registration`">Edit</a>
@@ -81,7 +92,29 @@
                         </div>
                     </div>
 
-                    <section v-else-if="cart.total > 0" class="rc-panel">
+                    <section v-else-if="allowsDeposit" class="rc-panel" style="margin-bottom: 20px;">
+                        <span class="rc-eyebrow">Pay today</span>
+                        <div class="rc-options" role="radiogroup" aria-label="How much to pay today" style="margin-top: 12px;">
+                            <label :class="['rc-option', { 'rc-option-selected': payChoice === 'minimum' }]">
+                                <input type="radio" name="rc-pay-choice" value="minimum" v-model="payChoice" :disabled="isPlacing" />
+                                <span class="rc-option-main"><b>{{ cart.minimumDue > 0 ? "Pay the deposit" : "Pay later" }}</b><span>{{ cart.minimumDue > 0 ? "The least you can pay today. The rest is due later." : "Nothing is due today." }}</span></span>
+                                <span class="rc-option-price">{{ money(cart.minimumDue) }}</span>
+                            </label>
+                            <label :class="['rc-option', { 'rc-option-selected': payChoice === 'full' }]">
+                                <input type="radio" name="rc-pay-choice" value="full" v-model="payChoice" :disabled="isPlacing" />
+                                <span class="rc-option-main"><b>Pay in full</b><span>Nothing more to pay later.</span></span>
+                                <span class="rc-option-price">{{ money(cart.total) }}</span>
+                            </label>
+                            <label :class="['rc-option', { 'rc-option-selected': payChoice === 'other' }]">
+                                <input type="radio" name="rc-pay-choice" value="other" v-model="payChoice" :disabled="isPlacing" />
+                                <span class="rc-option-main"><b>Pay another amount</b><span>Between {{ money(cart.minimumDue) }} and {{ money(cart.total) }}.</span></span>
+                                <span class="rc-input-row"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="rc-input" style="width: 110px;" aria-label="Amount to pay today" v-model="otherAmount" :disabled="isPlacing" @focus="payChoice = 'other'" /></span>
+                            </label>
+                        </div>
+                        <p v-if="amountError" class="rc-error" role="alert" style="margin-top: 10px;">{{ amountError }}</p>
+                    </section>
+
+                    <section v-if="!problems.length && needsCard" class="rc-panel">
                         <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px;">
                             <span class="rc-eyebrow">Card details</span>
                             <span v-if="config.payerName" class="rc-small rc-muted">Paying as {{ config.payerName }}<span v-if="config.payerEmail"> · receipt to {{ config.payerEmail }}</span></span>
@@ -89,7 +122,7 @@
                         <template v-if="gatewayControlModel">
                             <NotificationBox v-if="gatewayErrorMessage" alertType="danger">{{ gatewayErrorMessage }}</NotificationBox>
                             <RockValidation :errors="gatewayValidationFields" />
-                            <GatewayControl :gatewayControlModel="gatewayControlModel" :amountToPay="cart.total" @success="onGatewayToken" @error="onGatewayError" @validation="onGatewayValidation" />
+                            <GatewayControl :gatewayControlModel="gatewayControlModel" :amountToPay="amountToPay" @success="onGatewayToken" @error="onGatewayError" @validation="onGatewayValidation" />
                         </template>
                         <TokenizerControl v-else-if="config.tokenizer" ref="tokenizerRef" :settings="config.tokenizer" @success="onGatewayToken" @error="onGatewayError" />
                         <p v-else class="rc-error">No payment method is configured on this page.</p>
@@ -103,9 +136,13 @@
                 <aside class="rc-rail" aria-label="Order summary">
                     <span class="rc-eyebrow">Summary</span>
                     <OrderSummary :cart="cart" />
+                    <dl v-if="showSplit" class="rc-totals">
+                        <div><dt>Paying today</dt><dd>{{ money(amountToPay) }}</dd></div>
+                        <div><dt>Balance due later</dt><dd>{{ money(cart.total - amountToPay) }}</dd></div>
+                    </dl>
                     <p v-if="paymentError" class="rc-error" role="alert">{{ paymentError }}</p>
                     <button type="button" class="rc-btn rc-btn-primary rc-btn-block" :disabled="!canPay" @click="placeOrder">
-                        {{ isPlacing ? "Processing…" : (cart.total > 0 ? `Pay ${money(cart.total)}` : "Complete registration") }}
+                        {{ isPlacing ? "Processing…" : (amountToPay > 0 ? `Pay ${money(amountToPay)}` : "Complete registration") }}
                     </button>
                 </aside>
             </div>
@@ -114,8 +151,9 @@
 </template>
 
 <script setup lang="ts">
-    import { computed, ref } from "vue";
+    import { computed, ref, watch } from "vue";
     import GatewayControl from "@Obsidian/Controls/gatewayControl.obs";
+    import LoadingIndicator from "@Obsidian/Controls/loadingIndicator.obs";
     import NotificationBox from "@Obsidian/Controls/notificationBox.obs";
     import RockValidation from "@Obsidian/Controls/rockValidation.obs";
     import { provideSubmitPayment, usePaymentEvents } from "@Obsidian/Core/Controls/financialGateway";
@@ -139,7 +177,7 @@
     const dispatchPaymentEvent = usePaymentEvents();
 
     const navigation = ref<NavigationBag>(config.navigation ?? { isSignedIn: false, cartItemCount: 0 });
-    const cart = ref<PricedCartBag>(config.cart ?? { subtotal: 0, discountTotal: 0, total: 0, itemCount: 0 });
+    const cart = ref<PricedCartBag>(config.cart ?? { subtotal: 0, discountTotal: 0, total: 0, minimumDue: 0, defaultPayment: 0, itemCount: 0 });
     const problems = ref<string[]>(config.problems ?? []);
     const notices = ref<string[]>(config.notices ?? []);
     const gatewayControlModel = computed<GatewayControlBag | null>(() => config.gatewayControl ?? null);
@@ -165,9 +203,74 @@
 
     const hasWaitList = computed<boolean>(() => (cart.value.lines ?? []).some(l => l.isWaitList));
 
+    // Paying part now (a deposit): allowed when the registrations' minimum initial payments in
+    // Rock add up to less than the total. The server checks the amount again.
+    type PayChoice = "minimum" | "full" | "other";
+    const cents = (value: number): number => Math.round(value * 100) / 100;
+    const allowsDeposit = computed<boolean>(() => cents(cart.value.minimumDue ?? cart.value.total) < cents(cart.value.total));
+    const payChoice = ref<PayChoice>("full");
+    const otherAmount = ref("");
+
+    /** Offers Rock's default payment first, as its own registration does. */
+    function offerDefaultPayment(): void {
+        const total = cents(cart.value.total);
+        const minimum = cents(cart.value.minimumDue ?? total);
+        const offered = cents(cart.value.defaultPayment ?? total);
+        otherAmount.value = "";
+        if (!allowsDeposit.value || offered >= total) payChoice.value = "full";
+        else if (offered <= minimum) payChoice.value = "minimum";
+        else { payChoice.value = "other"; otherAmount.value = offered.toFixed(2); }
+    }
+
+    offerDefaultPayment();
+    // The cart can come back changed (a camper moved onto the wait list): offer again for the new amounts.
+    watch(() => [cart.value.total, cart.value.minimumDue, cart.value.defaultPayment], offerDefaultPayment);
+
+    const otherAmountValue = computed<number>(() => {
+        const text = otherAmount.value.replace(/[$,\s]/g, "");
+        return /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : NaN;
+    });
+
+    const amountError = computed<string>(() => {
+        if (!allowsDeposit.value || payChoice.value !== "other") return "";
+        const amount = otherAmountValue.value;
+        if (Number.isNaN(amount)) return "Enter the amount to pay today, like 150 or 150.00.";
+        if (amount < cents(cart.value.minimumDue) || amount > cents(cart.value.total)) return `Enter an amount between ${money(cart.value.minimumDue)} and ${money(cart.value.total)}.`;
+        return "";
+    });
+
+    const amountToPay = computed<number>(() => {
+        if (!allowsDeposit.value || payChoice.value === "full") return cart.value.total;
+        if (payChoice.value === "minimum") return cart.value.minimumDue;
+        return amountError.value ? 0 : otherAmountValue.value;
+    });
+
+    // How a part payment is split, as the server splits it (PaymentRules.Allocate): every line
+    // gets its minimum, then what is left pays lines off in payOrder (the earliest camp first).
+    const owed = (line: PricedLineBag): number => Math.max(0, cents(line.lineTotal - line.discountAmount));
+    const paidByLine = computed<Record<number, number>>(() => {
+        const lines = cart.value.lines ?? [];
+        const paid: Record<number, number> = {};
+        for (const line of lines) paid[line.lineItemId] = cents(line.minimumDue ?? owed(line));
+        let left = cents(amountToPay.value - lines.reduce((sum, line) => sum + paid[line.lineItemId], 0));
+        for (const line of [...lines].sort((a, b) => a.payOrder - b.payOrder)) {
+            if (left <= 0) break;
+            const more = Math.min(left, cents(owed(line) - paid[line.lineItemId]));
+            paid[line.lineItemId] = cents(paid[line.lineItemId] + more);
+            left = cents(left - more);
+        }
+        return paid;
+    });
+    const paidToday = (line: PricedLineBag): number => paidByLine.value[line.lineItemId] ?? 0;
+    const showSplit = computed<boolean>(() => allowsDeposit.value && !amountError.value && cents(amountToPay.value) < cents(cart.value.total));
+
+    // The card form stays while another amount is being typed: taking it away would lose what was entered.
+    const needsCard = computed<boolean>(() => amountError.value !== "" || amountToPay.value > 0);
+
     const canPay = computed<boolean>(() => {
         if (isPlacing.value || problems.value.length > 0 || !cart.value.lines?.length) return false;
-        if (cart.value.total <= 0) return true;
+        if (amountError.value) return false;
+        if (amountToPay.value <= 0) return true;
         return !!gatewayControlModel.value || !!config.tokenizer;
     });
 
@@ -180,7 +283,7 @@
         gatewayErrorMessage.value = "";
         gatewayValidationFields.value = [];
         isPlacing.value = true;
-        if (cart.value.total <= 0) { void processCheckout(""); return; }
+        if (amountToPay.value <= 0) { void processCheckout(""); return; }
         if (gatewayControlModel.value) submitPayment();
         else if (tokenizerRef.value) tokenizerRef.value.submit();
         else { isPlacing.value = false; paymentError.value = "The payment form is not available."; }
@@ -194,7 +297,7 @@
         let succeeded = false;
         try {
             dispatchPaymentEvent({ type: "submitting" });
-            const request: CheckoutRequestBag = { gatewayToken, expectedTotal: cart.value.total, cartId: cart.value.cartId };
+            const request: CheckoutRequestBag = { gatewayToken, expectedTotal: cart.value.total, amountToPay: allowsDeposit.value ? amountToPay.value : null, cartId: cart.value.cartId };
             const result = await invokeBlockAction<CheckoutResultBag>("ProcessCheckout", { request });
             if (!result.isSuccess || !result.data) { paymentError.value = result.errorMessage || "Something went wrong. Please contact the office before trying again."; return; }
             const data = result.data;

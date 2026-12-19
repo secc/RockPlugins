@@ -85,7 +85,7 @@
     const invokeBlockAction = useInvokeBlockAction();
 
     const navigation = ref<NavigationBag>(config.navigation ?? { isSignedIn: false, cartItemCount: 0 });
-    const cart = ref<PricedCartBag>(config.cart ?? { subtotal: 0, discountTotal: 0, total: 0, itemCount: 0 });
+    const cart = ref<PricedCartBag>(config.cart ?? { subtotal: 0, discountTotal: 0, total: 0, minimumDue: 0, defaultPayment: 0, itemCount: 0 });
     const cartError = ref("");
     const isBusy = ref(false);
 
