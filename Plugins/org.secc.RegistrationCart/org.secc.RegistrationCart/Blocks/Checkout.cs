@@ -93,7 +93,7 @@ namespace org.secc.RegistrationCart.Blocks
             var box = new CheckoutInitializationBox
             {
                 Navigation = BuildNavigation( cart ),
-                Cart = ToBag( manager?.Price( cart ) ?? global::org.secc.RegistrationCart.Domain.Pricing.PricedCart.Empty, cart, problems ),
+                Cart = CheckoutBag( manager, cart, problems ),
                 PayerName = person?.FullName,
                 PayerEmail = person?.Email,
                 Problems = problems.Select( p => p.Message ).Distinct().ToList(),
@@ -175,7 +175,7 @@ namespace org.secc.RegistrationCart.Blocks
                 {
                     CartChanged = true,
                     ErrorMessage = "Your cart changed since this page loaded. Please review it and try again.",
-                    Cart = ToBag( manager.Price( current ), current )
+                    Cart = CheckoutBag( manager, current )
                 } );
             }
 
@@ -184,7 +184,7 @@ namespace org.secc.RegistrationCart.Blocks
                 AppRoot = RequestContext.RootUrlPath.EnsureTrailingForwardslash(),
                 ThemeRoot = RequestContext.RootUrlPath + RequestContext.ResolveRockUrl( "~~/" )
             };
-            var result = processor.Process( cartId.Value, request.ExpectedTotal, person, GetFinancialGateway(), request.GatewayToken, GetAttributeValue( AttributeKey.BatchNamePrefix ) );
+            var result = processor.Process( cartId.Value, request.ExpectedTotal, request.AmountToPay, person, GetFinancialGateway(), request.GatewayToken, GetAttributeValue( AttributeKey.BatchNamePrefix ) );
 
             var bag = new CheckoutResultBag
             {
@@ -195,6 +195,7 @@ namespace org.secc.RegistrationCart.Blocks
                 ErrorMessage = result.ErrorMessage,
                 TransactionId = result.TransactionId,
                 Total = result.Total,
+                BalanceDue = result.BalanceDue,
                 ItemDescriptions = result.ItemDescriptions
             };
 
@@ -203,11 +204,32 @@ namespace org.secc.RegistrationCart.Blocks
                 // Nothing was charged: send the cart as it is now, with what stops it, so the page
                 // shows what would be charged and what to fix.
                 var cart = manager.GetOpenCart();
-                bag.Cart = ToBag( manager.Price( cart ), cart, result.Problems );
+                bag.Cart = CheckoutBag( manager, cart, result.Problems );
                 bag.Problems = result.Problems.Select( p => p.Message ).Distinct().ToList();
             }
 
             return ActionOk( bag );
+        }
+
+        /// <summary>
+        /// The cart as the checkout page shows it: priced, with the least that may be paid now and
+        /// the amount to offer first (<see cref="Domain.PaymentRules"/>).
+        /// </summary>
+        private PricedCartBag CheckoutBag( CartManager manager, Model.Cart cart, IEnumerable<CheckoutProblem> problems = null )
+        {
+            var priced = manager?.Price( cart ) ?? global::org.secc.RegistrationCart.Domain.Pricing.PricedCart.Empty;
+            var bag = ToBag( priced, cart, problems );
+            var payments = new CartPayments( RockContext ).Lines( cart, priced );
+            bag.MinimumDue = Domain.PaymentRules.MinimumDue( payments );
+            bag.DefaultPayment = Domain.PaymentRules.DefaultPayment( payments );
+            var payOrder = Domain.PaymentRules.PayOrder( payments );
+            var minimums = payments.ToDictionary( p => p.LineItemId, p => p.MinimumDue );
+            foreach ( var line in bag.Lines )
+            {
+                line.MinimumDue = minimums.TryGetValue( line.LineItemId, out var minimum ) ? minimum : 0m;
+                line.PayOrder = payOrder.ToList().IndexOf( line.LineItemId );
+            }
+            return bag;
         }
 
         private FinancialGateway GetFinancialGateway()

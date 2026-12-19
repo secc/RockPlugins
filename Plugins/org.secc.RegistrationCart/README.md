@@ -41,7 +41,9 @@ acceptable to Rock (an uploaded file must still exist), and each signed document
 (signed for this camper, option and answers, on the document as staff have it now, and checked
 against Rock's rules here, before the charge). If a camper moved onto or off the wait list, or
 the cart no longer prices to the total the page showed, nothing is charged and the page shows
-the cart as it is now → create the customer vault record an Obsidian-hosted gateway wants
+the cart as it is now → work out what is paid now (the total, or a **deposit**: see *Deposits*
+under Observations; an amount under the cart's minimum or over its total is refused the same
+way) → create the customer vault record an Obsidian-hosted gateway wants
 (nothing is charged by it, so a failure here hands the cart back) → stamp the cart
 (`PaymentSentDateTime`) and charge the gateway token once (`IGatewayComponent.Charge`) → save
 **the payment by itself**: one `FinancialTransaction` in a batch named by the block's *Batch
@@ -50,7 +52,8 @@ the cart → in **one DB transaction**: one `Registration` + `RegistrationRegist
 (+ `RegistrationRegistrantFee` rows, registrant attribute answers and the signed document) per
 line, each payment detail tied to its registration, and the cart marked **CheckedOut**. Each
 detail line (and the registration's `DiscountAmount`) is net of only that line's code, in whole
-cents, so the details add up exactly to the charge; the registration's `DiscountCode` is the
+cents, so the details add up exactly to the charge (when a deposit is paid, each detail is that
+line's share of it instead, and the registration keeps the rest as its balance due in Rock); the registration's `DiscountCode` is the
 line's code. The cart row is the idempotency record: a second request for the same cart is told
 the checkout is in progress or already done. The cart goes back to **Open** only when nothing
 was charged: the gateway answered with an error, or checkout stopped before the gateway call.
@@ -147,6 +150,8 @@ org.secc.RegistrationCart/              C# plugin assembly
   Blocks/                               4 public + 1 admin RockBlockType classes (+ base classes)
   Domain/                               Pure pricing/eligibility engine (no Rock types): Enums,
                                         CheckoutRules (seats, fee limits, checkout outcomes),
+                                        PaymentRules (deposits: minimum due, how a part
+                                        payment is split across registrations),
                                         AnswerRules, DiscountRules (template discount codes),
                                         Entities (pricing model), Pricing/PricingEngine,
                                         Pricing/EligibilityService, Pricing/PricedCart
@@ -156,7 +161,8 @@ org.secc.RegistrationCart/              C# plugin assembly
   Migrations/001–013                    Tables, entity/block types, pages, routes, blocks,
                                         settings, the job (see Migrations)
   Model/                                7 entities: 3 overlays, 4 cart tables
-  Services/                             CatalogService, CartManager, CartPricing, CartSettings,
+  Services/                             CatalogService, CartManager, CartPricing, CartPayments,
+                                        CartSettings,
                                         CheckoutProcessor, CheckoutProblem, DiscountCodeWorkflow,
                                         FeeItemUsage, GradeBands, PendingCheckouts,
                                         RegistrationForms, RegistrationSignatures, SeatCounter,
@@ -182,7 +188,7 @@ plugin.json / BuildPlugin.ps1           Rock plugin packaging
 | Registration Cart Catalog (`Catalog`) | Public site › Registration (`/registrations`), hidden from navigation | Lists templates turned on in the cart's settings that have an open instance. | Heading, Intro, Offering Detail Page, Cart Page |
 | Registration Cart Offering (`OfferingDetail`) | `/registrations/offering/{OfferingKey}` | Pick a family member (or add a child, with their birthday and grade), an instance and fees, fill in the template's registration forms, and enter the camper's discount code; add to cart. With `?LineId=` it edits that cart line instead (see *Editing a line*). | Allow Adding Family Members, Maximum Family Members Added Per Day, Discount Code Workflow, Cart Page, Catalog Page |
 | Registration Cart (`Cart`) | `/registrations/cart` | Cart with pricing (each line's discount code); edit or remove lines; shows what would stop a line checking out. | Checkout Page, Catalog Page, Offering Detail Page |
-| Registration Cart Checkout (`Checkout`) | `/registrations/checkout` | Payment + checkout. Uses the gateway's Obsidian hosted control when it has one, else a My Well tokenizer iframe. Lines that need fixing show with an Edit link. | Financial Gateway, Batch Name Prefix, Tokenizer Script URL / Gateway URL / Public Key, Cart Page, Catalog Page, Offering Detail Page |
+| Registration Cart Checkout (`Checkout`) | `/registrations/checkout` | Payment + checkout. Offers a deposit when the registrations' minimum initial payments in Rock allow one (see *Deposits*). Shows Rock's loading indicator over the page from the moment the family pays until the answer is shown. Uses the gateway's Obsidian hosted control when it has one, else a My Well tokenizer iframe. Lines that need fixing show with an Edit link. | Financial Gateway, Batch Name Prefix, Tokenizer Script URL / Gateway URL / Public Key, Cart Page, Catalog Page, Offering Detail Page |
 | Registration Cart Settings (`AdminCatalogSettings`) | Admin Tools › Installed Plugins › Registration Cart (`/admin/registration-cart`) | Per template/instance/fee item visibility, eligibility, image, order. When there are any, lists the **checkouts needing a payment check** with *reopen* and *close* (see *Unconfirmed checkouts*). Saves, that list and its actions require block EDIT. | Catalog Page |
 
 Every public page shows a warning while the signed-in person has an unconfirmed checkout (see
@@ -266,7 +272,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    defaults; card data never touches Rock).
 3. **Registration instances:** an instance needs an **Account** when something is due for it
    (free events can do without). Price is the instance cost when the template sets cost on
-   instance, else the template cost. Campus and event dates come from the instance's event
+   instance, else the template cost. **Minimum Initial Payment** and **Default Payment** are
+   read the same way (instance when the template sets cost on instance, else template) and
+   decide whether a family may pay a deposit. Campus and event dates come from the instance's event
    linkage when present.
 4. **Catalog settings:** Admin Tools › Installed Plugins › Registration Cart.
    Turn on each template that should be sold through the cart, and set who each instance and
@@ -299,7 +307,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `EligibilityServiceTests`, `GradeBandsTests`, `CheckoutRulesTests` (where a stopped
   checkout leaves the cart; what a gateway's answer means; unconfirmed checkouts and when one
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
-  them; fee item limits), `AnswerRulesTests` (when a stored answer
+  them; fee item limits), `PaymentRulesTests` (deposits: each line's minimum and default,
+  the cart's minimum, which amounts are allowed, and the split across lines adding up to the
+  charge with the earliest camp paid first), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
@@ -393,6 +403,21 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   aren't written and don't use up a limited extra; the camper chooses and pays for them when
   staff move them off the list in Rock, which bills the balance. The confirmation email
   is Rock's, so the template's Lava decides what a wait-listed registrant is told.
+- **Deposits (ROCK-9578):** a family may pay part of the cart at checkout when Rock allows it.
+  Each line is its own registration, so each has Rock's own terms: the template's *Minimum
+  Initial Payment* and *Default Payment* (the instance's when the template sets cost on
+  instance), read when the checkout page loads and again at checkout, not kept on the cart. A
+  line's minimum is that amount or what the line owes after its discount code, whichever is
+  less; with no minimum set the line must be paid in full. The cart's minimum is the sum of its
+  lines' minimums, and the page offers *Pay the deposit*, *Pay in full* or another amount in
+  between, starting on the sum of the default payments (as Rock's registration does). When
+  every line must be paid in full the page shows no choice. What is paid is split so every line
+  gets its minimum first; anything more pays lines off in full, **earliest camp first** (event
+  start date; lines with no date last, then the order they were added). The checkout page
+  shows the split per camper ("Paying today … · Balance …") as the amount is chosen. Each registration is
+  saved with its full cost, so Rock shows the rest as its balance due, and the family pays it
+  where they pay any Rock registration balance. Wait-listed lines owe nothing now and get
+  nothing. Scheduled payment plans are not part of this.
 - **Fee item limits:** Rock's fee item *Maximum Usage* (per instance) is enforced: sold-out items
   show "(none remaining)", can't be added, and a required fee whose items are all sold out stops
   being required, as in Rock.
@@ -491,4 +516,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-19

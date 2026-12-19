@@ -35,7 +35,8 @@ namespace org.secc.RegistrationCart.Services
     ///   0. claims the cart (Open → Processing) with one conditional UPDATE, places seats and
     ///      checks everything that could stop the registrations saving (answers, signed
     ///      documents),
-    ///   1. charges the gateway token once,
+    ///   1. charges the gateway token once, for the cart's total or the part of it the shopper
+    ///      chose to pay now (a deposit; <see cref="PaymentRules"/>),
     ///   2. saves the payment by itself: one FinancialTransaction (batched) with a detail line
     ///      per paying line item, so the money is in Rock whatever happens next,
     ///   3. in one transaction: creates one Rock Registration (+ registrant, fees, registrant
@@ -60,7 +61,10 @@ namespace org.secc.RegistrationCart.Services
             public string ErrorMessage { get; set; }
             public int? TransactionId { get; set; }
             public List<int> RegistrationIds { get; set; } = new List<int>();
+            /// <summary>What was paid now (the whole cart, or a deposit).</summary>
             public decimal Total { get; set; }
+            /// <summary>What the registrations still owe after this payment.</summary>
+            public decimal BalanceDue { get; set; }
             public List<string> ItemDescriptions { get; set; } = new List<string>();
             /// <summary>Why the cart can't check out as it is (nothing was charged), by line.</summary>
             public List<CheckoutProblem> Problems { get; set; } = new List<CheckoutProblem>();
@@ -272,7 +276,10 @@ namespace org.secc.RegistrationCart.Services
         /// </summary>
         /// <param name="expectedTotal">The total the shopper was shown. If the claimed cart prices
         /// to anything else, nothing is charged and the cart opens again.</param>
-        public Result Process( int cartId, decimal expectedTotal, Person payer, FinancialGateway financialGateway, string gatewayToken, string batchNamePrefix )
+        /// <param name="amountToPay">What the shopper chose to pay now, when less than the total (a
+        /// deposit); null pays the total. Refused when it is under the cart's minimum
+        /// (<see cref="PaymentRules.MinimumDue"/>) or over its total.</param>
+        public Result Process( int cartId, decimal expectedTotal, decimal? amountToPay, Person payer, FinancialGateway financialGateway, string gatewayToken, string batchNamePrefix )
         {
             if ( _rockContext.ChangeTracker.Entries<Cart>().Any( e => e.Entity.Id == cartId ) )
             {
@@ -284,6 +291,8 @@ namespace org.secc.RegistrationCart.Services
             DateTime? claimedAt = null;
             Cart cart;
             PricedCart priced;
+            decimal amount;
+            IReadOnlyDictionary<int, decimal> allocation;
             IGatewayComponent gateway = null;
             ReferencePaymentInfo paymentInfo = null;
             Dictionary<int, RegistrationSignatures.PreparedDocument> documents;
@@ -365,7 +374,6 @@ namespace org.secc.RegistrationCart.Services
                 }
 
                 priced = CartPricing.Price( cart );
-                result.Total = priced.Total;
 
                 // Charge only the amount the shopper agreed to. The cart can change after the
                 // page loaded (edits in another tab, a discount code that has since expired).
@@ -376,6 +384,26 @@ namespace org.secc.RegistrationCart.Services
                         $"Your cart changed since this page loaded. The total is now {priced.Total.FormatAsCurrency()}. Please review it and try again.",
                         $"Cart changed: shopper was shown {expectedTotal:0.00}, cart priced to {priced.Total:0.00}." );
                 }
+
+                // What is paid now: the total, or the part of it the shopper chose (a deposit),
+                // which each registration's minimum initial payment in Rock must allow. The terms
+                // are read now, so a minimum staff raised since the page loaded is honoured.
+                var payments = new CartPayments( _rockContext ).Lines( cart, priced );
+                amount = amountToPay.HasValue ? Math.Round( amountToPay.Value, 2, MidpointRounding.AwayFromZero ) : priced.Total;
+                if ( !PaymentRules.IsAllowed( amount, payments ) )
+                {
+                    result.CartChanged = true;
+                    var minimumDue = PaymentRules.MinimumDue( payments );
+                    return Stop( cart, ChargeOutcome.NotAttempted, result,
+                        minimumDue < priced.Total
+                            ? $"The amount to pay now must be between {minimumDue.FormatAsCurrency()} and {priced.Total.FormatAsCurrency()}. Please review it and try again."
+                            : $"This cart must be paid in full ({priced.Total.FormatAsCurrency()}). Please review it and try again.",
+                        $"Amount refused: shopper asked to pay {amount:0.00}; minimum {minimumDue:0.00}, total {priced.Total:0.00}." );
+                }
+
+                allocation = PaymentRules.Allocate( amount, payments );
+                result.Total = amount;
+                result.BalanceDue = priced.Total - amount;
 
                 // The signed documents, rendered and checked now: once the card is charged the
                 // registrations must save, so nothing that can fail (the document's Lava, a value
@@ -399,7 +427,7 @@ namespace org.secc.RegistrationCart.Services
                     return $"{l.RegistrantName} — {l.OfferingTitle}: {l.VariantName}{date}{( l.IsWaitList ? " (wait list)" : "" )}";
                 } ).ToList();
 
-                if ( priced.Total > 0m )
+                if ( amount > 0m )
                 {
                     if ( financialGateway == null )
                     {
@@ -420,7 +448,7 @@ namespace org.secc.RegistrationCart.Services
                     paymentInfo = new ReferencePaymentInfo
                     {
                         ReferenceNumber = gatewayToken,
-                        Amount = priced.Total,
+                        Amount = amount,
                         Description = Summary( priced ),
                         FirstName = payer.FirstName,
                         LastName = payer.LastName,
@@ -443,7 +471,7 @@ namespace org.secc.RegistrationCart.Services
 
             // ---- 1. Charge -------------------------------------------------------
             FinancialTransaction transaction = null;
-            if ( priced.Total > 0m )
+            if ( amount > 0m )
             {
                 // The customer record an Obsidian-hosted gateway wants before a tokenized charge.
                 // It charges nothing, so whatever goes wrong here hands the cart back.
@@ -522,7 +550,7 @@ namespace org.secc.RegistrationCart.Services
                 {
                     _rockContext.WrapTransaction( () =>
                     {
-                        paymentDetails = SavePayment( transaction, cart, payer, priced, financialGateway, gateway, paymentInfo, batchNamePrefix );
+                        paymentDetails = SavePayment( transaction, cart, payer, priced, allocation, financialGateway, gateway, paymentInfo, batchNamePrefix );
                         cart.FinancialTransactionId = transaction.Id;
                         _rockContext.SaveChanges();
                     } );
@@ -532,7 +560,7 @@ namespace org.secc.RegistrationCart.Services
                 catch ( Exception ex )
                 {
                     ExceptionLogService.LogException( new Exception( $"Registration Cart: payment {transaction.TransactionCode} succeeded for cart {cart.Id} but its record could not be saved in Rock.", ex ) );
-                    StopOnFreshContext( cart.Id, ChargeOutcome.Charged, $"Payment {transaction.TransactionCode} ({priced.Total:0.00}) succeeded but neither its record nor the registrations could be saved: {ex.Message}" );
+                    StopOnFreshContext( cart.Id, ChargeOutcome.Charged, $"Payment {transaction.TransactionCode} ({amount:0.00}) succeeded but neither its record nor the registrations could be saved: {ex.Message}" );
                     result.ErrorMessage = PaidButNotRegisteredMessage;
                     return result;
                 }
@@ -1064,7 +1092,7 @@ namespace org.secc.RegistrationCart.Services
         /// instance's account. Returns the details by line item id; they are tied to their
         /// registrations once those exist.
         /// </summary>
-        private Dictionary<int, FinancialTransactionDetail> SavePayment( FinancialTransaction transaction, Cart cart, Person payer, PricedCart priced,
+        private Dictionary<int, FinancialTransactionDetail> SavePayment( FinancialTransaction transaction, Cart cart, Person payer, PricedCart priced, IReadOnlyDictionary<int, decimal> allocation,
             FinancialGateway financialGateway, IGatewayComponent gateway, ReferencePaymentInfo paymentInfo, string batchNamePrefix )
         {
             var instanceService = new RegistrationInstanceService( _rockContext );
@@ -1091,12 +1119,11 @@ namespace org.secc.RegistrationCart.Services
             // Wait-listed campers pay nothing now; Rock bills them when they come off the list.
             foreach ( var line in cart.LineItems.Where( l => !l.IsWaitList ) )
             {
-                var pricedLine = priced.Lines.First( l => l.LineItemId == line.Id );
-                // Each line posts net of the discounts that applied to it, so an offering-scoped
-                // code only reduces that offering's account. The details add up to priced.Total;
-                // a line with nothing to pay (a free event may have no account) posts nothing.
-                var amount = pricedLine.LineTotal - priced.DiscountFor( line.Id );
-                if ( amount <= 0m )
+                // Each line posts what was paid toward it now: all it owes (net of its discount
+                // code, so a code only reduces its own offering's account) or its share of a
+                // deposit. The details add up to the charge; a line with nothing paid (a free
+                // event may have no account) posts nothing.
+                if ( !allocation.TryGetValue( line.Id, out var amount ) || amount <= 0m )
                 {
                     continue;
                 }

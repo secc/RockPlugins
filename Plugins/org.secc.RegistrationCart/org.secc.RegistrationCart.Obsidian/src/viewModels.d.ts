@@ -156,7 +156,11 @@ export type PricedCartBag = {
 
     itemCount: number;
 
+    defaultPayment: number;
+
     lines?: PricedLineBag[] | null;
+
+    minimumDue: number;
 
     subtotal: number;
 
@@ -182,7 +186,11 @@ export type PricedLineBag = {
 
     lineTotal: number;
 
+    minimumDue: number;
+
     offeringTitle?: string | null;
+
+    payOrder: number;
 
     problem?: string | null;
 
@@ -590,6 +598,8 @@ export type TokenizerSettingsBag = {
 };
 
 export type CheckoutRequestBag = {
+    amountToPay?: number | null;
+
     cartId?: number | null;
 
     expectedTotal: number;
@@ -599,6 +609,8 @@ export type CheckoutRequestBag = {
 
 export type CheckoutResultBag = {
     alreadyProcessed: boolean;
+
+    balanceDue: number;
 
     cart?: PricedCartBag | null;
 
