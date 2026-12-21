@@ -15,7 +15,7 @@
 
     The csproj PreBuildEvent and PostBuildEvent are turned off during the MSBuild call and
     run afterwards by this script, minus two kinds of line:
-      - copies into RockWeb\Plugins\org_secc. Those folders are symlinks into the main
+      - copies into RockWeb\Plugins\org_secc. Those folders are junctions (or symlinks) into the main
         checkout, so from a worktree the copy would write the worktree's block files into
         the main checkout.
       - copies into RockWeb\Themes. Themes are managed by hand.
@@ -318,7 +318,7 @@ foreach ($csproj in $targets) {
     )
     # SDK-style plugins (LinkList, Search) would otherwise deploy in the shared
     # CopyRockPluginToRockWeb target (Directory.Build.targets), and that target also copies
-    # org_secc\** into RockWeb\Plugins\org_secc - through the symlinks into the main
+    # org_secc\** into RockWeb\Plugins\org_secc - through the links into the main
     # checkout (see .DESCRIPTION). Always turn it off; the copy loop below deploys the
     # DLL/PDB and honors -NoCopy.
     $msArgs += '/p:CopyToRockWeb=false'
