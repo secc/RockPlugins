@@ -515,6 +515,34 @@ yet on either database; a read-only check shows its guard matches one row on eac
 
 Not fixed, and not Fluid: two openings posted on the same date each print twice in `Opportunities.lava` (the date list
 has one entry per job); `GroupHistoryTimeline.lava` and the signature-template comment from pass 16.
+## Pass 18 — the week to 2026-12-11 (`023_apply_prodpass12.sql` + 1 theme file)
+
+Production was still on *DotLiquid (with Fluid verification)*. A week of `ExceptionLog` rows left three
+database rows to change. Same script shape as the earlier passes; `004_rollback.sql` reverts them.
+
+| Row | Pattern | Fluid today | Change |
+|---|---|---|---|
+| HtmlContent 2324 (block 4651, `/sermons` page 1676) | `{% include '~~/Assets/Lava/Sermons/SermonParallax_07272023.lava' %}`; the file exists only in SECC2019 and the site uses SECC2024 | "File Load Failed" plus "Parse template failed" on every hit, about 160 a week | replace the include with a Lava comment |
+| AttributeValue 254074637 (WF type 723, action 8805 *Set Registration Time*) | `{{ 'Now' \| Date:'MM/dd/yyyy hh:mm tt' \| AsDateTime }}` prints a DateTime with no format | `12/7/2026 10:07:00 AM`; DotLiquid writes `2026-12-07 10:07:00 AM` | append `\| Date:'yyyy-MM-ddTHH:mm:ss'` |
+| AttributeValue 254074640 (WF type 723, action 8807 *Get Tomorrow At Midnight*) | `{{ 'Now' \| Date:'MM/dd/yyyy' \| DateAdd:1,'d' }}`, same | `12/8/2026 12:00:00 AM`; DotLiquid writes `2026-12-08 12:00:00 AM` | append `\| Date:'yyyy-MM-ddTHH:mm:ss'` |
+
+Page 1676 carries a Redirect block (7407: always, permanent, to `/watch`), so its hero never reaches a
+browser; block 4651 only renders on the way to the 301. That is why the include is commented out and not
+pointed at the SECC2024 `Sermons/SermonParallax.lava`, which would run a content channel query on every
+hit for output nobody sees. To show a hero again, set the block to that SECC2024 file.
+
+Both workflow templates feed Date Time attributes (`RegistrationTime`, `ExpireAt`). The stored string
+changes from `2026-12-07 10:07:00 AM` to `2026-12-07T10:07:00` on DotLiquid; both parse to the same value.
+
+Checked 2026-12-11: the three old strings match the live rows exactly, the script compiles on LocalDB
+(`SET NOEXEC ON`), and LavaProbe renders the new text identically on Fluid and RockLiquid.
+
+Pass 4 left the `PrimaryHeaderNav.lava` rows open. The fix is one new theme file:
+`SECC2019_Child_Invert/Assets/Lava/Site/PrimaryHeaderNav.lava`. The site-wide navigation block (6196)
+includes `~~/Assets/Lava/Site/PrimaryHeaderNav.lava`, and the in-app `/connect?theme=SECC2019_Child_Invert`
+view failed on it about 450 times a week. The new file is a Lava comment, so the in-app view still has no
+header. It was copied to both shares (`IIS_Rock16`, `IIS_IIS`) on 2026-12-11 and byte-compared; neither had the
+file before. `023` is not applied yet on either database.
 
 ## Behaviour changes to test before applying
 
@@ -614,4 +642,4 @@ GROUP BY LEFT(REPLACE(REPLACE(Description, CHAR(13), ' '), CHAR(10), ' '), 260)
 ORDER BY Cnt DESC;
 ```
 
-Last updated: 2026-11-03
+Last updated: 2026-12-11
