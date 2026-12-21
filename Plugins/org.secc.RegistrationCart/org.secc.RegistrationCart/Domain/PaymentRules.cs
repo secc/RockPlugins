@@ -26,8 +26,7 @@ namespace org.secc.RegistrationCart.Domain;
 /// <param name="AmountDue">The line's price after its discount code; zero on a wait-listed line.</param>
 /// <param name="MinimumInitialPayment">Rock's Minimum Initial Payment for the registration (null = pay in full).</param>
 /// <param name="DefaultPayment">Rock's Default Payment for the registration (null = the full amount).</param>
-/// <param name="EventStart">When the camp starts, when known: the earliest camp is paid down first.</param>
-public readonly record struct LinePayment(int LineItemId, decimal AmountDue, decimal? MinimumInitialPayment, decimal? DefaultPayment, DateTime? EventStart = null)
+public readonly record struct LinePayment(int LineItemId, decimal AmountDue, decimal? MinimumInitialPayment, decimal? DefaultPayment)
 {
     /// <summary>The least that must be paid for this line now: Rock's minimum, never more than the line owes.</summary>
     public decimal MinimumDue => PaymentRules.Cents(Math.Min(Owed, Math.Max(0m, MinimumInitialPayment ?? Owed)));
@@ -78,33 +77,43 @@ public static class PaymentRules
 
     /// <summary>
     /// Splits <paramref name="amount"/> across the lines. Every line gets its minimum first; what
-    /// is left pays lines down in full, the earliest camp first (lines with no date last, then in
-    /// the order they were added), so no camp is left owing while a later one is paid ahead.
+    /// is left is shared evenly between the lines that still owe something. A line never gets
+    /// more than it owes: what it cannot take is shared between the others. Cents that do not
+    /// divide evenly go one each to the lines added first.
     /// The amounts add up to <paramref name="amount"/>, which must be allowed
     /// (<see cref="IsAllowed"/>). Lines that get nothing are left out.
     /// </summary>
     public static IReadOnlyDictionary<int, decimal> Allocate(decimal amount, IEnumerable<LinePayment> lines)
     {
-        var list = lines.ToList();
+        var list = lines.OrderBy(l => l.LineItemId).ToList();
         if (!IsAllowed(amount, list))
             throw new ArgumentOutOfRangeException(nameof(amount), "The amount is less than the cart's minimum or more than its total.");
 
-        var paid = list.ToDictionary(l => l.LineItemId, l => l.MinimumDue);
-        var left = Cents(amount) - paid.Values.Sum();
+        // Whole cents, so the checkout page (which shows the split) can do the same sums exactly.
+        var paid = list.ToDictionary(l => l.LineItemId, l => ToCents(l.MinimumDue));
+        var owed = list.ToDictionary(l => l.LineItemId, l => ToCents(l.Owed));
+        var left = ToCents(amount) - paid.Values.Sum();
 
-        var byId = list.ToDictionary(l => l.LineItemId);
-        foreach (var lineItemId in PayOrder(list))
+        while (left > 0)
         {
-            if (left <= 0m)
+            var open = list.Select(l => l.LineItemId).Where(id => paid[id] < owed[id]).ToList();
+            var share = left / open.Count;
+            if (share == 0)
+            {
+                foreach (var id in open.Take((int)left))
+                    paid[id]++;
                 break;
+            }
 
-            var line = byId[lineItemId];
-            var more = Math.Min(left, line.Owed - paid[line.LineItemId]);
-            paid[line.LineItemId] += more;
-            left -= more;
+            foreach (var id in open)
+            {
+                var more = Math.Min(share, owed[id] - paid[id]);
+                paid[id] += more;
+                left -= more;
+            }
         }
 
-        return paid.Where(p => p.Value > 0m).ToDictionary(p => p.Key, p => p.Value);
+        return paid.Where(p => p.Value > 0).ToDictionary(p => p.Key, p => p.Value / 100m);
     }
 
     /// <summary>
@@ -115,13 +124,7 @@ public static class PaymentRules
         shown != null && shown.Count(p => p.Value != 0m) == allocation.Count
         && allocation.All(p => shown.TryGetValue(p.Key, out var amount) && amount == p.Value);
 
-    /// <summary>
-    /// The order lines are paid down in once each has its minimum: the earliest camp first, lines
-    /// with no date last, then the order they were added. The checkout page shows the split as
-    /// the shopper chooses an amount, so it is given this order rather than working it out again.
-    /// </summary>
-    public static IReadOnlyList<int> PayOrder(IEnumerable<LinePayment> lines) =>
-        lines.OrderBy(l => l.EventStart is null).ThenBy(l => l.EventStart).ThenBy(l => l.LineItemId).Select(l => l.LineItemId).ToList();
-
     internal static decimal Cents(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    private static long ToCents(decimal value) => (long)(Cents(value) * 100m);
 }

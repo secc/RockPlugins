@@ -61,7 +61,6 @@ namespace org.secc.RegistrationCart.Services
                 } )
                 .ToList()
                 .ToDictionary( i => i.Id );
-            var eventStarts = new CatalogService( _rockContext ).GetEventStarts( instanceIds );
             var instanceByLine = cart.LineItems.ToDictionary( l => l.Id, l => l.RegistrationInstanceId );
 
             var lines = new List<LinePayment>();
@@ -70,7 +69,6 @@ namespace org.secc.RegistrationCart.Services
                 var amountDue = line.LineTotal - priced.DiscountFor( line.LineItemId );
                 decimal? minimum = null;
                 decimal? defaultPayment = null;
-                System.DateTime? eventStart = null;
                 if ( instanceByLine.TryGetValue( line.LineItemId, out var instanceId ) )
                 {
                     if ( terms.TryGetValue( instanceId, out var term ) )
@@ -79,11 +77,9 @@ namespace org.secc.RegistrationCart.Services
                         minimum = onInstance ? term.InstanceMinimum : term.TemplateMinimum;
                         defaultPayment = onInstance ? term.InstanceDefault : term.TemplateDefault;
                     }
-
-                    eventStarts.TryGetValue( instanceId, out eventStart );
                 }
 
-                lines.Add( new LinePayment( line.LineItemId, amountDue, minimum, defaultPayment, eventStart ) );
+                lines.Add( new LinePayment( line.LineItemId, amountDue, minimum, defaultPayment ) );
             }
 
             return lines;

@@ -309,7 +309,7 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
   them; fee item limits), `PaymentRulesTests` (deposits: each line's minimum and default,
   the cart's minimum, which amounts are allowed, and the split across lines adding up to the
-  charge with the earliest camp paid first, changed splits and zero-dollar payments), `AnswerRulesTests` (when a stored answer
+  charge with the extra shared evenly, changed splits and zero-dollar payments), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
@@ -412,8 +412,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   lines' minimums, and the page offers *Pay the deposit*, *Pay in full* or another amount in
   between, starting on the sum of the default payments (as Rock's registration does). When
   every line must be paid in full the page shows no choice. What is paid is split so every line
-  gets its minimum first; anything more pays lines off in full, **earliest camp first** (event
-  start date; lines with no date last, then the order they were added). The checkout page
+  gets its minimum first; anything more is **shared evenly** between the lines that still owe
+  something (a line never gets more than it owes: the rest of its share goes to the others;
+  odd cents go to the lines added first). The checkout page
   shows the split per camper ("Paying today … · Balance …") as the amount is chosen. Before
   charging, checkout recalculates the split and asks the family to review any change, even
   when the cart total and minimum stay the same. If the minimum is zero, *Pay later* registers

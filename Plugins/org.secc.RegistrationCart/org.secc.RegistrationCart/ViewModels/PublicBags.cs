@@ -79,8 +79,6 @@ namespace org.secc.RegistrationCart.ViewModels
         public decimal DiscountAmount { get; set; }
         /// <summary>The least that must be paid for this line at checkout (its registration's minimum initial payment in Rock, never more than it owes). Set on the checkout page only.</summary>
         public decimal MinimumDue { get; set; }
-        /// <summary>Where this line comes when a part payment is split: once every line has its minimum, lines are paid off in this order (0 first; the earliest camp). Set on the checkout page only.</summary>
-        public int PayOrder { get; set; }
     }
 
     public class PricedAddOnBag

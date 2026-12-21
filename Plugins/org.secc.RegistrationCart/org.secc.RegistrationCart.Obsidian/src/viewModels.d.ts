@@ -190,8 +190,6 @@ export type PricedLineBag = {
 
     offeringTitle?: string | null;
 
-    payOrder: number;
-
     problem?: string | null;
 
     registrantId: number;

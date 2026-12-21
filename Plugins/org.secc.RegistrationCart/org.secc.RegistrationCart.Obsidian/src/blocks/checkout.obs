@@ -248,19 +248,31 @@
     });
 
     // How a part payment is split, as the server splits it (PaymentRules.Allocate): every line
-    // gets its minimum, then what is left pays lines off in payOrder (the earliest camp first).
+    // gets its minimum, then what is left is shared evenly between the lines that still owe
+    // something. Worked in whole cents, lines in the order they were added, as the server does.
     const owed = (line: PricedLineBag): number => Math.max(0, cents(line.lineTotal - line.discountAmount));
     const paidByLine = computed<Record<number, number>>(() => {
-        const lines = cart.value.lines ?? [];
+        const toCents = (value: number): number => Math.round(value * 100);
+        const lines = [...(cart.value.lines ?? [])].sort((a, b) => a.lineItemId - b.lineItemId);
         const paid: Record<number, number> = {};
-        for (const line of lines) paid[line.lineItemId] = cents(line.minimumDue ?? owed(line));
-        let left = cents(amountToPay.value - lines.reduce((sum, line) => sum + paid[line.lineItemId], 0));
-        for (const line of [...lines].sort((a, b) => a.payOrder - b.payOrder)) {
-            if (left <= 0) break;
-            const more = Math.min(left, cents(owed(line) - paid[line.lineItemId]));
-            paid[line.lineItemId] = cents(paid[line.lineItemId] + more);
-            left = cents(left - more);
+        const room: Record<number, number> = {};
+        for (const line of lines) {
+            paid[line.lineItemId] = toCents(line.minimumDue ?? owed(line));
+            room[line.lineItemId] = toCents(owed(line)) - paid[line.lineItemId];
         }
+        let left = toCents(amountToPay.value) - lines.reduce((sum, line) => sum + paid[line.lineItemId], 0);
+        while (left > 0) {
+            const open = lines.map(line => line.lineItemId).filter(id => room[id] > 0);
+            if (!open.length) break;
+            const share = Math.floor(left / open.length);
+            for (const id of share ? open : open.slice(0, left)) {
+                const more = Math.min(share || 1, room[id]);
+                paid[id] += more;
+                room[id] -= more;
+                left -= more;
+            }
+        }
+        for (const line of lines) paid[line.lineItemId] /= 100;
         return paid;
     });
     const paidToday = (line: PricedLineBag): number => paidByLine.value[line.lineItemId] ?? 0;

@@ -223,14 +223,10 @@ namespace org.secc.RegistrationCart.Blocks
             var payments = new CartPayments( RockContext ).Lines( cart, priced );
             bag.MinimumDue = Domain.PaymentRules.MinimumDue( payments );
             bag.DefaultPayment = Domain.PaymentRules.DefaultPayment( payments );
-            var payOrder = Domain.PaymentRules.PayOrder( payments )
-                .Select( ( id, index ) => new { id, index } )
-                .ToDictionary( p => p.id, p => p.index );
             var minimums = payments.ToDictionary( p => p.LineItemId, p => p.MinimumDue );
             foreach ( var line in bag.Lines )
             {
                 line.MinimumDue = minimums[line.LineItemId];
-                line.PayOrder = payOrder[line.LineItemId];
             }
             return bag;
         }

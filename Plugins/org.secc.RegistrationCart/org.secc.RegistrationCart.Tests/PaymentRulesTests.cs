@@ -23,13 +23,10 @@ namespace org.secc.RegistrationCart.Tests;
 
 public class PaymentRulesTests
 {
-    private static readonly DateTime June = new(2027, 6, 14);
-    private static readonly DateTime July = new(2027, 7, 12);
-
     // A family's cart: three campers, each camp with a $100 deposit.
-    private static readonly LinePayment Kids = new(1, 305m, 100m, 100m, July);
-    private static readonly LinePayment MiddleSchool = new(2, 320m, 100m, 100m, June);
-    private static readonly LinePayment HighSchool = new(3, 360m, 100m, 100m, null);
+    private static readonly LinePayment Kids = new(1, 305m, 100m, 100m);
+    private static readonly LinePayment MiddleSchool = new(2, 320m, 100m, 100m);
+    private static readonly LinePayment HighSchool = new(3, 360m, 100m, 100m);
     private static readonly LinePayment[] Family = { Kids, MiddleSchool, HighSchool };
 
     [Fact]
@@ -126,31 +123,45 @@ public class PaymentRulesTests
     }
 
     [Fact]
-    public void Extra_over_the_minimums_pays_the_earliest_camp_first()
+    public void Extra_over_the_minimums_is_shared_evenly()
     {
-        // 300 of minimums, then 220 more pays off the June camp, and 80 goes to July's.
+        // 300 of minimums, then 300 more: 100 each.
         var paid = PaymentRules.Allocate(600m, Family);
 
-        Assert.Equal(320m, paid[2]);
-        Assert.Equal(180m, paid[1]);
-        Assert.Equal(100m, paid[3]);   // no date: paid down last
+        Assert.Equal(200m, paid[1]);
+        Assert.Equal(200m, paid[2]);
+        Assert.Equal(200m, paid[3]);
     }
 
     [Fact]
-    public void Lines_with_the_same_date_are_paid_in_the_order_they_were_added()
+    public void Line_that_is_paid_off_passes_the_rest_of_its_share_to_the_others()
     {
-        var lines = new[] { new LinePayment(8, 200m, 50m, 50m, June), new LinePayment(7, 200m, 50m, 50m, June) };
+        // 660 over the minimums is 220 each, but the first camp only owes 205 more:
+        // its other 15 goes to the one camp still owing.
+        var paid = PaymentRules.Allocate(960m, Family);
 
-        var paid = PaymentRules.Allocate(250m, lines);
+        Assert.Equal(305m, paid[1]);
+        Assert.Equal(320m, paid[2]);
+        Assert.Equal(335m, paid[3]);
+    }
 
-        Assert.Equal(200m, paid[7]);
-        Assert.Equal(50m, paid[8]);
+    [Fact]
+    public void Cents_that_do_not_divide_go_to_the_lines_added_first()
+    {
+        var lines = new[] { new LinePayment(8, 200m, 50m, 50m), new LinePayment(7, 200m, 50m, 50m), new LinePayment(9, 200m, 50m, 50m) };
+
+        var paid = PaymentRules.Allocate(150.02m, lines);
+
+        Assert.Equal(50.01m, paid[7]);
+        Assert.Equal(50.01m, paid[8]);
+        Assert.Equal(50m, paid[9]);
     }
 
     [Theory]
     [InlineData(300)]
     [InlineData(300.01)]
     [InlineData(457.33)]
+    [InlineData(960)]
     [InlineData(984.99)]
     [InlineData(985)]
     public void Allocation_adds_up_to_the_amount_and_respects_each_line(decimal amount)
@@ -165,11 +176,12 @@ public class PaymentRulesTests
     }
 
     [Fact]
-    public void Changed_event_order_requires_review_even_when_the_total_and_minimum_are_unchanged()
+    public void Changed_minimum_requires_review_even_when_the_total_and_minimum_are_unchanged()
     {
         var shown = PaymentRules.Allocate(600m, Family);
-        var rescheduled = new[] { Kids with { EventStart = June.AddDays(-1) }, MiddleSchool, HighSchool };
-        var current = PaymentRules.Allocate(600m, rescheduled);
+        // The same total and cart minimum, with the deposits moved between two camps.
+        var changed = new[] { Kids with { MinimumInitialPayment = 250m }, MiddleSchool with { MinimumInitialPayment = 0m, DefaultPayment = 0m }, HighSchool with { MinimumInitialPayment = 50m } };
+        var current = PaymentRules.Allocate(600m, changed);
 
         Assert.False(PaymentRules.MatchesAllocation(shown, current));
         Assert.True(PaymentRules.MatchesAllocation(current, current));
@@ -200,15 +212,9 @@ public class PaymentRulesTests
     }
 
     [Fact]
-    public void Pay_order_is_earliest_camp_first_then_undated_lines()
-    {
-        Assert.Equal(new[] { 2, 1, 3 }, PaymentRules.PayOrder(Family));
-    }
-
-    [Fact]
     public void Lines_that_get_nothing_are_left_out()
     {
-        var lines = new[] { Kids, new LinePayment(9, 0m, 100m, 100m, June) };   // 9 is on the wait list
+        var lines = new[] { Kids, new LinePayment(9, 0m, 100m, 100m) };   // 9 is on the wait list
 
         var paid = PaymentRules.Allocate(100m, lines);
 
