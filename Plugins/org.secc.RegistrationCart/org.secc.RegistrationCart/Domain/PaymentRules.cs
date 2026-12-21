@@ -108,6 +108,14 @@ public static class PaymentRules
     }
 
     /// <summary>
+    /// Whether the partial payment still goes to the registrations the shopper saw. The page
+    /// includes zero shares (e.g. wait-listed campers), which have no payment detail in Rock.
+    /// </summary>
+    public static bool MatchesAllocation(IReadOnlyDictionary<int, decimal>? shown, IReadOnlyDictionary<int, decimal> allocation) =>
+        shown != null && shown.Count(p => p.Value != 0m) == allocation.Count
+        && allocation.All(p => shown.TryGetValue(p.Key, out var amount) && amount == p.Value);
+
+    /// <summary>
     /// The order lines are paid down in once each has its minimum: the earliest camp first, lines
     /// with no date last, then the order they were added. The checkout page shows the split as
     /// the shopper chooses an amount, so it is given this order rather than working it out again.

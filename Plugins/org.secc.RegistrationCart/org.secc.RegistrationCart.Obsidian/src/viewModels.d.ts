@@ -602,6 +602,8 @@ export type CheckoutRequestBag = {
 
     cartId?: number | null;
 
+    expectedAllocation?: Record<number, number> | null;
+
     expectedTotal: number;
 
     gatewayToken?: string | null;

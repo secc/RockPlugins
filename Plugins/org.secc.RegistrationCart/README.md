@@ -309,7 +309,7 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
   them; fee item limits), `PaymentRulesTests` (deposits: each line's minimum and default,
   the cart's minimum, which amounts are allowed, and the split across lines adding up to the
-  charge with the earliest camp paid first), `AnswerRulesTests` (when a stored answer
+  charge with the earliest camp paid first, changed splits and zero-dollar payments), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
@@ -414,10 +414,14 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   every line must be paid in full the page shows no choice. What is paid is split so every line
   gets its minimum first; anything more pays lines off in full, **earliest camp first** (event
   start date; lines with no date last, then the order they were added). The checkout page
-  shows the split per camper ("Paying today … · Balance …") as the amount is chosen. Each registration is
-  saved with its full cost, so Rock shows the rest as its balance due, and the family pays it
-  where they pay any Rock registration balance. Wait-listed lines owe nothing now and get
-  nothing. Scheduled payment plans are not part of this.
+  shows the split per camper ("Paying today … · Balance …") as the amount is chosen. Before
+  charging, checkout recalculates the split and asks the family to review any change, even
+  when the cart total and minimum stay the same. If the minimum is zero, *Pay later* registers
+  the campers without a card or a gateway. Each registration keeps its full cost. Rock shows
+  the remaining balance, which the family can pay through the usual registration payment page.
+  Wait-listed lines owe nothing now and get nothing. Scheduled payment plans are not part of this.
+  The checkout page waits up to one minute for the card form to return a token. This timeout
+  ends when the token arrives and never interrupts a charge in progress.
 - **Fee item limits:** Rock's fee item *Maximum Usage* (per instance) is enforced: sold-out items
   show "(none remaining)", can't be added, and a required fee whose items are all sold out stops
   being required, as in Rock.
@@ -516,4 +520,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-19
+Last updated: 2026-12-21

@@ -462,6 +462,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public decimal ExpectedTotal { get; set; }
         /// <summary>What the shopper chose to pay now, when less than the total (a deposit); null pays the total. Checkout is refused if it is under the cart's minimum or over its total.</summary>
         public decimal? AmountToPay { get; set; }
+        /// <summary>Partial payment shown for each cart line, checked against the server's allocation before charging.</summary>
+        public Dictionary<int, decimal> ExpectedAllocation { get; set; }
         /// <summary>The cart the shopper was shown (<see cref="PricedCartBag.CartId"/>). Checkout is refused if their open cart is another one.</summary>
         public int? CartId { get; set; }
     }

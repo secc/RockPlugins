@@ -14,6 +14,7 @@
 //
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using org.secc.RegistrationCart.Domain;
 using Xunit;
@@ -161,6 +162,41 @@ public class PaymentRulesTests
         {
             Assert.InRange(paid[line.LineItemId], line.MinimumDue, line.Owed);
         });
+    }
+
+    [Fact]
+    public void Changed_event_order_requires_review_even_when_the_total_and_minimum_are_unchanged()
+    {
+        var shown = PaymentRules.Allocate(600m, Family);
+        var rescheduled = new[] { Kids with { EventStart = June.AddDays(-1) }, MiddleSchool, HighSchool };
+        var current = PaymentRules.Allocate(600m, rescheduled);
+
+        Assert.False(PaymentRules.MatchesAllocation(shown, current));
+        Assert.True(PaymentRules.MatchesAllocation(current, current));
+        Assert.False(PaymentRules.MatchesAllocation(null, current));
+    }
+
+    [Fact]
+    public void Split_preview_includes_zero_shares_but_only_paying_lines_get_details()
+    {
+        var lines = new[] { Kids, new LinePayment(2, 50m, 0m, 0m), new LinePayment(3, 0m, 100m, 100m) };
+        var paid = PaymentRules.Allocate(100m, lines);
+        var shown = new Dictionary<int, decimal> { [1] = 100m, [2] = 0m, [3] = 0m };
+
+        Assert.True(PaymentRules.MatchesAllocation(shown, paid));
+        shown[2] = 0.01m;
+        Assert.False(PaymentRules.MatchesAllocation(shown, paid));
+    }
+
+    [Fact]
+    public void Pay_later_leaves_the_full_balance_without_any_payment_details()
+    {
+        var lines = new[] { new LinePayment(1, 305m, 0m, 0m) };
+
+        Assert.True(PaymentRules.AllowsPartialPayment(lines));
+        Assert.True(PaymentRules.IsAllowed(0m, lines));
+        Assert.Empty(PaymentRules.Allocate(0m, lines));
+        Assert.False(PaymentRules.IsAllowed(-0.01m, lines));
     }
 
     [Fact]

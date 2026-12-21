@@ -105,16 +105,16 @@
                                 <span class="rc-option-main"><b>Pay in full</b><span>Nothing more to pay later.</span></span>
                                 <span class="rc-option-price">{{ money(cart.total) }}</span>
                             </label>
-                            <label :class="['rc-option', { 'rc-option-selected': payChoice === 'other' }]">
-                                <input type="radio" name="rc-pay-choice" value="other" v-model="payChoice" :disabled="isPlacing" />
-                                <span class="rc-option-main"><b>Pay another amount</b><span>Between {{ money(cart.minimumDue) }} and {{ money(cart.total) }}.</span></span>
-                                <span class="rc-input-row"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="rc-input" style="width: 110px;" aria-label="Amount to pay today" v-model="otherAmount" :disabled="isPlacing" @focus="payChoice = 'other'" /></span>
-                            </label>
+                            <div :class="['rc-option', { 'rc-option-selected': payChoice === 'other' }]">
+                                <input id="rc-pay-other" type="radio" name="rc-pay-choice" value="other" v-model="payChoice" :disabled="isPlacing" />
+                                <label for="rc-pay-other" class="rc-option-main"><b>Pay another amount</b><span>Between {{ money(cart.minimumDue) }} and {{ money(cart.total) }}.</span></label>
+                                <span class="rc-input-row rc-option-price"><span aria-hidden="true">$</span><input type="text" inputmode="decimal" class="rc-input" style="width: 110px;" aria-label="Amount to pay today" v-model="otherAmount" :disabled="isPlacing" @focus="payChoice = 'other'" /></span>
+                            </div>
                         </div>
                         <p v-if="amountError" class="rc-error" role="alert" style="margin-top: 10px;">{{ amountError }}</p>
                     </section>
 
-                    <section v-if="!problems.length && needsCard" class="rc-panel">
+                    <section v-if="!problems.length && needsCard" :key="cardFormVersion" class="rc-panel">
                         <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 14px;">
                             <span class="rc-eyebrow">Card details</span>
                             <span v-if="config.payerName" class="rc-small rc-muted">Paying as {{ config.payerName }}<span v-if="config.payerEmail"> · receipt to {{ config.payerEmail }}</span></span>
@@ -142,7 +142,7 @@
                     </dl>
                     <p v-if="paymentError" class="rc-error" role="alert">{{ paymentError }}</p>
                     <button type="button" class="rc-btn rc-btn-primary rc-btn-block" :disabled="!canPay" @click="placeOrder">
-                        {{ isPlacing ? "Processing…" : (amountToPay > 0 ? `Pay ${money(amountToPay)}` : "Complete registration") }}
+                        {{ payButtonText }}
                     </button>
                 </aside>
             </div>
@@ -151,7 +151,7 @@
 </template>
 
 <script setup lang="ts">
-    import { computed, ref, watch } from "vue";
+    import { computed, onBeforeUnmount, ref, watch } from "vue";
     import GatewayControl from "@Obsidian/Controls/gatewayControl.obs";
     import LoadingIndicator from "@Obsidian/Controls/loadingIndicator.obs";
     import NotificationBox from "@Obsidian/Controls/notificationBox.obs";
@@ -183,7 +183,8 @@
     const gatewayControlModel = computed<GatewayControlBag | null>(() => config.gatewayControl ?? null);
 
     const tokenizerRef = ref<InstanceType<typeof TokenizerControl> | null>(null);
-    const isPlacing = ref(false);
+    const stage = ref<"idle" | "tokenizing" | "submitting">("idle");
+    const isPlacing = computed(() => stage.value !== "idle");
     const paymentError = ref("");
     const gatewayErrorMessage = ref("");
     const gatewayValidationFields = ref<FormError[]>([]);
@@ -224,11 +225,12 @@
 
     offerDefaultPayment();
     // The cart can come back changed (a camper moved onto the wait list): offer again for the new amounts.
-    watch(() => [cart.value.total, cart.value.minimumDue, cart.value.defaultPayment], offerDefaultPayment);
+    watch([() => cart.value.total, () => cart.value.minimumDue, () => cart.value.defaultPayment], offerDefaultPayment);
 
     const otherAmountValue = computed<number>(() => {
-        const text = otherAmount.value.replace(/[$,\s]/g, "");
-        return /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : NaN;
+        // Validate grouping before stripping it so "10,50" cannot turn into a $1,050 charge.
+        const text = otherAmount.value.trim().replace(/^\$\s*/, "");
+        return /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text) ? Number(text.replace(/,/g, "")) : NaN;
     });
 
     const amountError = computed<string>(() => {
@@ -267,6 +269,12 @@
     // The card form stays while another amount is being typed: taking it away would lose what was entered.
     const needsCard = computed<boolean>(() => amountError.value !== "" || amountToPay.value > 0);
 
+    const payButtonText = computed<string>(() => {
+        if (isPlacing.value) return "Processing…";
+        if (amountError.value) return "Enter a valid amount";
+        return amountToPay.value > 0 ? `Pay ${money(amountToPay.value)}` : "Complete registration";
+    });
+
     const canPay = computed<boolean>(() => {
         if (isPlacing.value || problems.value.length > 0 || !cart.value.lines?.length) return false;
         if (amountError.value) return false;
@@ -278,26 +286,71 @@
         return (line.addOns ?? []).filter(a => a.price > 0).map(a => a.name ?? "");
     }
 
+    // A hosted control can throw or ignore submit while loading. Only time out the wait
+    // for a token. Once the block action starts, it may already have charged the card.
+    const cardFormVersion = ref(0);
+    let tokenTimeout: number | undefined;
+    onBeforeUnmount(() => window.clearTimeout(tokenTimeout));
+
     function placeOrder(): void {
+        if (!canPay.value) return;
         paymentError.value = "";
         gatewayErrorMessage.value = "";
         gatewayValidationFields.value = [];
-        isPlacing.value = true;
         if (amountToPay.value <= 0) { void processCheckout(""); return; }
-        if (gatewayControlModel.value) submitPayment();
-        else if (tokenizerRef.value) tokenizerRef.value.submit();
-        else { isPlacing.value = false; paymentError.value = "The payment form is not available."; }
+
+        stage.value = "tokenizing";
+        const unavailable = "The payment form did not respond. Please check your card details and try again.";
+        tokenTimeout = window.setTimeout(() => {
+            // Discard this form so a late token cannot be used by a subsequent attempt.
+            cardFormVersion.value++;
+            onGatewayError(unavailable);
+        }, 60000);
+        try {
+            if (gatewayControlModel.value) submitPayment();
+            else if (tokenizerRef.value) tokenizerRef.value.submit();
+            else onGatewayError(unavailable);
+        }
+        catch {
+            onGatewayError(unavailable);
+        }
     }
 
-    function onGatewayToken(token: string): void { void processCheckout(token); }
-    function onGatewayError(message: string): void { isPlacing.value = false; gatewayErrorMessage.value = message; paymentError.value = message; }
-    function onGatewayValidation(invalidFields: FormError[]): void { isPlacing.value = false; gatewayValidationFields.value = invalidFields; }
+    function onGatewayToken(token: string): void {
+        if (stage.value !== "tokenizing") return;
+        window.clearTimeout(tokenTimeout);
+        void processCheckout(token);
+    }
+
+    function onGatewayError(message: string): void {
+        if (stage.value === "submitting") return;
+        window.clearTimeout(tokenTimeout);
+        stage.value = "idle";
+        gatewayErrorMessage.value = message;
+        paymentError.value = message;
+    }
+
+    function onGatewayValidation(invalidFields: FormError[]): void {
+        if (stage.value === "submitting") return;
+        gatewayValidationFields.value = invalidFields;
+        if (invalidFields.length) {
+            window.clearTimeout(tokenTimeout);
+            stage.value = "idle";
+        }
+    }
 
     async function processCheckout(gatewayToken: string): Promise<void> {
+        stage.value = "submitting";
         let succeeded = false;
         try {
             dispatchPaymentEvent({ type: "submitting" });
-            const request: CheckoutRequestBag = { gatewayToken, expectedTotal: cart.value.total, amountToPay: allowsDeposit.value ? amountToPay.value : null, cartId: cart.value.cartId };
+            const request: CheckoutRequestBag = {
+                gatewayToken,
+                expectedTotal: cart.value.total,
+                amountToPay: allowsDeposit.value ? amountToPay.value : null,
+                expectedAllocation: showSplit.value ? paidByLine.value : null,
+                cartId: cart.value.cartId
+            };
             const result = await invokeBlockAction<CheckoutResultBag>("ProcessCheckout", { request });
             if (!result.isSuccess || !result.data) { paymentError.value = result.errorMessage || "Something went wrong. Please contact the office before trying again."; return; }
             const data = result.data;
@@ -312,8 +365,11 @@
             else if (data.isDeclined) paymentError.value = `Payment declined: ${data.errorMessage ?? "please try a different card."}`;
             else paymentError.value = data.errorMessage || "Something went wrong.";
         }
+        catch {
+            paymentError.value = "We could not confirm your checkout. Please contact the office before trying again.";
+        }
         finally {
-            isPlacing.value = false;
+            stage.value = "idle";
             // A token is single use: anything but success needs the gateway's form reset.
             if (succeeded) dispatchPaymentEvent({ type: "success" });
             else dispatchPaymentEvent({ type: "failure", errorMessage: paymentError.value });

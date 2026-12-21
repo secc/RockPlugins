@@ -279,7 +279,9 @@ namespace org.secc.RegistrationCart.Services
         /// <param name="amountToPay">What the shopper chose to pay now, when less than the total (a
         /// deposit); null pays the total. Refused when it is under the cart's minimum
         /// (<see cref="PaymentRules.MinimumDue"/>) or over its total.</param>
-        public Result Process( int cartId, decimal expectedTotal, decimal? amountToPay, Person payer, FinancialGateway financialGateway, string gatewayToken, string batchNamePrefix )
+        /// <param name="expectedAllocation">The split shown for a partial payment. Never used to set the charge.</param>
+        public Result Process( int cartId, decimal expectedTotal, decimal? amountToPay, IReadOnlyDictionary<int, decimal> expectedAllocation,
+            Person payer, FinancialGateway financialGateway, string gatewayToken, string batchNamePrefix )
         {
             if ( _rockContext.ChangeTracker.Entries<Cart>().Any( e => e.Entity.Id == cartId ) )
             {
@@ -389,7 +391,7 @@ namespace org.secc.RegistrationCart.Services
                 // which each registration's minimum initial payment in Rock must allow. The terms
                 // are read now, so a minimum staff raised since the page loaded is honoured.
                 var payments = new CartPayments( _rockContext ).Lines( cart, priced );
-                amount = amountToPay.HasValue ? Math.Round( amountToPay.Value, 2, MidpointRounding.AwayFromZero ) : priced.Total;
+                amount = amountToPay.HasValue ? PaymentRules.Cents( amountToPay.Value ) : priced.Total;
                 if ( !PaymentRules.IsAllowed( amount, payments ) )
                 {
                     result.CartChanged = true;
@@ -402,6 +404,15 @@ namespace org.secc.RegistrationCart.Services
                 }
 
                 allocation = PaymentRules.Allocate( amount, payments );
+                // Dates or minimums can change the split without changing the total or making the
+                // amount invalid. Never redirect a payment without showing the family the new split.
+                if ( amount < priced.Total && !PaymentRules.MatchesAllocation( expectedAllocation, allocation ) )
+                {
+                    result.CartChanged = true;
+                    return Stop( cart, ChargeOutcome.NotAttempted, result,
+                        "How your payment is split between registrations has changed. Please review it and try again." );
+                }
+
                 result.Total = amount;
                 result.BalanceDue = priced.Total - amount;
 
@@ -852,6 +863,13 @@ namespace org.secc.RegistrationCart.Services
                     result.Success = state.LastCheckoutError.IsNullOrWhiteSpace();
                     result.TransactionId = state.FinancialTransactionId;
                     result.Total = state.Total ?? 0m;
+                    if ( result.Success )
+                    {
+                        // Rebuild the original total from the checked-out cart's price snapshots.
+                        var cart = CartManager.CartGraph( new CartService( _rockContext ).Queryable().AsNoTracking() )
+                            .FirstOrDefault( c => c.Id == cartId );
+                        result.BalanceDue = Math.Max( 0m, CartPricing.Price( cart ).Total - result.Total );
+                    }
                     result.ErrorMessage = result.Success ? null : PaidButNotRegisteredMessage;
                     break;
 

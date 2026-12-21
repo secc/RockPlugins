@@ -129,14 +129,14 @@ namespace org.secc.RegistrationCart.Blocks
                     {
                         box.Tokenizer = tokenizer;
                     }
-                    else if ( box.Cart.Total > 0m )
+                    else if ( box.Cart.MinimumDue > 0m )
                     {
-                        // Only something to pay needs the payment form (a free cart checks out without one).
+                        // A family that can pay later can still register without a payment form.
                         box.Problems.Add( "The payment gateway does not provide a hosted payment form and the tokenizer settings on this block (script URL, gateway URL and public key) are not all set." );
                     }
                 }
             }
-            else if ( box.Cart.Total > 0m )
+            else if ( box.Cart.MinimumDue > 0m )
             {
                 box.Problems.Add( "No payment gateway is configured on this block." );
             }
@@ -184,7 +184,8 @@ namespace org.secc.RegistrationCart.Blocks
                 AppRoot = RequestContext.RootUrlPath.EnsureTrailingForwardslash(),
                 ThemeRoot = RequestContext.RootUrlPath + RequestContext.ResolveRockUrl( "~~/" )
             };
-            var result = processor.Process( cartId.Value, request.ExpectedTotal, request.AmountToPay, person, GetFinancialGateway(), request.GatewayToken, GetAttributeValue( AttributeKey.BatchNamePrefix ) );
+            var result = processor.Process( cartId.Value, request.ExpectedTotal, request.AmountToPay, request.ExpectedAllocation,
+                person, GetFinancialGateway(), request.GatewayToken, GetAttributeValue( AttributeKey.BatchNamePrefix ) );
 
             var bag = new CheckoutResultBag
             {
@@ -222,12 +223,14 @@ namespace org.secc.RegistrationCart.Blocks
             var payments = new CartPayments( RockContext ).Lines( cart, priced );
             bag.MinimumDue = Domain.PaymentRules.MinimumDue( payments );
             bag.DefaultPayment = Domain.PaymentRules.DefaultPayment( payments );
-            var payOrder = Domain.PaymentRules.PayOrder( payments );
+            var payOrder = Domain.PaymentRules.PayOrder( payments )
+                .Select( ( id, index ) => new { id, index } )
+                .ToDictionary( p => p.id, p => p.index );
             var minimums = payments.ToDictionary( p => p.LineItemId, p => p.MinimumDue );
             foreach ( var line in bag.Lines )
             {
-                line.MinimumDue = minimums.TryGetValue( line.LineItemId, out var minimum ) ? minimum : 0m;
-                line.PayOrder = payOrder.ToList().IndexOf( line.LineItemId );
+                line.MinimumDue = minimums[line.LineItemId];
+                line.PayOrder = payOrder[line.LineItemId];
             }
             return bag;
         }
