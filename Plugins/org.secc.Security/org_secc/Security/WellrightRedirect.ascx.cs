@@ -26,6 +26,7 @@ using Rock;
 using Rock.Attribute;
 using Rock.Data;
 using Rock.Model;
+using Rock.Security;
 
 namespace RockWeb.Plugins.org_secc.Security
 {
@@ -51,9 +52,10 @@ namespace RockWeb.Plugins.org_secc.Security
         "Certificate in pfx format to encryt the data with.",
         key: AttributeKey.CertificateFile )]
 
-    [TextField( "Certificate Password",
+    [EncryptedTextField( "Certificate Password",
         Description = "The password for the certificate",
-        Key = AttributeKey.CertificatePassword )]
+        Key = AttributeKey.CertificatePassword,
+        IsPassword = true )]
 
 
     [IntegerField( "Days Valid",
@@ -145,7 +147,7 @@ namespace RockWeb.Plugins.org_secc.Security
             // certificate removes its temporary key container.
             using ( X509Certificate2 signingCert = new X509Certificate2(
                 binaryData,
-                GetAttributeValue( AttributeKey.CertificatePassword ),
+                Encryption.DecryptString( GetAttributeValue( AttributeKey.CertificatePassword ) ),
                 X509KeyStorageFlags.Exportable | X509KeyStorageFlags.MachineKeySet ) )
             {
                 return SAML20Assertion.CreateSAML20Response(
