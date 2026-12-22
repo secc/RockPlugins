@@ -182,7 +182,7 @@ namespace org.secc.Rest.Tests
 
             protected override bool Authorized( ISecured entity, string action, Person person ) => _caller.Authorized( entity, action, person );
 
-            protected override IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate )
+            protected override IHttpActionResult GroupAttendanceResult( Group group, DateTime occurrenceDate, bool includeCheckedIn )
             {
                 AttendanceCalls++;
                 Assert.Same( _caller.Group, group );
