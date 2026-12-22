@@ -12,6 +12,7 @@ using Rock;
 using Rock.Attribute;
 using Rock.Data;
 using Rock.Model;
+using Rock.Security;
 using Rock.Web.UI;
 using Rock.Web.UI.Controls;
 
@@ -28,7 +29,7 @@ namespace RockWeb.Plugins.org_secc.Security
     [GroupTypeGroupField( "Check In Group", "The group online campus guests should check into. Your checkin in grouptype will need 'Display Options > Show in Group Lists' enabled", "Check In Group", true, order: 11 )]
     [CampusField( "Online Campus Location", "The campus people will be checked into", true, "", "", 12 )]
     [SchedulesField( "Online Campus Schedules", "The schedules church online is available for", true, order: 13 )]
-    [TextField( "Church Online SSO Key", "Your SSO key from church online", true, isPassword: true, key: "SSOKey", order: 14 )]
+    [EncryptedTextField( "Church Online SSO Key", "Your SSO key from church online", true, key: "SSOKey", order: 14, IsPassword = true )]
     public partial class ChurchOnlineRedirect : RockBlock
     {
         #region Base Control Methods
@@ -91,7 +92,7 @@ namespace RockWeb.Plugins.org_secc.Security
         }
         private void AuthChurchOnline( Person person )
         {
-            var ssoKey = GetAttributeValue( "SSOKey" );
+            var ssoKey = Encryption.DecryptString( GetAttributeValue( "SSOKey" ) );
             var multipass = BuildMultipass( person );
             var json = JsonConvert.SerializeObject( multipass );
             if ( !string.IsNullOrWhiteSpace( json ) && !string.IsNullOrWhiteSpace( ssoKey ) )

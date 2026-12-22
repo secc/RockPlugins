@@ -81,7 +81,7 @@ documenting* — they are starting points, not a completed audit.
 |--------|------|--------------|
 | [Authentication](./org.secc.Authentication/README.md) | deep | A passwordless SMS one-time-code authentication provider for Rock — texts a 6-digit code to a person's mobile number and logs them in with it. |
 | [OAuth](./org.secc.OAuth/README.md) | deep | A self-hosted OAuth 2.0 authorization server for Rock — issues tokens against Rock `UserLogin` credentials, with admin-managed clients/scopes and profile REST endpoints. |
-| [Security](./org.secc.Security/README.md) | deep | A grab-bag of SECC security/identity Rock blocks — Wi-Fi captive portals, SAML/SSO redirects (WellRight, Church Online), PIN management, self-service account blocks — plus a reusable SAML 2.0 assertion library. |
+| [Security](./org.secc.Security/README.md) | deep | A grab-bag of SECC security/identity Rock blocks — SAML/SSO redirects (WellRight, Church Online), PIN management, self-service account blocks — plus a reusable SAML 2.0 assertion library. |
 | [Search](./org.secc.Search/README.md) | standard | Custom Rock person-search components (address, DOB, envelope) plus admin blocks for person, bulk, and Apple Pass lookups. |
 
 ## Reporting & Monitoring
