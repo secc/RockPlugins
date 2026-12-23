@@ -18,6 +18,7 @@ using System.Net.Http;
 using System.Web.Http;
 using System.Web.Http.Results;
 using org.secc.Rest.Controllers;
+using Rock.Data;
 using Rock.Model;
 using Rock.Rest.Filters;
 using Rock.Security;
@@ -37,6 +38,8 @@ namespace org.secc.Rest.Tests
         /// <summary>A group with a fixed answer that records what it was asked.</summary>
         private class TestGroup : Group
         {
+            public System.Action OnCheck { get; set; }
+
             public bool CanView { get; set; }
 
             public string AskedAction { get; private set; }
@@ -45,9 +48,25 @@ namespace org.secc.Rest.Tests
 
             public override bool IsAuthorized( string action, Person person )
             {
+                OnCheck?.Invoke();
                 AskedAction = action;
                 AskedPerson = person;
                 return CanView;
+            }
+        }
+
+        private class TestContext : RockContext
+        {
+            public TestContext() : base( "name=UnusedByTheseTests" )
+            {
+            }
+
+            public bool Disposed { get; private set; }
+
+            protected override void Dispose( bool disposing )
+            {
+                Disposed = true;
+                base.Dispose( disposing );
             }
         }
 
@@ -68,14 +87,23 @@ namespace org.secc.Rest.Tests
 
             protected override Person GetPerson() => _person;
 
+            public TestContext RecordContext { get; private set; }
+
+            protected override RockContext CreateRockContext()
+            {
+                RecordContext = new TestContext();
+                return RecordContext;
+            }
+
             // Unsupported types still go to the real method, which answers without the database.
-            protected override List<ISecured> LoadRecords( string entityType, List<int> ids )
+            protected override List<ISecured> LoadRecords( RockContext rockContext, string entityType, List<int> ids )
             {
                 if ( entityType != "Group" )
                 {
-                    return base.LoadRecords( entityType, ids );
+                    return base.LoadRecords( rockContext, entityType, ids );
                 }
 
+                Assert.Same( RecordContext, rockContext );
                 Loaded = true;
                 return _groups.Where( g => ids.Contains( g.Id ) ).Cast<ISecured>().ToList();
             }
@@ -96,6 +124,17 @@ namespace org.secc.Rest.Tests
             var result = new TestController( Caller, visible, hidden, alsoVisible ).GetViewableIds( "Group", "3,2,1" );
 
             Assert.Equal( new[] { 1, 3 }, ViewableIds( result ) );
+        }
+
+        [Fact]
+        public void KeepsContextOpenThroughAuthorizationThenDisposesIt()
+        {
+            var group = new TestGroup { Id = 1, CanView = true };
+            var controller = new TestController( Caller, group );
+            group.OnCheck = () => Assert.False( controller.RecordContext.Disposed );
+
+            Assert.Single( ViewableIds( controller.GetViewableIds( "Group", "1" ) ) );
+            Assert.True( controller.RecordContext.Disposed );
         }
 
         [Fact]

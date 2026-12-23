@@ -48,7 +48,7 @@ flowchart TD
 **Auth models in use (they are not uniform — confirm per endpoint):**
 - **`[Authorize]` + OAuth client gate** — `AccountController` resolves the ASP.NET identity name as an OAuth API key via `ClientService.GetByApiKey(...)` and requires `client.Active`. Backs OAuth-client app flows.
 - **`UserLoginService.GetCurrentUser()`** — the GroupApp controllers call `GetCurrentUser()` and return `401` if null, then do their own per-group leader/member checks (`group.IsAuthorized`, group-member role queries) before acting.
-- **`[Authenticate, Secured]` + `IsAuthorized(VIEW, ...)`** — `RecordAccessController` uses Rock's own REST security, so callers need View on the controller (Admin Tools > Security > REST Controllers), then checks each record.
+- **`[Authenticate, Secured]` + `IsAuthorized(VIEW, ...)`** — `RecordAccessController` uses Rock's own REST security, so Rock checks View on the REST action (inherited from the controller unless overridden) before the endpoint checks each record.
 - **`GetPerson()` + `IsAuthorized(VIEW, ...)`** — the content feeds resolve the caller's person and check VIEW on the content channel.
 
 ### OData query options
@@ -221,4 +221,4 @@ Only `SecurityController` needs the `IHasCustomHttpRoutes.AddRoutes` + `SessionR
 
 ---
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23

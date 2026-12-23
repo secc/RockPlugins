@@ -59,19 +59,22 @@ namespace org.secc.Rest.Controllers
                 return BadRequest( $"ids must be 1 to {MaxIds} comma-separated record ids." );
             }
 
-            var records = LoadRecords( entityType, recordIds );
-            if ( records == null )
+            using ( var rockContext = CreateRockContext() )
             {
-                return BadRequest( "entityType must be Group, ConnectionOpportunity, ConnectionRequest or RegistrationInstance." );
+                var records = LoadRecords( rockContext, entityType, recordIds );
+                if ( records == null )
+                {
+                    return BadRequest( "entityType must be Group, ConnectionOpportunity, ConnectionRequest or RegistrationInstance." );
+                }
+
+                var viewableIds = records
+                    .Where( r => r.IsAuthorized( Authorization.VIEW, person ) )
+                    .Select( r => r.Id )
+                    .OrderBy( id => id )
+                    .ToList();
+
+                return Ok( new RecordAccessResult { ViewableIds = viewableIds } );
             }
-
-            var viewableIds = records
-                .Where( r => r.IsAuthorized( Authorization.VIEW, person ) )
-                .Select( r => r.Id )
-                .OrderBy( id => id )
-                .ToList();
-
-            return Ok( new RecordAccessResult { ViewableIds = viewableIds } );
         }
 
         /// <summary>
@@ -106,22 +109,26 @@ namespace org.secc.Rest.Controllers
             return true;
         }
 
+        /// <summary>Creates the context used through the last authorization check.</summary>
+        protected virtual RockContext CreateRockContext() => new RockContext();
+
         /// <summary>
         /// Loads the records to check, or null when the entity type isn't supported. The records stay
         /// attached to their context because Rock's checks walk up to parents (parent group,
         /// connection type, registration template) that may load on demand.
         /// </summary>
-        protected virtual List<ISecured> LoadRecords( string entityType, List<int> ids )
+        protected virtual List<ISecured> LoadRecords( RockContext rockContext, string entityType, List<int> ids )
         {
             switch ( entityType?.ToLowerInvariant() )
             {
                 case "group":
-                    return new GroupService( new RockContext() ).Queryable()
+                    return new GroupService( rockContext ).Queryable()
+                        .Include( g => g.ParentGroup )
                         .Where( g => ids.Contains( g.Id ) )
                         .ToList<ISecured>();
 
                 case "connectionopportunity":
-                    return new ConnectionOpportunityService( new RockContext() ).Queryable()
+                    return new ConnectionOpportunityService( rockContext ).Queryable()
                         .Include( o => o.ConnectionType )
                         .Where( o => ids.Contains( o.Id ) )
                         .ToList<ISecured>();
@@ -129,14 +136,14 @@ namespace org.secc.Rest.Controllers
                 case "connectionrequest":
                     // The connector is included because Rock lets connectors view their own requests
                     // when the connection type has request security turned on.
-                    return new ConnectionRequestService( new RockContext() ).Queryable()
+                    return new ConnectionRequestService( rockContext ).Queryable()
                         .Include( r => r.ConnectionOpportunity.ConnectionType )
                         .Include( r => r.ConnectorPersonAlias )
                         .Where( r => ids.Contains( r.Id ) )
                         .ToList<ISecured>();
 
                 case "registrationinstance":
-                    return new RegistrationInstanceService( new RockContext() ).Queryable()
+                    return new RegistrationInstanceService( rockContext ).Queryable()
                         .Include( i => i.RegistrationTemplate )
                         .Where( i => ids.Contains( i.Id ) )
                         .ToList<ISecured>();
