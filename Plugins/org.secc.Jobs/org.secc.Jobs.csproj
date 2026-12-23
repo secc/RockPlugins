@@ -101,7 +101,9 @@
     <Compile Include="Event\CopyCommunityGivesBackSchools.cs" />
     <Compile Include="FrontPorchDeviceRemoval.cs" />
     <Compile Include="GroupLeaderMedicationNotifications.cs" />
+    <Compile Include="InactiveCommunicationOverrideStore.cs" />
     <Compile Include="MigratePickleballCredits.cs" />
+    <Compile Include="Migrations\003_InactiveCommunicationOverrides.cs" />
     <Compile Include="Migrations\002_CampPlacementImportRun.cs" />
     <Compile Include="Migrations\001_EventRelationshipRoles.cs" />
     <Compile Include="Event\CampPlacementImportModels.cs" />

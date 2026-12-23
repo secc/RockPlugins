@@ -16,7 +16,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data.Entity;
-using System.Data.Entity.SqlServer;
 using System.Linq;
 
 using Newtonsoft.Json;
@@ -35,17 +34,12 @@ namespace org.secc.Jobs
     /// and have since become active again.
     /// </summary>
     [DisplayName( "SECC | Restore Communications for Reactivated People" )]
-    [Description( "Restores original email and SMS preferences for people who have become active again, using snapshots stored in a DefinedType." )]
-    [DefinedTypeField( "Inactive Person Communication Overrides Defined Type",
-        Description = "The Defined Type used to store original communication preferences for inactive people.",
-        IsRequired = true,
-        Key = "InactiveCommunicationOverridesDefinedType",
-        Order = 0 )]
+    [Description( "Restores original email and SMS preferences for people who have become active again, using the preferences saved when they were disabled." )]
     [BooleanField( "Dry Run",
         Description = "When enabled, the job reports how many people would be restored without making any changes.",
         DefaultBooleanValue = true,
         Key = "DryRun",
-        Order = 1 )]
+        Order = 0 )]
     public class RestoreCommunicationsForReactivatedPeople : RockJob
     {
         private class PreferenceSnapshot
@@ -62,18 +56,10 @@ namespace org.secc.Jobs
 
         public override void Execute()
         {
-            var definedTypeGuid = GetAttributeValue( "InactiveCommunicationOverridesDefinedType" ).AsGuid();
             bool dryRun = GetAttributeValue( "DryRun" ).AsBoolean();
 
             var rockContext = new RockContext();
             var personService = new PersonService( rockContext );
-            var definedValueService = new DefinedValueService( rockContext );
-            var definedType = DefinedTypeCache.Get( definedTypeGuid );
-
-            if ( definedType == null )
-            {
-                throw new RockJobWarningException( "Inactive Person Communication Overrides Defined Type not found. Verify the job attribute is configured." );
-            }
 
             // Get the Active record status DefinedValue Id
             var activeStatusCache = DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.PERSON_RECORD_STATUS_ACTIVE.AsGuid() );
@@ -83,19 +69,17 @@ namespace org.secc.Jobs
             }
             var activeStatusId = activeStatusCache.Id;
 
-            // Build a subquery of PersonIds that have tracking entries in the DefinedType
-            var trackedPersonIdQuery = definedValueService.Queryable()
-                .Where( dv => dv.DefinedTypeId == definedType.Id )
-                .Select( dv => dv.Value );
+            var trackedPersonIds = InactiveCommunicationOverrideStore.GetPersonIds( rockContext );
 
             // Find everyone who is now Active AND has a tracking entry.
             // No lookback filter here — the tracking entry itself scopes the result set,
             // and this ensures nobody gets stranded if the job misses a run.
             var reactivatedPeople = personService.Queryable().AsNoTracking()
                 .Where( p => p.RecordStatusValueId == activeStatusId )
-                .Where( p => trackedPersonIdQuery.Contains( SqlFunctions.StringConvert( ( double ) p.Id ).Trim() ) )
                 .OrderBy( p => p.Id )
                 .Select( p => p.Id )
+                .ToList()
+                .Where( id => trackedPersonIds.Contains( id ) )
                 .ToList();
 
             // Dry run: report what would happen without making changes
@@ -108,6 +92,7 @@ namespace org.secc.Jobs
             int restoredCount = 0;
             int errorCount = 0;
             int skippedCount = 0;
+            int notSavedCount = 0;
 
             foreach ( var personId in reactivatedPeople )
             {
@@ -117,7 +102,6 @@ namespace org.secc.Jobs
                     {
                     var pService = new PersonService( personContext );
                     var phService = new PhoneNumberService( personContext );
-                    var dvService = new DefinedValueService( personContext );
 
                     var personEntity = pService.Get( personId );
                     if ( personEntity == null )
@@ -126,20 +110,17 @@ namespace org.secc.Jobs
                         continue;
                     }
 
-                    // Find the tracking DefinedValue for this person
-                    var personIdString = personId.ToString();
-                    var trackingEntry = dvService.Queryable()
-                        .Where( dv => dv.DefinedTypeId == definedType.Id && dv.Value == personIdString )
-                        .FirstOrDefault();
+                    // Find the saved preferences for this person
+                    var snapshotJson = InactiveCommunicationOverrideStore.GetSnapshot( personContext, personId );
 
-                    if ( trackingEntry == null )
+                    if ( snapshotJson == null )
                     {
                         skippedCount++;
                         continue;
                     }
 
                     // Parse the snapshot
-                    var snapshot = JsonConvert.DeserializeObject<PreferenceSnapshot>( trackingEntry.Description );
+                    var snapshot = JsonConvert.DeserializeObject<PreferenceSnapshot>( snapshotJson );
                     if ( snapshot == null )
                     {
                         skippedCount++;
@@ -162,11 +143,21 @@ namespace org.secc.Jobs
                         }
                     }
 
-                    // Remove the tracking DefinedValue
-                    dvService.Delete( trackingEntry );
+                    // Restore the preferences and remove the saved copy together, or not at all.
+                    var isSaved = personContext.WrapTransactionIf( () =>
+                    {
+                        InactiveCommunicationOverrideStore.Delete( personContext, personId );
+                        return InactiveCommunicationOverrideStore.TrySaveChanges( personContext );
+                    } );
 
-                    personContext.SaveChanges();
-                    restoredCount++;
+                    if ( isSaved )
+                    {
+                        restoredCount++;
+                    }
+                    else
+                    {
+                        notSavedCount++;
+                    }
                     }
                 }
                 catch ( Exception ex )
@@ -176,10 +167,12 @@ namespace org.secc.Jobs
                 }
             }
 
-            // Invalidate the DefinedType cache so other code sees the removed entries
-            DefinedTypeCache.Remove( definedType.Id );
-
             var result = $"Evaluated {reactivatedPeople.Count} reactivated people with tracking entries. Restored communications for {restoredCount}. Skipped {skippedCount} (no longer found or snapshot unavailable).";
+            if ( notSavedCount > 0 )
+            {
+                result += $" {notSavedCount} not saved (save cancelled).";
+            }
+
             if ( errorCount > 0 )
             {
                 result += $" {errorCount} errors occurred.";

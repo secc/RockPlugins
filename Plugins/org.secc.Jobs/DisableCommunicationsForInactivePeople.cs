@@ -16,7 +16,6 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data.Entity;
-using System.Data.Entity.SqlServer;
 using System.Linq;
 
 using Newtonsoft.Json;
@@ -31,27 +30,22 @@ namespace org.secc.Jobs
 {
     /// <summary>
     /// Job that disables email and SMS communication preferences for people
-    /// whose Record Status is Inactive. Stores original preferences in a
-    /// DefinedType so they can be restored if the person becomes active again.
+    /// whose Record Status is Inactive. Stores original preferences in the
+    /// _org_secc_Jobs_InactiveCommunicationOverride table so they can be restored if the person becomes active again.
     /// </summary>
     [DisplayName( "SECC | Disable Communications for Inactive People" )]
-    [Description( "Disables email and SMS preferences for people with an Inactive record status. Original preferences are stored in a DefinedType for later restoration." )]
-    [DefinedTypeField( "Inactive Person Communication Overrides Defined Type",
-        Description = "The Defined Type used to store original communication preferences for inactive people.",
-        IsRequired = true,
-        Key = "InactiveCommunicationOverridesDefinedType",
-        Order = 0 )]
+    [Description( "Disables email and SMS preferences for people with an Inactive record status. Original preferences are saved so they can be restored later." )]
     [IntegerField( "Lookback Days",
         Description = "Only process people whose record status changed within this many days. Set to 0 to process all inactive people regardless of when their status changed. Use 0 for the initial run.",
         IsRequired = false,
         DefaultIntegerValue = 15,
         Key = "LookbackDays",
-        Order = 1 )]
+        Order = 0 )]
     [BooleanField( "Dry Run",
         Description = "When enabled, the job reports how many people would be affected without making any changes. Use this to validate the job before processing real data.",
         DefaultBooleanValue = true,
         Key = "DryRun",
-        Order = 2 )]
+        Order = 1 )]
     public class DisableCommunicationsForInactivePeople : RockJob
     {
         private class PreferenceSnapshot
@@ -68,19 +62,11 @@ namespace org.secc.Jobs
 
         public override void Execute()
         {
-            var definedTypeGuid = GetAttributeValue( "InactiveCommunicationOverridesDefinedType" ).AsGuid();
             int lookbackDays = GetAttributeValue( "LookbackDays" ).AsIntegerOrNull() ?? 15;
             bool dryRun = GetAttributeValue( "DryRun" ).AsBoolean();
 
             var rockContext = new RockContext();
             var personService = new PersonService( rockContext );
-            var definedValueService = new DefinedValueService( rockContext );
-            var definedType = DefinedTypeCache.Get( definedTypeGuid );
-
-            if ( definedType == null )
-            {
-                throw new RockJobWarningException( "Inactive Person Communication Overrides Defined Type not found. Verify the job attribute is configured." );
-            }
 
             // Get the Inactive record status DefinedValue Id
             var inactiveStatusCache = DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.PERSON_RECORD_STATUS_INACTIVE.AsGuid() );
@@ -90,15 +76,10 @@ namespace org.secc.Jobs
             }
             var inactiveStatusId = inactiveStatusCache.Id;
 
-            // Build a subquery of PersonIds already tracked (stays in SQL, avoids parameter limit)
-            var trackedPersonIdQuery = definedValueService.Queryable()
-                .Where( dv => dv.DefinedTypeId == definedType.Id )
-                .Select( dv => dv.Value );
+            var trackedPersonIds = InactiveCommunicationOverrideStore.GetPersonIds( rockContext );
 
-            // Query inactive people not yet tracked
             var query = personService.Queryable().AsNoTracking()
-                .Where( p => p.RecordStatusValueId == inactiveStatusId )
-                .Where( p => !trackedPersonIdQuery.Contains( SqlFunctions.StringConvert( ( double ) p.Id ).Trim() ) );
+                .Where( p => p.RecordStatusValueId == inactiveStatusId );
 
             // Apply lookback filter if configured (skip for initial catch-up run with 0)
             if ( lookbackDays > 0 )
@@ -115,6 +96,8 @@ namespace org.secc.Jobs
                     p.Id,
                     p.EmailPreference
                 } )
+                .ToList()
+                .Where( p => !trackedPersonIds.Contains( p.Id ) )
                 .ToList();
 
             // Dry run: report what would happen without making changes
@@ -127,6 +110,7 @@ namespace org.secc.Jobs
             int disabledCount = 0;
             int errorCount = 0;
             int skippedCount = 0;
+            int notSavedCount = 0;
 
             foreach ( var person in inactivePeople )
             {
@@ -136,7 +120,6 @@ namespace org.secc.Jobs
                     {
                     var pService = new PersonService( personContext );
                     var phService = new PhoneNumberService( personContext );
-                    var dvService = new DefinedValueService( personContext );
 
                     var personEntity = pService.Get( person.Id );
                     if ( personEntity == null )
@@ -161,16 +144,6 @@ namespace org.secc.Jobs
                         } ).ToList()
                     };
 
-                    // Store original preferences as a DefinedValue (Value = PersonId)
-                    var definedValue = new DefinedValue
-                    {
-                        DefinedTypeId = definedType.Id,
-                        Value = person.Id.ToString(),
-                        Description = JsonConvert.SerializeObject( snapshot ),
-                        IsSystem = false
-                    };
-                    dvService.Add( definedValue );
-
                     // Disable email (DoNotEmail blocks all email — bulk and regular)
                     personEntity.EmailPreference = EmailPreference.DoNotEmail;
 
@@ -180,8 +153,21 @@ namespace org.secc.Jobs
                         phone.IsMessagingEnabled = false;
                     }
 
-                    personContext.SaveChanges();
-                    disabledCount++;
+                    // Save the original preferences and turn them off together, or not at all.
+                    var isSaved = personContext.WrapTransactionIf( () =>
+                    {
+                        InactiveCommunicationOverrideStore.Add( personContext, person.Id, JsonConvert.SerializeObject( snapshot ) );
+                        return InactiveCommunicationOverrideStore.TrySaveChanges( personContext );
+                    } );
+
+                    if ( isSaved )
+                    {
+                        disabledCount++;
+                    }
+                    else
+                    {
+                        notSavedCount++;
+                    }
                     }
                 }
                 catch ( Exception ex )
@@ -191,10 +177,12 @@ namespace org.secc.Jobs
                 }
             }
 
-            // Invalidate the DefinedType cache so other code sees the new entries
-            DefinedTypeCache.Remove( definedType.Id );
-
             var result = $"Evaluated {inactivePeople.Count} inactive people (lookback: {( lookbackDays > 0 ? lookbackDays + " days" : "all" )}). Disabled communications for {disabledCount}. Skipped {skippedCount} (no longer found).";
+            if ( notSavedCount > 0 )
+            {
+                result += $" {notSavedCount} not saved (save cancelled).";
+            }
+
             if ( errorCount > 0 )
             {
                 result += $" {errorCount} errors occurred.";
