@@ -57,6 +57,15 @@ Rock job attributes (read from the `JobDataMap`).
 | `Event.CampPlacementImportBackgroundJob` | Background runner for a camp-placement CSV import (driven by a `RunId`). | RunId (passed via JobDataMap, not a job attribute) |
 | `Rock13.PhoneNumberCleanup` | Clean up duplicate phone-number types (Rock v13). **Note: not in the `.csproj` `<Compile>` list, so it is not currently built.** | (none) |
 
+### Inactive communication preferences
+
+The disable job saves the current email preference and SMS flags for inactive people. The restore
+job applies them once the person is active again, only to phone numbers still on their record.
+Both jobs filter by saved person Id in SQL, recheck eligibility before changing a person and save
+the preferences and snapshot together. A cancelled save leaves both unchanged and is reported
+separately. An invalid saved email preference leaves the snapshot in place and raises a job warning.
+See [the deployment and rollback steps](../../Tools/ROCK-9642/README.md) before upgrading.
+
 ### SendAttendanceReminderForCheckIns
 
 ROCK-9556. A copy of Rock's `Rock.Jobs.SendAttendanceReminder` (Rock 1.16.12.1) with one change.

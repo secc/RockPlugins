@@ -18,7 +18,6 @@ using System.ComponentModel;
 using System.Data.Entity;
 using System.Linq;
 
-using Newtonsoft.Json;
 using Rock;
 using Rock.Attribute;
 using Rock.Data;
@@ -42,24 +41,9 @@ namespace org.secc.Jobs
         Order = 0 )]
     public class RestoreCommunicationsForReactivatedPeople : RockJob
     {
-        private class PreferenceSnapshot
-        {
-            public int EmailPreference { get; set; }
-            public List<PhoneSnapshot> Phones { get; set; }
-        }
-
-        private class PhoneSnapshot
-        {
-            public int PhoneNumberId { get; set; }
-            public bool IsMessagingEnabled { get; set; }
-        }
-
         public override void Execute()
         {
             bool dryRun = GetAttributeValue( "DryRun" ).AsBoolean();
-
-            var rockContext = new RockContext();
-            var personService = new PersonService( rockContext );
 
             // Get the Active record status DefinedValue Id
             var activeStatusCache = DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.PERSON_RECORD_STATUS_ACTIVE.AsGuid() );
@@ -69,24 +53,21 @@ namespace org.secc.Jobs
             }
             var activeStatusId = activeStatusCache.Id;
 
-            var trackedPersonIds = InactiveCommunicationOverrideStore.GetPersonIds( rockContext );
-
-            // Find everyone who is now Active AND has a tracking entry.
-            // No lookback filter here — the tracking entry itself scopes the result set,
-            // and this ensures nobody gets stranded if the job misses a run.
-            var reactivatedPeople = personService.Queryable().AsNoTracking()
-                .Where( p => p.RecordStatusValueId == activeStatusId )
-                .OrderBy( p => p.Id )
-                .Select( p => p.Id )
-                .ToList()
-                .Where( id => trackedPersonIds.Contains( id ) )
-                .ToList();
-
-            // Dry run: report what would happen without making changes
-            if ( dryRun )
+            List<int> personIds;
+            using ( var rockContext = new RockContext() )
             {
-                Result =$"[DRY RUN] Found {reactivatedPeople.Count} reactivated people with tracking entries. No changes were made.";
-                return;
+                var trackedIds = rockContext.Set<InactiveCommunicationOverride>().Select( o => o.PersonId );
+                var query = new PersonService( rockContext ).Queryable()
+                    .Where( p => p.RecordStatusValueId == activeStatusId )
+                    .Where( p => trackedIds.Contains( p.Id ) );
+
+                if ( dryRun )
+                {
+                    Result = $"[DRY RUN] Found {query.Count()} reactivated people with tracking entries. No changes were made.";
+                    return;
+                }
+
+                personIds = query.OrderBy( p => p.Id ).Select( p => p.Id ).ToList();
             }
 
             int restoredCount = 0;
@@ -94,70 +75,42 @@ namespace org.secc.Jobs
             int skippedCount = 0;
             int notSavedCount = 0;
 
-            foreach ( var personId in reactivatedPeople )
+            foreach ( var personId in personIds )
             {
                 try
                 {
                     using ( var personContext = new RockContext() )
                     {
-                    var pService = new PersonService( personContext );
-                    var phService = new PhoneNumberService( personContext );
-
-                    var personEntity = pService.Get( personId );
-                    if ( personEntity == null )
-                    {
-                        skippedCount++;
-                        continue;
-                    }
-
-                    // Find the saved preferences for this person
-                    var snapshotJson = InactiveCommunicationOverrideStore.GetSnapshot( personContext, personId );
-
-                    if ( snapshotJson == null )
-                    {
-                        skippedCount++;
-                        continue;
-                    }
-
-                    // Parse the snapshot
-                    var snapshot = JsonConvert.DeserializeObject<PreferenceSnapshot>( snapshotJson );
-                    if ( snapshot == null )
-                    {
-                        skippedCount++;
-                        continue;
-                    }
-
-                    // Restore email preference
-                    personEntity.EmailPreference = ( EmailPreference ) snapshot.EmailPreference;
-
-                    // Restore SMS preferences per phone number
-                    if ( snapshot.Phones != null )
-                    {
-                        foreach ( var phoneSnapshot in snapshot.Phones )
+                        // Status and preferences can change while a long run is in progress.
+                        var person = new PersonService( personContext ).Queryable()
+                            .Include( p => p.PhoneNumbers )
+                            .FirstOrDefault( p => p.Id == personId && p.RecordStatusValueId == activeStatusId );
+                        if ( person == null )
                         {
-                            var phone = phService.Get( phoneSnapshot.PhoneNumberId );
-                            if ( phone != null && phone.PersonId == personEntity.Id )
-                            {
-                                phone.IsMessagingEnabled = phoneSnapshot.IsMessagingEnabled;
-                            }
+                            skippedCount++;
+                            continue;
                         }
-                    }
 
-                    // Restore the preferences and remove the saved copy together, or not at all.
-                    var isSaved = personContext.WrapTransactionIf( () =>
-                    {
-                        InactiveCommunicationOverrideStore.Delete( personContext, personId );
-                        return InactiveCommunicationOverrideStore.TrySaveChanges( personContext );
-                    } );
+                        var overrides = personContext.Set<InactiveCommunicationOverride>();
+                        var saved = overrides.SingleOrDefault( o => o.PersonId == personId );
+                        if ( saved == null )
+                        {
+                            skippedCount++;
+                            continue;
+                        }
 
-                    if ( isSaved )
-                    {
-                        restoredCount++;
-                    }
-                    else
-                    {
-                        notSavedCount++;
-                    }
+                        saved.Restore( person );
+                        overrides.Remove( saved );
+
+                        // The snapshot always changes, so zero means a workflow cancelled the save.
+                        if ( personContext.SaveChanges() > 0 )
+                        {
+                            restoredCount++;
+                        }
+                        else
+                        {
+                            notSavedCount++;
+                        }
                     }
                 }
                 catch ( Exception ex )
@@ -167,7 +120,7 @@ namespace org.secc.Jobs
                 }
             }
 
-            var result = $"Evaluated {reactivatedPeople.Count} reactivated people with tracking entries. Restored communications for {restoredCount}. Skipped {skippedCount} (no longer found or snapshot unavailable).";
+            var result = $"Evaluated {personIds.Count} reactivated people with tracking entries. Restored communications for {restoredCount}. Skipped {skippedCount} (no longer eligible or snapshot unavailable).";
             if ( notSavedCount > 0 )
             {
                 result += $" {notSavedCount} not saved (save cancelled).";
@@ -179,7 +132,7 @@ namespace org.secc.Jobs
                 throw new RockJobWarningException( result );
             }
 
-            Result =result;
+            Result = result;
         }
     }
 }

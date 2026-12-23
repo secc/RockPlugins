@@ -18,7 +18,6 @@ using System.ComponentModel;
 using System.Data.Entity;
 using System.Linq;
 
-using Newtonsoft.Json;
 using Rock;
 using Rock.Attribute;
 using Rock.Data;
@@ -48,25 +47,10 @@ namespace org.secc.Jobs
         Order = 1 )]
     public class DisableCommunicationsForInactivePeople : RockJob
     {
-        private class PreferenceSnapshot
-        {
-            public int EmailPreference { get; set; }
-            public List<PhoneSnapshot> Phones { get; set; }
-        }
-
-        private class PhoneSnapshot
-        {
-            public int PhoneNumberId { get; set; }
-            public bool IsMessagingEnabled { get; set; }
-        }
-
         public override void Execute()
         {
             int lookbackDays = GetAttributeValue( "LookbackDays" ).AsIntegerOrNull() ?? 15;
             bool dryRun = GetAttributeValue( "DryRun" ).AsBoolean();
-
-            var rockContext = new RockContext();
-            var personService = new PersonService( rockContext );
 
             // Get the Inactive record status DefinedValue Id
             var inactiveStatusCache = DefinedValueCache.Get( Rock.SystemGuid.DefinedValue.PERSON_RECORD_STATUS_INACTIVE.AsGuid() );
@@ -76,35 +60,27 @@ namespace org.secc.Jobs
             }
             var inactiveStatusId = inactiveStatusCache.Id;
 
-            var trackedPersonIds = InactiveCommunicationOverrideStore.GetPersonIds( rockContext );
-
-            var query = personService.Queryable().AsNoTracking()
-                .Where( p => p.RecordStatusValueId == inactiveStatusId );
-
-            // Apply lookback filter if configured (skip for initial catch-up run with 0)
-            if ( lookbackDays > 0 )
+            List<int> personIds;
+            using ( var rockContext = new RockContext() )
             {
-                var lookbackDate = RockDateTime.Now.AddDays( -lookbackDays );
-                query = query.Where( p => p.RecordStatusLastModifiedDateTime.HasValue
-                    && p.RecordStatusLastModifiedDateTime.Value >= lookbackDate );
-            }
+                var trackedIds = rockContext.Set<InactiveCommunicationOverride>().Select( o => o.PersonId );
+                var query = new PersonService( rockContext ).Queryable()
+                    .Where( p => p.RecordStatusValueId == inactiveStatusId )
+                    .Where( p => !trackedIds.Contains( p.Id ) );
 
-            var inactivePeople = query
-                .OrderBy( p => p.Id )
-                .Select( p => new
+                if ( lookbackDays > 0 )
                 {
-                    p.Id,
-                    p.EmailPreference
-                } )
-                .ToList()
-                .Where( p => !trackedPersonIds.Contains( p.Id ) )
-                .ToList();
+                    var lookbackDate = RockDateTime.Now.AddDays( -lookbackDays );
+                    query = query.Where( p => p.RecordStatusLastModifiedDateTime >= lookbackDate );
+                }
 
-            // Dry run: report what would happen without making changes
-            if ( dryRun )
-            {
-                Result =$"[DRY RUN] Found {inactivePeople.Count} inactive people to process (lookback: {( lookbackDays > 0 ? lookbackDays + " days" : "all" )}). No changes were made.";
-                return;
+                if ( dryRun )
+                {
+                    Result = $"[DRY RUN] Found {query.Count()} inactive people to process (lookback: {( lookbackDays > 0 ? lookbackDays + " days" : "all" )}). No changes were made.";
+                    return;
+                }
+
+                personIds = query.OrderBy( p => p.Id ).Select( p => p.Id ).ToList();
             }
 
             int disabledCount = 0;
@@ -112,62 +88,34 @@ namespace org.secc.Jobs
             int skippedCount = 0;
             int notSavedCount = 0;
 
-            foreach ( var person in inactivePeople )
+            foreach ( var personId in personIds )
             {
                 try
                 {
                     using ( var personContext = new RockContext() )
                     {
-                    var pService = new PersonService( personContext );
-                    var phService = new PhoneNumberService( personContext );
-
-                    var personEntity = pService.Get( person.Id );
-                    if ( personEntity == null )
-                    {
-                        skippedCount++;
-                        continue;
-                    }
-
-                    // Load all phone numbers once for snapshot and modification
-                    var phoneEntities = phService.Queryable()
-                        .Where( pn => pn.PersonId == person.Id )
-                        .ToList();
-
-                    // Build snapshot using typed DTOs
-                    var snapshot = new PreferenceSnapshot
-                    {
-                        EmailPreference = ( int ) person.EmailPreference,
-                        Phones = phoneEntities.Select( ph => new PhoneSnapshot
+                        // Status and preferences can change while a long run is in progress.
+                        var person = new PersonService( personContext ).Queryable()
+                            .Include( p => p.PhoneNumbers )
+                            .FirstOrDefault( p => p.Id == personId && p.RecordStatusValueId == inactiveStatusId );
+                        if ( person == null )
                         {
-                            PhoneNumberId = ph.Id,
-                            IsMessagingEnabled = ph.IsMessagingEnabled
-                        } ).ToList()
-                    };
+                            skippedCount++;
+                            continue;
+                        }
 
-                    // Disable email (DoNotEmail blocks all email — bulk and regular)
-                    personEntity.EmailPreference = EmailPreference.DoNotEmail;
+                        var overrides = personContext.Set<InactiveCommunicationOverride>();
+                        overrides.Add( InactiveCommunicationOverride.CaptureAndDisable( person, RockDateTime.Now ) );
 
-                    // Disable SMS on all phone numbers
-                    foreach ( var phone in phoneEntities.Where( pn => pn.IsMessagingEnabled ) )
-                    {
-                        phone.IsMessagingEnabled = false;
-                    }
-
-                    // Save the original preferences and turn them off together, or not at all.
-                    var isSaved = personContext.WrapTransactionIf( () =>
-                    {
-                        InactiveCommunicationOverrideStore.Add( personContext, person.Id, JsonConvert.SerializeObject( snapshot ) );
-                        return InactiveCommunicationOverrideStore.TrySaveChanges( personContext );
-                    } );
-
-                    if ( isSaved )
-                    {
-                        disabledCount++;
-                    }
-                    else
-                    {
-                        notSavedCount++;
-                    }
+                        // The snapshot always changes, so zero means a workflow cancelled the save.
+                        if ( personContext.SaveChanges() > 0 )
+                        {
+                            disabledCount++;
+                        }
+                        else
+                        {
+                            notSavedCount++;
+                        }
                     }
                 }
                 catch ( Exception ex )
@@ -177,7 +125,7 @@ namespace org.secc.Jobs
                 }
             }
 
-            var result = $"Evaluated {inactivePeople.Count} inactive people (lookback: {( lookbackDays > 0 ? lookbackDays + " days" : "all" )}). Disabled communications for {disabledCount}. Skipped {skippedCount} (no longer found).";
+            var result = $"Evaluated {personIds.Count} inactive people (lookback: {( lookbackDays > 0 ? lookbackDays + " days" : "all" )}). Disabled communications for {disabledCount}. Skipped {skippedCount} (no longer eligible).";
             if ( notSavedCount > 0 )
             {
                 result += $" {notSavedCount} not saved (save cancelled).";
@@ -189,7 +137,7 @@ namespace org.secc.Jobs
                 throw new RockJobWarningException( result );
             }
 
-            Result =result;
+            Result = result;
         }
     }
 }
