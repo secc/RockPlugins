@@ -97,6 +97,7 @@
     <Compile Include="Controllers\GroupAppGroupLocationController.Partial.cs" />
     <Compile Include="Controllers\GroupAppGroupMembersController.Partial.cs" />
     <Compile Include="Controllers\GroupAppGroupScheduleController.Partial.cs" />
+    <Compile Include="Controllers\RecordAccessController.Partial.cs" />
     <Compile Include="Controllers\RetiredEndpointsController.Partial.cs" />
     <Compile Include="Controllers\SecurityController.Partial.cs" />
     <Compile Include="Controllers\SermonController.Partial.cs" />

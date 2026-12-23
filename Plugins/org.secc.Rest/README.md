@@ -48,6 +48,7 @@ flowchart TD
 **Auth models in use (they are not uniform — confirm per endpoint):**
 - **`[Authorize]` + OAuth client gate** — `AccountController` resolves the ASP.NET identity name as an OAuth API key via `ClientService.GetByApiKey(...)` and requires `client.Active`. Backs OAuth-client app flows.
 - **`UserLoginService.GetCurrentUser()`** — the GroupApp controllers call `GetCurrentUser()` and return `401` if null, then do their own per-group leader/member checks (`group.IsAuthorized`, group-member role queries) before acting.
+- **`[Authenticate, Secured]` + `IsAuthorized(VIEW, ...)`** — `RecordAccessController` uses Rock's own REST security, so callers need View on the controller (Admin Tools > Security > REST Controllers), then checks each record.
 - **`GetPerson()` + `IsAuthorized(VIEW, ...)`** — the content feeds resolve the caller's person and check VIEW on the content channel.
 
 ### OData query options
@@ -91,6 +92,19 @@ All require a logged-in user (`GetCurrentUser`, else `401`) and apply per-group 
 | `api/GroupApp/AttendanceSchedules/{groupId}` | GET | active leader, or EDIT **and** MANAGE_MEMBERS permission on the group (not through a group role) | Past-12-months occurrence list (scheduled + recorded). |
 | `api/GroupApp/Groups/{groupId}/Schedule` | GET / PUT | leader | Read/update the group's weekly schedule as iCal (forks a shared schedule on edit). |
 | `api/GroupApp/Groups/{groupId}/Location` | GET / PUT | GET: member, PUT: leader | Read/replace the group's single location; PUT runs Rock address `Verify` (geocode). |
+
+### Record access
+
+| Route | Method | Auth | Purpose |
+|-------|--------|------|---------|
+| `api/org.secc/RecordAccess/{entityType}?ids=1,2,3` | GET | `[Authenticate, Secured]` | Which of these records may the caller view? Returns `{ "ViewableIds": [1, 3] }`. `entityType` is `Group`, `ConnectionOpportunity`, `ConnectionRequest` or `RegistrationInstance` (any letter case). |
+
+For API clients that show records to people. It calls each record's `IsAuthorized(VIEW)`, so inherited rules, group roles with View and connectors' access to their own requests all count.
+
+- 1 to 200 different ids per request. A blank list, more ids, or anything that isn't a positive whole number returns `400`, as does an unsupported entity type.
+- A record that doesn't exist (or an archived group) is left out, the same as one the caller can't view.
+- Treat any response other than `200` as "nothing is viewable".
+- Controller GUID `38B7B67F-8668-4BA6-9191-BD3FECBDB720`, action GUID `5F4F0605-89AD-441E-A8CF-C03EB604495D`.
 
 ### Content / retired
 
@@ -207,4 +221,4 @@ Only `SecurityController` needs the `IHasCustomHttpRoutes.AddRoutes` + `SessionR
 
 ---
 
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-22
