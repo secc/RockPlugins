@@ -14,31 +14,30 @@ SET XACT_ABORT ON;
 DECLARE @Preview BIT = 1;
 DECLARE @BatchSize INT = 20000;
 DECLARE @MaxBatches INT = 1;
-DECLARE @ExpectedMissing INT = 0; -- Leave at 0 unless README.md says otherwise.
 
-DECLARE @DefinedTypeId INT = ( SELECT [Id] FROM [DefinedType] WHERE [Name] = 'Inactive Person Communication Overrides' );
-
-IF @DefinedTypeId IS NULL
-    THROW 50000, 'Defined Type not found.', 1;
+DECLARE @DefinedTypeId INT = (
+    SELECT dt.[Id] FROM sys.extended_properties ep
+    INNER JOIN [DefinedType] dt ON dt.[Guid] = CONVERT( UNIQUEIDENTIFIER, ep.[value] )
+    WHERE ep.[class] = 1 AND ep.[major_id] = OBJECT_ID( 'dbo._org_secc_Jobs_InactiveCommunicationOverride' )
+        AND ep.[minor_id] = 0 AND ep.[name] = 'LegacyDefinedTypeGuid' );
 
 IF OBJECT_ID( '[dbo].[_org_secc_Jobs_InactiveCommunicationOverride]', 'U' ) IS NULL
     THROW 50000, 'The new table does not exist. Deploy migration 003 first.', 1;
+
+IF @DefinedTypeId IS NULL
+    THROW 50000, 'Cannot identify the migrated Defined Type.', 1;
 
 IF EXISTS ( SELECT 1 FROM [ServiceJob] WHERE [IsActive] = 1
         AND [Class] IN ( 'org.secc.Jobs.DisableCommunicationsForInactivePeople', 'org.secc.Jobs.RestoreCommunicationsForReactivatedPeople' ) )
     THROW 50000, 'Turn off both communication preference jobs first.', 1;
 
 -- Every entry must be in the new table, with the same content.
-DECLARE @Missing INT, @Different INT;
-
-SELECT @Missing = SUM( CASE WHEN o.[Id] IS NULL THEN 1 ELSE 0 END ),
-    @Different = SUM( CASE WHEN o.[Guid] = dv.[Guid] AND o.[SnapshotJson] <> ISNULL( dv.[Description], '' ) THEN 1 ELSE 0 END )
-FROM [DefinedValue] dv
-LEFT JOIN [_org_secc_Jobs_InactiveCommunicationOverride] o ON o.[PersonId] = TRY_CONVERT( INT, dv.[Value] )
-WHERE dv.[DefinedTypeId] = @DefinedTypeId;
-
-IF ISNULL( @Different, 0 ) > 0 OR ISNULL( @Missing, 0 ) > @ExpectedMissing
-    THROW 50000, 'Some entries are not in the new table. Nothing was deleted. See README.md.', 1;
+IF EXISTS (
+    SELECT 1 FROM [DefinedValue] dv
+    LEFT JOIN [_org_secc_Jobs_InactiveCommunicationOverride] o ON o.[PersonId] = TRY_CONVERT( INT, dv.[Value] )
+    WHERE dv.[DefinedTypeId] = @DefinedTypeId
+        AND ( o.[Id] IS NULL OR CONVERT( VARBINARY(MAX), o.[SnapshotJson] ) <> CONVERT( VARBINARY(MAX), ISNULL( dv.[Description], '' ) ) ) )
+    THROW 50000, 'Missing or different saved preferences. Nothing was deleted. See README.md.', 1;
 
 IF @Preview = 1
 BEGIN
@@ -53,7 +52,12 @@ BEGIN
     SET @Batch += 1;
     SET @Started = SYSDATETIME();
 
-    DELETE TOP ( @BatchSize ) FROM [DefinedValue] WHERE [DefinedTypeId] = @DefinedTypeId;
+    -- A later batch must never delete an entry added or changed after the initial check.
+    DELETE TOP ( @BatchSize ) dv
+    FROM [DefinedValue] dv
+    INNER JOIN [_org_secc_Jobs_InactiveCommunicationOverride] o ON o.[PersonId] = TRY_CONVERT( INT, dv.[Value] )
+    WHERE dv.[DefinedTypeId] = @DefinedTypeId
+        AND CONVERT( VARBINARY(MAX), o.[SnapshotJson] ) = CONVERT( VARBINARY(MAX), ISNULL( dv.[Description], '' ) );
 
     SET @Deleted = @@ROWCOUNT;
     SET @Message = CONCAT( 'Batch ', @Batch, ': deleted ', @Deleted, ' in ', DATEDIFF( MILLISECOND, @Started, SYSDATETIME() ), ' ms' );

@@ -48,7 +48,10 @@ namespace org.secc.Jobs.Migrations
 SET XACT_ABORT ON;
 
 -- Web farm nodes can start together. The second one waits here, then finds the table.
-EXEC sp_getapplock @Resource = '_org_secc_Jobs_InactiveCommunicationOverride', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 280000;
+DECLARE @LockResult INT;
+EXEC @LockResult = sp_getapplock @Resource = '_org_secc_Jobs_InactiveCommunicationOverride', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 280000;
+IF @LockResult < 0
+    THROW 50000, 'Could not lock the communication override migration.', 1;
 
 IF OBJECT_ID( '[dbo].[_org_secc_Jobs_InactiveCommunicationOverride]', 'U' ) IS NULL
 BEGIN
@@ -56,30 +59,55 @@ BEGIN
     CREATE TABLE [dbo].[_org_secc_Jobs_InactiveCommunicationOverride] (
         [Id] INT IDENTITY(1,1) NOT NULL CONSTRAINT [PK__org_secc_Jobs_InactiveCommunicationOverride] PRIMARY KEY,
         [Guid] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [DF__org_secc_Jobs_InactiveCommunicationOverride_Guid] DEFAULT NEWID(),
+        [ForeignId] INT NULL,
+        [ForeignGuid] UNIQUEIDENTIFIER NULL,
+        [ForeignKey] NVARCHAR(100) NULL,
         [PersonId] INT NOT NULL,
         [SnapshotJson] NVARCHAR(MAX) NOT NULL,
         [CreatedDateTime] DATETIME NULL,
         CONSTRAINT [UX__org_secc_Jobs_InactiveCommunicationOverride_PersonId] UNIQUE ( [PersonId] )
     );
 
-    -- The Defined Type was made by hand, so find it through the jobs' old setting or its name.
+    -- Only a new installation without either job can safely start without a legacy source.
+    DECLARE @Jobs TABLE ( [Id] INT PRIMARY KEY );
+    INSERT INTO @Jobs
+    SELECT [Id] FROM [ServiceJob]
+    WHERE [Class] IN ( 'org.secc.Jobs.DisableCommunicationsForInactivePeople', 'org.secc.Jobs.RestoreCommunicationsForReactivatedPeople' );
+
+    -- The Defined Type was created by hand. Never merge conflicting job settings or names.
     DECLARE @DefinedTypes TABLE ( [Id] INT PRIMARY KEY );
 
     INSERT INTO @DefinedTypes ( [Id] )
     SELECT dt.[Id]
     FROM [DefinedType] dt
     WHERE dt.[Name] = 'Inactive Person Communication Overrides'
-        OR CAST( dt.[Guid] AS NVARCHAR(36) ) IN (
-            SELECT av.[Value]
+        OR dt.[Guid] IN (
+            SELECT TRY_CONVERT( UNIQUEIDENTIFIER, av.[Value] )
             FROM [AttributeValue] av
+            INNER JOIN @Jobs j ON j.[Id] = av.[EntityId]
             INNER JOIN [Attribute] a ON a.[Id] = av.[AttributeId]
             INNER JOIN [EntityType] et ON et.[Id] = a.[EntityTypeId]
             WHERE et.[Name] = 'Rock.Model.ServiceJob'
                 AND a.[Key] = 'InactiveCommunicationOverridesDefinedType' );
 
+    IF ( SELECT COUNT(*) FROM @DefinedTypes ) > 1
+        THROW 50000, 'Multiple communication override Defined Types found. Check both job settings and the Defined Type name.', 1;
+
+    DECLARE @DefinedTypeId INT = ( SELECT [Id] FROM @DefinedTypes );
+    IF @DefinedTypeId IS NULL AND EXISTS ( SELECT 1 FROM @Jobs )
+        THROW 50000, 'Cannot locate the communication override Defined Type for the installed jobs.', 1;
+
+    -- Job attributes can disappear after the upgrade. Keep the source identity for cleanup and rollback.
+    IF @DefinedTypeId IS NOT NULL
+    BEGIN
+        DECLARE @SourceGuid UNIQUEIDENTIFIER = ( SELECT [Guid] FROM [DefinedType] WHERE [Id] = @DefinedTypeId );
+        EXEC sys.sp_addextendedproperty @name = N'LegacyDefinedTypeGuid', @value = @SourceGuid,
+            @level0type = N'SCHEMA', @level0name = N'dbo', @level1type = N'TABLE', @level1name = N'_org_secc_Jobs_InactiveCommunicationOverride';
+    END
+
     IF EXISTS (
         SELECT 1 FROM [DefinedValue]
-        WHERE [DefinedTypeId] IN ( SELECT [Id] FROM @DefinedTypes ) AND TRY_CONVERT( INT, [Value] ) IS NULL )
+        WHERE [DefinedTypeId] = @DefinedTypeId AND ISNULL( TRY_CONVERT( INT, [Value] ), 0 ) <= 0 )
         THROW 50000, 'An Inactive Person Communication Overrides value is not a person Id. Nothing was copied.', 1;
 
     -- If a person has two entries, the older one holds the true originals.
@@ -92,7 +120,7 @@ BEGIN
             dv.[CreatedDateTime],
             ROW_NUMBER() OVER ( PARTITION BY TRY_CONVERT( INT, dv.[Value] ) ORDER BY dv.[Id] ) AS [EntryNumber]
         FROM [DefinedValue] dv
-        WHERE dv.[DefinedTypeId] IN ( SELECT [Id] FROM @DefinedTypes )
+        WHERE dv.[DefinedTypeId] = @DefinedTypeId
     ) v
     WHERE v.[EntryNumber] = 1;
 END";

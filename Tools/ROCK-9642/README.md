@@ -9,25 +9,40 @@ after the deploy. It leaves the old Defined Values alone. The scripts here are f
 
 ## Steps
 
-1. Before the deploy, turn off both jobs: **SECC | Disable Communications for Inactive People** and
-   **SECC | Restore Communications for Reactivated People**. A node still on the old code must not run
-   them after the copy.
-2. Run `001_check.sql`. `NotAPersonId_ShouldBe0` must be 0, or the migration will refuse to copy.
+1. Before the deploy, disable **SECC | Disable Communications for Inactive People** and
+   **SECC | Restore Communications for Reactivated People**. Wait for any running instances
+   to finish.
+2. Run `001_check.sql`. Confirm the Defined Type Id matches the setting on both jobs and
+   `NotAPersonId_ShouldBe0` is 0. Resolve missing or competing sources before deploying.
+   The migration records the source GUID on the table so the scripts still find the same type
+   after Rock removes the job setting.
 3. Deploy, and let every node start on the new version.
 4. Run `001_check.sql` again. `NewEntries` must equal `OldPeople`, and `OldEntriesNotInNewTable` and
    `CopiedDifferently_ShouldBe0` must be 0. If the table is missing, look in the Exception List for
-   the migration error; the jobs fail without changing anyone until it exists.
+   the migration error. The jobs fail without changing anyone until the table exists.
 5. Run `002_delete_old_defined_values.sql` as it is (preview). Then set `@Preview = 0` and run one
    batch outside busy hours. Raise `@MaxBatches` once you know how long a batch takes.
+   Continue until `Remaining` is 0.
 6. Turn the jobs back on. The "Defined Type" setting is gone from both; the other settings are kept.
 
 Nodes drop the old values from memory at their next restart.
 
-If the restore job ran between steps 3 and 5, the people it restored are no longer in the new table, so
-`OldEntriesNotInNewTable` is above 0 and `002` stops. Check that the number matches the job's
-"Restored communications for" count, then set `@ExpectedMissing` to it.
+If a saved preference is missing or differs, stop and reconcile the affected people before
+deleting anything. This can happen if a job ran during the deploy or a person had conflicting
+legacy entries. The migration keeps the oldest entry for each person. Cleanup checks the content
+of every old entry, including duplicates.
 
 ## Going back
 
-Run `003_rollback.sql` before putting the older `org.secc.Jobs` back. Without the old rows, that version
-would record "do not email" as the original preference of people it has already disabled.
+Disable both jobs, wait for them to finish, then run `003_rollback.sql` while the new table still
+holds the current preferences. It replaces stale entries even if a person was restored and disabled
+again. On every node, switch back to the older plugin before re-enabling either job. Verify both
+jobs point to the original Defined Type again and reselect it if Rock removed the setting.
+
+Before a later upgrade, follow the reset instructions in `003_rollback.sql` with the jobs off.
+Otherwise the migration will skip the existing table and miss changes made by the older jobs.
+
+## Regression checks
+
+Run `./Test-Overrides.ps1` from this directory with SQL Server LocalDB installed. It creates a
+temporary database with synthetic tables, exercises the migration and scripts, and drops it on exit.
