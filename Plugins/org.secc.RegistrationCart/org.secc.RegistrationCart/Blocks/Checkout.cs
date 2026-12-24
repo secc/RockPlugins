@@ -12,17 +12,21 @@
 // limitations under the License.
 // </copyright>
 //
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Data.Entity;
 using System.Linq;
 using org.secc.RegistrationCart.Services;
 using org.secc.RegistrationCart.ViewModels;
 using Rock;
 using Rock.Attribute;
 using Rock.Blocks;
+using Rock.Data;
 using Rock.Financial;
 using Rock.Model;
 using Rock.ViewModels.Controls;
+using Rock.Web.Cache;
 
 namespace org.secc.RegistrationCart.Blocks
 {
@@ -200,6 +204,11 @@ namespace org.secc.RegistrationCart.Blocks
                 ItemDescriptions = result.ItemDescriptions
             };
 
+            if ( result.Success && result.BalanceDue > 0m )
+            {
+                bag.BalanceLinks = BalanceLinks( result.RegistrationIds );
+            }
+
             if ( result.CartChanged || result.Problems.Any() )
             {
                 // Nothing was charged: send the cart as it is now, with what stops it, so the page
@@ -210,6 +219,42 @@ namespace org.secc.RegistrationCart.Blocks
             }
 
             return ActionOk( bag );
+        }
+
+        /// <summary>
+        /// Rock's registration page for each registration that still owes something, as Rock's own
+        /// emails and My Account link it. The registrations are already saved, so a failure here
+        /// is logged and only leaves the links out.
+        /// </summary>
+        private List<BalanceLinkBag> BalanceLinks( List<int> registrationIds )
+        {
+            try
+            {
+                using ( var rockContext = new RockContext() )
+                {
+                    var publicRoot = GlobalAttributesCache.Get().GetValue( "PublicApplicationRoot" ).EnsureTrailingForwardslash();
+                    return new RegistrationService( rockContext ).Queryable().AsNoTracking()
+                        .Include( r => r.RegistrationInstance )
+                        .Include( r => r.Registrants.Select( x => x.Fees ) )
+                        .Include( r => r.Registrants.Select( x => x.PersonAlias.Person ) )
+                        .Where( r => registrationIds.Contains( r.Id ) )
+                        .OrderBy( r => r.Id )
+                        .ToList()
+                        .Select( r => new BalanceLinkBag
+                        {
+                            Text = $"{r.Registrants.Select( x => x.PersonAlias?.Person?.FullName ).JoinStrings( ", " )} — {r.RegistrationInstance.Name}",
+                            BalanceDue = r.BalanceDue,
+                            Url = $"{publicRoot}Registration?RegistrationId={r.Id}"
+                        } )
+                        .Where( l => l.BalanceDue > 0m )
+                        .ToList();
+                }
+            }
+            catch ( Exception ex )
+            {
+                ExceptionLogService.LogException( new Exception( "Registration Cart: the links to pay the remaining balances could not be made.", ex ) );
+                return new List<BalanceLinkBag>();
+            }
         }
 
         /// <summary>

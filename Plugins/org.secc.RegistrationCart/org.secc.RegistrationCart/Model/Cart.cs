@@ -52,7 +52,10 @@ namespace org.secc.RegistrationCart.Model
         [DataMember]
         public int? FinancialTransactionId { get; set; }
 
-        /// <summary>Last checkout failure, kept for support/audit. Cleared on success.</summary>
+        /// <summary>
+        /// Last checkout failure, or the amount sent to the gateway while its answer is awaited;
+        /// kept for support/audit. Cleared on success.
+        /// </summary>
         [MaxLength( 2000 )]
         [DataMember]
         public string LastCheckoutError { get; set; }

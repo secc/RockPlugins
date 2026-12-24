@@ -45,7 +45,7 @@ the cart as it is now → work out what is paid now (the total, or a **deposit**
 under Observations; an amount under the cart's minimum or over its total is refused the same
 way) → create the customer vault record an Obsidian-hosted gateway wants
 (nothing is charged by it, so a failure here hands the cart back) → stamp the cart
-(`PaymentSentDateTime`) and charge the gateway token once (`IGatewayComponent.Charge`) → save
+(`PaymentSentDateTime`, and the amount sent in `LastCheckoutError`) and charge the gateway token once (`IGatewayComponent.Charge`) → save
 **the payment by itself**: one `FinancialTransaction` in a batch named by the block's *Batch
 Name Prefix*, with a detail line per paying line posting to the instance's account, linked from
 the cart → in **one DB transaction**: one `Registration` + `RegistrationRegistrant`
@@ -341,7 +341,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
 
 - **Unconfirmed checkouts:** a checkout that took, or may have taken, a payment without
   finishing. Either the cart is still **Processing** (the gateway call failed without an answer,
-  `LastCheckoutError` starting "Payment outcome unknown", or the site stopped mid-checkout), or
+  `LastCheckoutError` starting "Payment outcome unknown", or the site stopped mid-checkout and it
+  says only "Sent $300.00 to the gateway."), or
   it is **CheckedOut with `LastCheckoutError`** (charged, but the registrations failed; its
   payment is in Rock as `FinancialTransactionId`, with details not yet tied to a registration).
   Until it is dealt with, the payer sees a warning on every page, the cart's lines keep their
@@ -351,7 +352,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
     request died between the claim and the charge, so nothing can have been charged.
   - **Staff deal with the rest** on the settings page (Admin Tools › Installed Plugins ›
     Registration Cart › *Checkouts needing a payment check*), after looking the payment up at
-    the gateway. **Reopen** (nothing was charged): the cart is Open again and the family can
+    the gateway by the amount sent, shown under *What happened*. A deposit is less than the
+    *Cart total* column. **Reopen** (nothing was charged): the cart is Open again and the family can
     pay; only for a Processing cart with no payment recorded. **Close** (it was charged, and has
     been refunded or the campers registered by hand; the answers are on the cart lines): a
     Processing cart becomes Abandoned, a charged one stays CheckedOut, and who, when and the
@@ -420,6 +422,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   when the cart total and minimum stay the same. If the minimum is zero, *Pay later* registers
   the campers without a card or a gateway. Each registration keeps its full cost. Rock shows
   the remaining balance, which the family can pay through the usual registration payment page.
+  The confirmation page links to it for each registration that still owes something
+  (`Registration?RegistrationId=…` under the *Public Application Root* global attribute).
   Wait-listed lines owe nothing now and get nothing. Scheduled payment plans are not part of this.
   The checkout page waits up to one minute for the card form to return a token. This timeout
   ends when the token arrives and never interrupts a charge in progress.
@@ -521,4 +525,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-21
+Last updated: 2026-12-23

@@ -466,6 +466,15 @@ namespace org.secc.RegistrationCart.ViewModels
         public int? CartId { get; set; }
     }
 
+    /// <summary>A registration with a balance and Rock's registration page for it, where it can be paid.</summary>
+    public class BalanceLinkBag
+    {
+        /// <summary>e.g. "Riley Admin — Adventure Camp 2027".</summary>
+        public string Text { get; set; }
+        public decimal BalanceDue { get; set; }
+        public string Url { get; set; }
+    }
+
     public class CheckoutResultBag
     {
         public bool Success { get; set; }
@@ -480,6 +489,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public decimal Total { get; set; }
         /// <summary>What the registrations still owe after this payment (zero when paid in full).</summary>
         public decimal BalanceDue { get; set; }
+        /// <summary>Where to pay the rest: one link per registration that still owes something.</summary>
+        public List<BalanceLinkBag> BalanceLinks { get; set; } = new List<BalanceLinkBag>();
         /// <summary>One line per registration, e.g. "Riley Admin — Adventure Camp: Elementary Adventure · Jul 5–9, 2027".</summary>
         public List<string> ItemDescriptions { get; set; } = new List<string>();
         /// <summary>What stops the cart checking out as it is now (nothing was charged); <see cref="Cart"/> shows them on the lines.</summary>

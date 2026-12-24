@@ -20,6 +20,12 @@
             <p v-else class="rc-lead">No payment was needed.</p>
             <p v-if="completed.transactionId" class="rc-small rc-muted">Transaction #{{ completed.transactionId }}</p>
             <p v-if="completed.balanceDue > 0" class="rc-lead">Balance still due: <b>{{ money(completed.balanceDue) }}</b>.</p>
+            <div v-if="completed.balanceLinks?.length" class="rc-panel" style="width: 100%; text-align: left;">
+                <span class="rc-eyebrow">Pay the rest later</span>
+                <ul style="margin-top: 10px;">
+                    <li v-for="link in completed.balanceLinks" :key="link.url ?? ''"><a class="rc-link-btn" :href="link.url ?? ''">{{ link.text }}</a>: {{ money(link.balanceDue) }}</li>
+                </ul>
+            </div>
             <div class="rc-panel" style="width: 100%; text-align: left;">
                 <span class="rc-eyebrow">Registered</span>
                 <ul style="margin-top: 10px;">

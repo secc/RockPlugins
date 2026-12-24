@@ -484,6 +484,10 @@ namespace org.secc.RegistrationCart.Services
             FinancialTransaction transaction = null;
             if ( amount > 0m )
             {
+                // What staff look up at the gateway if the outcome stays unknown: a deposit is
+                // less than the cart's total.
+                var sentText = $"Sent {amount.FormatAsCurrency()} to the gateway";
+
                 // The customer record an Obsidian-hosted gateway wants before a tokenized charge.
                 // It charges nothing, so whatever goes wrong here hands the cart back.
                 try
@@ -501,7 +505,7 @@ namespace org.secc.RegistrationCart.Services
                     // for the maintenance job to reopen the cart must not charge it, because
                     // another request may have claimed it since. The cart is no longer this
                     // request's, so it is left as it is.
-                    if ( !TryMarkPaymentSent( cart, claimedAt ) )
+                    if ( !TryMarkPaymentSent( cart, claimedAt, sentText ) )
                     {
                         ExceptionLogService.LogException( new Exception( $"Registration Cart: checkout of cart {cartId} lost its claim before the payment was sent (it stalled and the cart was reopened); nothing was charged." ) );
                         result.ErrorMessage = "Your checkout took too long and was reset. You have not been charged. Please reload the page and try again.";
@@ -526,7 +530,7 @@ namespace org.secc.RegistrationCart.Services
                     // No answer from the gateway, so the card may have been charged. The cart
                     // stays claimed so a retry can't charge it again before someone checks.
                     ExceptionLogService.LogException( new Exception( $"Registration Cart: the gateway charge for cart {cart.Id} failed without an answer; the payment outcome is unknown.", ex ) );
-                    return Stop( cart, ChargeOutcome.Unknown, result, PaymentUnconfirmedMessage, "Payment outcome unknown (gateway error): " + ex.Message );
+                    return Stop( cart, ChargeOutcome.Unknown, result, PaymentUnconfirmedMessage, $"Payment outcome unknown. {sentText}, which failed without an answer: {ex.Message}" );
                 }
 
                 var outcome = CheckoutRules.OutcomeOfCharge( transaction != null, errorMessage );
@@ -536,10 +540,10 @@ namespace org.secc.RegistrationCart.Services
                     // unreadable response this way), or a payment that came with a message:
                     // either way the card may have been charged.
                     var answer = transaction == null
-                        ? "the gateway returned neither a payment nor an error"
-                        : $"the gateway returned payment {transaction.TransactionCode} with the message \"{errorMessage}\"";
-                    ExceptionLogService.LogException( new Exception( $"Registration Cart: {answer} for cart {cart.Id}; the payment outcome is unknown." ) );
-                    return Stop( cart, ChargeOutcome.Unknown, result, PaymentUnconfirmedMessage, $"Payment outcome unknown: {answer}." );
+                        ? "it returned neither a payment nor an error"
+                        : $"it returned payment {transaction.TransactionCode} with the message \"{errorMessage}\"";
+                    ExceptionLogService.LogException( new Exception( $"Registration Cart: {sentText} for cart {cart.Id}; {answer}. The payment outcome is unknown." ) );
+                    return Stop( cart, ChargeOutcome.Unknown, result, PaymentUnconfirmedMessage, $"Payment outcome unknown. {sentText}; {answer}." );
                 }
 
                 if ( outcome == ChargeOutcome.Declined )
@@ -612,7 +616,7 @@ namespace org.secc.RegistrationCart.Services
                 // A charged cart closes with the error kept, and its payment is in Rock, so staff
                 // can refund it or register the campers; a cart that cost nothing opens again.
                 StopOnFreshContext( cart.Id, outcome, ( transaction != null
-                    ? $"Payment {transaction.TransactionCode} (transaction {transaction.Id}) succeeded but registrations could not be created: "
+                    ? $"Payment {transaction.TransactionCode} for {amount.FormatAsCurrency()} (transaction {transaction.Id}) succeeded but registrations could not be created: "
                     : "Registrations could not be created (nothing was charged): " ) + ex.Message );
 
                 result.ErrorMessage = transaction != null
@@ -816,9 +820,11 @@ namespace org.secc.RegistrationCart.Services
         /// Stamps the cart as sent to the gateway in one conditional UPDATE: only while it is
         /// still the claim this request made (Processing, not yet sent, and not written since
         /// <paramref name="claimedAt"/>, which a reopen and a second claim both change). False
-        /// means the claim was lost and this request must not charge.
+        /// means the claim was lost and this request must not charge. <paramref name="sentText"/>
+        /// (the amount) goes in the same UPDATE, so staff see it even if the request dies during
+        /// the charge; it is cleared on success and replaced when the checkout stops or reopens.
         /// </summary>
-        private bool TryMarkPaymentSent( Cart cart, DateTime? claimedAt )
+        private bool TryMarkPaymentSent( Cart cart, DateTime? claimedAt, string sentText )
         {
             if ( claimedAt == null )
             {
@@ -826,8 +832,9 @@ namespace org.secc.RegistrationCart.Services
             }
 
             var rowsAffected = _rockContext.Database.ExecuteSqlCommand(
-                "UPDATE [_org_secc_RegistrationCart_Cart] SET [PaymentSentDateTime] = @Now, [ModifiedDateTime] = @Now "
+                "UPDATE [_org_secc_RegistrationCart_Cart] SET [PaymentSentDateTime] = @Now, [LastCheckoutError] = @SentText, [ModifiedDateTime] = @Now "
                     + "WHERE [Id] = @CartId AND [Status] = @Processing AND [PaymentSentDateTime] IS NULL AND [ModifiedDateTime] = @ClaimedAt",
+                new SqlParameter( "@SentText", SqlDbType.NVarChar, 2000 ) { Value = sentText + "." },
                 new SqlParameter( "@Now", SqlDbType.DateTime ) { Value = RockDateTime.Now },
                 new SqlParameter( "@CartId", SqlDbType.Int ) { Value = cart.Id },
                 new SqlParameter( "@Processing", SqlDbType.Int ) { Value = ( int ) CartStatus.Processing },
@@ -869,6 +876,7 @@ namespace org.secc.RegistrationCart.Services
                         var cart = CartManager.CartGraph( new CartService( _rockContext ).Queryable().AsNoTracking() )
                             .FirstOrDefault( c => c.Id == cartId );
                         result.BalanceDue = Math.Max( 0m, CartPricing.Price( cart ).Total - result.Total );
+                        result.RegistrationIds = cart.LineItems.Where( l => l.RegistrationId.HasValue ).Select( l => l.RegistrationId.Value ).ToList();
                     }
                     result.ErrorMessage = result.Success ? null : PaidButNotRegisteredMessage;
                     break;

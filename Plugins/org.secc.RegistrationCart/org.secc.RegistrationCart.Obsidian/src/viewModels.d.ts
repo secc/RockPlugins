@@ -607,10 +607,20 @@ export type CheckoutRequestBag = {
     gatewayToken?: string | null;
 };
 
+export type BalanceLinkBag = {
+    balanceDue: number;
+
+    text?: string | null;
+
+    url?: string | null;
+};
+
 export type CheckoutResultBag = {
     alreadyProcessed: boolean;
 
     balanceDue: number;
+
+    balanceLinks?: BalanceLinkBag[] | null;
 
     cart?: PricedCartBag | null;
 
