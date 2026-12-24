@@ -1,0 +1,8 @@
+{
+  "name": "rock-upgrade-checks",
+  "private": true,
+  "description": "Compares the SECC plugins on two local Rock sites",
+  "dependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

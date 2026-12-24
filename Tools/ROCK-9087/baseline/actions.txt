@@ -1,0 +1,142 @@
+## set attribute from Lava
+  result = True
+  Target = HELLO-3-Jan 2, 2035-entity text
+## set attribute from an attribute
+  result = True
+  Target = copied
+## set an encrypted attribute
+  result = True
+  stored encrypted = True
+  encrypted twice = True
+  decrypts to = secret
+## find an existing person
+  result = True
+  same person = True
+## match only, no match
+  result = True
+  person = (none)
+## missing last name
+  result = False
+  error = First Name, Last Name, and one of Email, Phone, DoB, or Address Street are required. One or more of these values was not provided!
+  person = (none)
+## create a person
+  result = True
+  person = Newton Upgradecheck | newton@example.com | Pending | Prospect
+  phones = Home (502) 555-0102 sms True
+  groups = Family / Adult, Known Relationship / Owner, Peer Network / Owner
+## create a person in an existing family
+  result = True
+  person = Kid Upgradecheck |  | Pending | Prospect
+  phones = 
+  groups = Family / Child, Known Relationship / Owner, Peer Network / Owner
+  family = Kid Child, Paula Adult
+## add person history
+  result = True
+  history = checked | Record | Summary for Upgrade check workflow |  | Demographic Changes | Rock.Model.Workflow
+## SMS to a number
+  result = True
+  communications saved = 0
+  emails = 0
+  texts = 1
+  text = +15025550100 > (502) 555-0104 | Hi THERE
+## SMS to a person
+  result = True
+  communications saved = 0
+  emails = 0
+  texts = 1
+  text = +15025550100 > +15025550103 | Hi Tess
+## SMS to a person, saved
+  result = True
+  communications saved = 1
+  emails = 0
+  texts = 1
+  text = +15025550100 > +15025550103 | Hi Tess
+## generate a percent discount code
+  result = True
+  code = UP-######
+  saved = True | 0.25 | 0.00 | max uses 5 | max 2 | min  | 1/1/2035 12:00:00 AM | 2/1/2035 12:00:00 AM
+## generate an amount discount code
+  result = True
+  code = UP-######
+  saved = True | 0.00 | 12.50 | max uses 5 | max 2 | min  | 1/1/2035 12:00:00 AM | 2/1/2035 12:00:00 AM
+## update a discount code and past registrations
+  result = True
+  discount = 0.00 | 30.00
+  registration = 0.00 | 30.00
+## apply a discount code
+  result = True
+  state = save10 | 0.10 | 0.00 | applies True,True
+## apply an unknown discount code
+  result = True
+  error = 'NOPE' is not a valid discount code.
+  state =  | 0.00 | 0.00 | applies True
+## apply an expired discount code
+  result = True
+  error = The 'SAVE10' discount code has expired.
+  state =  | 0.00 | 0.00 | applies True
+## apply a code with too few registrants
+  result = True
+  error = The 'SAVE10' discount code requires at least 3 registrants.
+  state =  | 0.00 | 0.00 | applies True
+## apply a code limited to two registrants
+  result = True
+  state = SAVE10 | 0.00 | 5.00 | applies True,True,False
+## set attribute from a registrant field
+  result = True
+  Size = Large
+## add a row to an existing matrix
+  result = True
+  rows = Blue,M / Red,M / Upgrade check workflow,L
+## add a row to a new matrix
+  result = True
+  rows = Pink,S
+## update a matrix row
+  result = True
+  rows = Blue,M / Red,XL
+## delete a matrix row
+  result = True
+  rows = Blue,M
+## copy a matrix
+  result = True
+  is a copy = True
+  rows = Blue,M / Red,M
+## copy attributes from another workflow
+  result = True
+  error = 'Missing' is not an attribute key in the source workflow: 'Upgrade check workflow'
+  saved = Active | completed False | Color Red | Copied  | activities 1, open 1
+## activate a workflow with Lava
+  result = True
+  error = 'Unknown' is not an attribute key in this workflow: 'Upgrade check workflow'
+  attribute set = True
+  started = Completed | completed True | Color processed | Copied from parent | activities 1, open 0
+## process another workflow
+  result = True
+  saved = Completed | completed True | Color processed | Copied  | activities 1, open 0
+## reactivate an activity
+  result = True
+  open = True
+## reopen a completed workflow
+  result = True
+  Reopened = True
+  saved = Active | completed False | Color Red | Copied  | activities 2, open 1
+## reopen a workflow that is still open
+  result = True
+  Reopened = False
+  saved = Active | completed False | Color Red | Copied  | activities 1, open 1
+## set a connection request's group
+  result = True
+  request = Upgrade check group | True | Pending | 
+## set a connection request's member attributes
+  result = True
+  request = (no group) | False |  | {"Shirt":"Upgrade check workflow","Team":"Blue"}
+## next start date of a schedule
+  result = True
+  within a day = True
+  time = 09:30:00
+## save a file from Base64
+  result = True
+  file = check.txt | text/plain | False | file body
+## save a file from bad Base64
+  result = False
+  error = Binary File Type could not be found.
+  error = Could not convert file string to byte array., Reason: The input is not a valid Base-64 string as it contains a non-base 64 character, more than two padding characters, or an illegal character among the padding characters.

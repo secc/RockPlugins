@@ -1,0 +1,12 @@
+{
+  "old": { "path": "C:\\path\\to\\Rock-1.16\\RockWeb", "port": 6236 },
+  "new": { "path": "C:\\path\\to\\Rock-19\\RockWeb", "port": 6235 },
+  "login": { "userName": "", "password": "" },
+  "registrationIds": [],
+  "kiosk": {
+    "name": "",
+    "searchPageId": 0,
+    "phone": "6235552444",
+    "family": "Decker Family"
+  }
+}

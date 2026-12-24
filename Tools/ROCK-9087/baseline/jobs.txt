@@ -1,0 +1,85 @@
+## attendance reminders by email
+  result = 3 attendance reminders sent.
+  emails = 3
+  email = to leader1@example.com | from "Check" <info@organizationname.com> | Attendance for Nothing entered | <html><head></head><body>Hi Leader1, Nothing entered met at 09:30.</body></html>
+  email = to leader2@example.com | from "Check" <info@organizationname.com> | Attendance for Met two days ago | <html><head></head><body>Hi Leader2, Met two days ago met at 09:30.</body></html>
+  email = to leader5@example.com | from "Check" <info@organizationname.com> | Attendance for Only kiosk check-ins | <html><head></head><body>Hi Leader5, Only kiosk check-ins met at 09:30.</body></html>
+  texts = 0
+## attendance reminders by SMS
+  result = 3 attendance reminders sent.
+  emails = 0
+  texts = 3
+  text = +15025550100 > +15025550111 | Leader1: Nothing entered 09:30
+  text = +15025550100 > +15025550112 | Leader2: Met two days ago 09:30
+  text = +15025550100 > +15025550115 | Leader5: Only kiosk check-ins 09:30
+## medication reminders
+  result = 2 Breakfast notifications sent to group leaders.
+  emails = 1
+  email = to emailer@example.com | from "Check" <info@organizationname.com> | Breakfast | <html><head></head><body>Hi Emailer, 2 by Email</body></html>
+  texts = 1
+  text = +15025550100 > +15025550121 | Texter: 2 Breakfast
+## recurring communication, Email
+  result = Sent 1 communication
+  result = Sent 0 communications
+  communication = Email | Approved | Check | from@example.com | Subject | Body | Text | +15025550100
+  recipient = Emailer by Email, Pending
+  recipient = Texter by Email, Pending
+## recurring communication, SMS
+  result = Sent 1 communication
+  result = Sent 0 communications
+  communication = SMS | Approved | Check | from@example.com | Subject | Body | Text | +15025550100
+  recipient = Emailer by SMS, Pending
+  recipient = Texter by SMS, Pending
+## recurring communication, RecipientPreference
+  result = Sent 1 communication
+  result = Sent 0 communications
+  communication = RecipientPreference | Approved | Check | from@example.com | Subject | Body | Text | +15025550100
+  recipient = Emailer by Email, Pending
+  recipient = Texter by SMS, Pending
+## turn communications off, then back on
+  result = [DRY RUN] Found 1 inactive people to process (lookback: 1 days). No changes were made.
+  after a dry run = EmailAllowed, sms True, remembered 0
+  result = Evaluated 1 inactive people (lookback: 1 days). Disabled communications for 1. Skipped 0 (no longer found).
+  after turning off = DoNotEmail, sms False, remembered 1
+  result = Evaluated 0 reactivated people with tracking entries. Restored communications for 0. Skipped 0 (no longer found or snapshot unavailable).
+  still inactive = DoNotEmail, sms False, remembered 1
+  result = Evaluated 1 reactivated people with tracking entries. Restored communications for 1. Skipped 0 (no longer found or snapshot unavailable).
+  active again = EmailAllowed, sms True, remembered 0
+## complete old workflows
+  result = 1 workflows were closed
+  Old = Timed out, completed True, open activities 0
+  New = Active, completed False, open activities 1
+  Other type = Active, completed False, open activities 1
+## close pastoral workflows of people who died
+  result = Closed 2 workflows. Workflow Ids: #, #.
+  Hospital, alive = Active, completed False, open activities 1
+  Hospital, deceased = Completed, completed True, open activities 0
+  Homebound, deceased = Completed, completed True, open activities 0
+  a person reopens = Hospital, deceased
+  result = Closed 0 workflows.
+  Hospital, deceased = Active, completed False, open activities 0
+## event check-in relationships
+  result = 
+  added = Registrar | Event Allow Checkin By | 1/2/2035 3:04:00 AM
+  added = Friend | Event Can Checkin | 1/2/2035 3:04:00 AM
+  result = 
+  after cleanup = Registrar | Event Allow Checkin By | 1/2/2035 3:04:00 AM
+  after cleanup = Friend | Event Can Checkin | 1/2/2035 3:04:00 AM
+  result = 
+  added = Registrar | Event Allow Checkin By | 1/2/2020 3:04:00 AM
+  added = Friend | Event Can Checkin | 1/2/2020 3:04:00 AM
+  result = 
+## reopen closed check-in schedules
+  result = Finished at #. Reset 1 GroupScheduleLocations.
+  schedule back on the room = True
+  still closed = 0
+## first attendance date
+  result = 
+  Attended = 02/05/2017 | Automatic | SECC Attendance
+  history = MODIFY Attendance 1st Verified Date = 02/05/2017
+  history = MODIFY Attendance Verification Method = Automatic
+  history = MODIFY Attendance Verification Type = SECC Attendance
+  Never = 05/06/2019 | Automatic | eRA Start Date
+  history = MODIFY Attendance 1st Verified Date = 05/06/2019
+  history = MODIFY Attendance Verification Method = Automatic
+  history = MODIFY Attendance Verification Type = eRA Start Date

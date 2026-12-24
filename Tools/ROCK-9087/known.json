@@ -1,0 +1,26 @@
+[
+  {
+    "check": "actions",
+    "find": ", Peer Network / Owner",
+    "replace": "",
+    "reason": "Rock 19 removed the Peer Network groups, so the Get Person From Fields action no longer adds one for a new person."
+  },
+  {
+    "check": "blocks",
+    "find": "Event/RegistrationEntry.ascx: shows Sorry The selected registration could not be found or is no longer active.",
+    "replace": "Event/RegistrationEntry.ascx: the block file does not exist",
+    "reason": "The custom Registration Entry block is no longer used and was removed for Rock 19."
+  },
+  {
+    "check": "blocks",
+    "find": "RoomScanner/Configuration.ascx: loads",
+    "replace": "RoomScanner/Configuration.ascx: the block file does not exist",
+    "reason": "Room Scanner is no longer used and was removed for Rock 19."
+  },
+  {
+    "check": "blocks",
+    "find": "RoomScanner/RoomReport.ascx: loads",
+    "replace": "RoomScanner/RoomReport.ascx: the block file does not exist",
+    "reason": "Room Scanner is no longer used and was removed for Rock 19."
+  }
+]
