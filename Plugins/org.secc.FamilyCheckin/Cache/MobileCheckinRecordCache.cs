@@ -101,9 +101,26 @@ namespace org.secc.FamilyCheckin.Cache
         #endregion
 
         #region Static Methods
+        /// <summary>
+        /// Gets the mobile check-in record for an attendance: the active one if there is one, otherwise
+        /// the newest.
+        /// </summary>
         public static MobileCheckinRecordCache GetByAttendanceId( int id )
         {
-            return All().Where( m => m.AttendanceIds.Contains( id ) ).FirstOrDefault();
+            return SelectForAttendance( All(), id );
+        }
+
+        /// <summary>
+        /// Picks the record for an attendance. When a family cancels a mobile check-in and makes the same
+        /// one again, Rock reuses the attendance rows, so canceled records can share them with the active one.
+        /// </summary>
+        internal static MobileCheckinRecordCache SelectForAttendance( IEnumerable<MobileCheckinRecordCache> records, int attendanceId )
+        {
+            return records
+                .Where( r => r.AttendanceIds.Contains( attendanceId ) )
+                .OrderByDescending( r => r.Status == MobileCheckinStatus.Active )
+                .ThenByDescending( r => r.Id )
+                .FirstOrDefault();
         }
 
         public static MobileCheckinRecordCache GetByAccessKey( string accessKey )

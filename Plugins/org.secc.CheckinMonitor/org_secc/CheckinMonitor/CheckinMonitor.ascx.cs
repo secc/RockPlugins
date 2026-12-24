@@ -637,9 +637,13 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
             if ( attendanceCache.AttendanceState == AttendanceState.MobileReserve )
             {
                 var record = MobileCheckinRecordCache.GetByAttendanceId( id );
-                if ( record != null ) //Unlikely but happened in testing
+                //If there is no record, or it was already canceled, close the attendance below
+                if ( record != null && record.Status != org.secc.FamilyCheckin.Model.MobileCheckinStatus.Canceled )
                 {
-                    MobileCheckinRecordCache.CancelReservation( record );
+                    if ( !MobileCheckinRecordCache.CancelReservation( record ) )
+                    {
+                        ShowCancelRefused( record );
+                    }
                     RebuildModal();
                     return;
                 }
@@ -656,6 +660,18 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                     AttendanceCache.AddOrUpdate( attendance );
                     RebuildModal();
                 }
+            }
+        }
+
+        private void ShowCancelRefused( MobileCheckinRecordCache record )
+        {
+            if ( record.Status == org.secc.FamilyCheckin.Model.MobileCheckinStatus.Complete )
+            {
+                maError.Show( "This mobile check-in has already been completed, so it can't be canceled.", ModalAlertType.Information );
+            }
+            else
+            {
+                maError.Show( string.Format( "This mobile check-in is reserved for the family until {0:h:mm tt}. You can cancel it after that.", record.ReservedUntilDateTime ), ModalAlertType.Information );
             }
         }
 
