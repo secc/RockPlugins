@@ -1,6 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using org.secc.FamilyCheckin.Model;
+using Rock;
 using Rock.CheckIn;
 using Rock.Data;
 using Rock.Model;
@@ -10,6 +12,14 @@ namespace org.secc.FamilyCheckin.Utilities
 {
     public static class KioskDeviceHelpers
     {
+        /// <summary>
+        /// Gets the date and time the kiosk pretends it is, for testing check-in, or null when none is set.
+        /// </summary>
+        public static DateTime? GetDebugDateTime( this KioskDevice kioskDevice )
+        {
+            return kioskDevice.Device.GetAttributeValue( "core_device_DebugDateTime" ).AsDateTime();
+        }
+
         public static void Clear( KioskDevice kioskDevice )
         {
             var groupTypeIds = kioskDevice.KioskGroupTypes.Select( gt => gt.GroupType.Id ).ToList();

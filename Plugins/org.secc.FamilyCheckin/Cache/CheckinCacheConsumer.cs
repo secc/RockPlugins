@@ -1,9 +1,9 @@
 using System;
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Rock.Bus;
 using Rock.Bus.Consumer;
 using Rock.Bus.Queue;
-using Rock.Logging;
 
 namespace org.secc.FamilyCheckin.Cache
 {
@@ -30,7 +30,7 @@ namespace org.secc.FamilyCheckin.Cache
                 var cacheType = Type.GetType( message.CacheTypeName );
                 if ( cacheType == null )
                 {
-                    RockLogger.Log.Error( RockLogDomains.Bus, $"Could not resolve cache type {message.CacheTypeName} Server: {RockMessageBus.NodeName}." );
+                    Logger.LogError( "Could not resolve cache type {CacheTypeName} Server: {NodeName}.", message.CacheTypeName, RockMessageBus.NodeName );
                     return;
                 }
 
@@ -44,7 +44,7 @@ namespace org.secc.FamilyCheckin.Cache
             }
             catch ( Exception ex )
             {
-                RockLogger.Log.Error( RockLogDomains.Bus, $"Error processing cache message. {ex.Message} Server: {RockMessageBus.NodeName}." );
+                Logger.LogError( ex, "Error processing cache message. {ErrorMessage} Server: {NodeName}.", ex.Message, RockMessageBus.NodeName );
             }
         }
 
@@ -68,14 +68,14 @@ namespace org.secc.FamilyCheckin.Cache
                         CheckinCache<T>.ApplyRemoteItem( message.Key, message.Region, item );
                         CheckinCache<T>.ApplyRemoteKeyChange( message.Key, null );
 
-                        RockLogger.Log.Debug( RockLogDomains.Bus,
-                            $"Updated cache for key {message.Key}. Server: {RockMessageBus.NodeName}. AdditionalData: {message.AdditionalData}" );
+                        Logger.LogDebug( "Updated cache for key {Key}. Server: {NodeName}. AdditionalData: {AdditionalData}",
+                            message.Key, RockMessageBus.NodeName, message.AdditionalData );
                     }
                 }
                 catch ( Exception ex )
                 {
-                    RockLogger.Log.Error( RockLogDomains.Bus,
-                        $"Error deserializing cache update message for key {message.Key}. {ex.Message} Server: {RockMessageBus.NodeName}." );
+                    Logger.LogError( ex, "Error deserializing cache update message for key {Key}. {ErrorMessage} Server: {NodeName}.",
+                        message.Key, ex.Message, RockMessageBus.NodeName );
 
                     CheckinCache<T>.ApplyRemoteRemove( message.Key, message.Region );
                     // The item still exists on the sending node; the next Get reloads it locally.
@@ -88,14 +88,14 @@ namespace org.secc.FamilyCheckin.Cache
                 CheckinCache<T>.ApplyRemoteRemove( message.Key, message.Region );
                 CheckinCache<T>.ApplyRemoteKeyChange( null, message.Key );
 
-                RockLogger.Log.Debug( RockLogDomains.Bus, $"Removed cache for key {message.Key}" );
+                Logger.LogDebug( "Removed cache for key {Key}", message.Key );
             }
             else
             {
                 // This is a clear all for this cache type
                 string typeName = typeof( T ).Name;
                 CheckinCache<T>.ApplyRemoteClear();
-                RockLogger.Log.Debug( RockLogDomains.Bus, $"Cleared all cache for type {typeName}" );
+                Logger.LogDebug( "Cleared all cache for type {TypeName}", typeName );
             }
         }
 

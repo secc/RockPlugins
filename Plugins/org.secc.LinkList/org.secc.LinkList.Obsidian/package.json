@@ -12,7 +12,7 @@
         "test": "jest"
     },
     "dependencies": {
-        "@rockrms/obsidian-framework": "^1.16.9-rc.1"
+        "@rockrms/obsidian-framework": "19.8.1"
     },
     "devDependencies": {
         "@rollup/plugin-typescript": "^11.1.5",
@@ -35,7 +35,7 @@
         "ts-jest": "^29.1.1",
         "tslib": "^2.6.2",
         "typescript": "~5.4.5",
-        "vue": "3.2.35",
+        "vue": "3.3.13",
         "vue-eslint-parser": "^9.3.1",
         "vue-tsc": "^1.8.27"
     },

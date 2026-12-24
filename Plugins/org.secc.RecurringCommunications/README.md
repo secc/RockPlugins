@@ -34,7 +34,7 @@ matched people) while carrying the original person through as an `AppliesTo` mer
 
 | Model | Table | Notes |
 |-------|-------|-------|
-| `RecurringCommunication` | `_org_secc_RecurringCommunications_RecurringCommunication` | `ISecured`/`IRockEntity` Rock entity. Holds the audience (`DataViewId`), repeat `ScheduleId`, `CommunicationType`, the email/SMS/push payload fields, optional SMS `PhoneNumberValueId`, optional `TransformationEntityTypeId`, and `LastRunDateTime` (the de-dupe watermark). |
+| `RecurringCommunication` | `_org_secc_RecurringCommunications_RecurringCommunication` | `ISecured`/`IRockEntity` Rock entity. Holds the audience (`DataViewId`), repeat `ScheduleId`, `CommunicationType`, the email/SMS/push payload fields, optional SMS `SmsFromSystemPhoneNumberId`, optional `TransformationEntityTypeId`, and `LastRunDateTime` (the de-dupe watermark). |
 
 ### Jobs
 
@@ -60,7 +60,7 @@ Category in Rock: **SECC > Communication**.
   (`DataView.GetQuery`), Data Transforms (`DataTransformContainer` / `FilterExpressionExtractor`),
   the Communication engine (`CommunicationService`, `ProcessSendCommunication.Message`), Quartz job
   framework, the Rock block/UI framework, and plugin migrations (`Rock.Plugin`).
-- **Third-party:** Quartz, EntityFramework 6, DotLiquid and Rock.Lava.Shared, all Rock's copies in `RockWeb\Bin` (no NuGet packages).
+- **Third-party:** Quartz, EntityFramework 6 and Rock.Lava.Shared, all Rock's copies in `RockWeb\Bin` (no NuGet packages).
 - No external HTTP APIs.
 
 ## Migrations
@@ -90,6 +90,12 @@ Ships Rock plugin migrations under `/Migrations/` (both `[MigrationNumber]`, not
   `Model/RecurringCommunicationService` is the concrete subclass for `RecurringCommunication` that the job
   and blocks use. This is the standard Rock plugin base/derived service pattern.
 
+## Upgrading to Rock 19
+
+Rock 19 deletes the *SMS Phone Numbers* defined type. Migration 3 moves the saved numbers to Rock's system phone
+numbers and drops the foreign key to that type. It has to run on Rock 1.16 **before** the upgrade: with the old
+foreign key in place, Rock's own migration fails if any recurring communication has an SMS number.
+
 ## Making Changes
 
 - To change the authoring UI or available communication types, edit
@@ -102,4 +108,4 @@ Ships Rock plugin migrations under `/Migrations/` (both `[MigrationNumber]`, not
 - Related: this plugin builds standard Rock `Communication` records, so it rides on Rock's core
   communication mediums and transports rather than a sibling plugin.
 
-Last updated: 2026-12-11
+Last updated: 2026-12-23

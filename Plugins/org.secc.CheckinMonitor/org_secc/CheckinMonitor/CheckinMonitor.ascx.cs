@@ -19,6 +19,7 @@ using System.Linq;
 using System.Web.UI;
 using System.Web.UI.WebControls;
 using Humanizer;
+using Microsoft.Extensions.Logging;
 using org.secc.FamilyCheckin.Cache;
 using org.secc.FamilyCheckin.Model;
 using org.secc.FamilyCheckin.Utilities;
@@ -26,7 +27,6 @@ using Rock;
 using Rock.Attribute;
 using Rock.CheckIn;
 using Rock.Data;
-using Rock.Logging;
 using Rock.Model;
 using Rock.Web.Cache;
 using Rock.Web.UI.Controls;
@@ -42,6 +42,7 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
     [BinaryFileField( Rock.SystemGuid.BinaryFiletype.CHECKIN_LABEL, "Location Label", "Label to use to for printing a location label." )]
     [BooleanField( "Enable Hard Room Limit", "Enable editing of the Firm/Hard Room limit on a location.", true, Key = "EnableHardLimit" )]
 
+    [Rock.Logging.RockLoggingCategory]
     public partial class CheckinMonitor : CheckInBlock
     {
 
@@ -744,7 +745,7 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
 
         private void ToggleLocation( int groupLocationId, int scheduleId )
         {
-            RockLogger.Log.Information( "OTHER", "ToggleLocation started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+            Logger.LogInformation( "ToggleLocation started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                 groupLocationId, scheduleId, Environment.StackTrace );
 
             using ( RockContext _rockContext = new RockContext() )
@@ -752,13 +753,13 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                 var groupLocation = new GroupLocationService( _rockContext ).Get( groupLocationId );
                 if ( groupLocation == null )
                 {
-                    RockLogger.Log.Warning( "OTHER", "ToggleLocation: GroupLocation not found for GroupLocationId: {GroupLocationId}, StackTrace: {StackTrace}",
+                    Logger.LogWarning( "ToggleLocation: GroupLocation not found for GroupLocationId: {GroupLocationId}, StackTrace: {StackTrace}",
                         groupLocationId, Environment.StackTrace );
                     BindTable();
                     return;
                 }
 
-                RockLogger.Log.Debug( "OTHER", "ToggleLocation: Found GroupLocation {GroupLocationId} for Group {GroupId}, StackTrace: {StackTrace}",
+                Logger.LogDebug( "ToggleLocation: Found GroupLocation {GroupLocationId} for Group {GroupId}, StackTrace: {StackTrace}",
                     groupLocationId, groupLocation.GroupId, Environment.StackTrace );
 
                 var occurrence = OccurrenceCache.All()
@@ -767,14 +768,14 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
 
                 if ( occurrence == null )
                 {
-                    RockLogger.Log.Warning( "OTHER", "ToggleLocation: No occurrence found for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                    Logger.LogWarning( "ToggleLocation: No occurrence found for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                         groupLocationId, scheduleId, Environment.StackTrace );
                 }
 
                 var schedule = groupLocation.Schedules.Where( s => s.Id == scheduleId ).FirstOrDefault();
                 if ( schedule != null )
                 {
-                    RockLogger.Log.Information( "OTHER", "ToggleLocation: Deactivating location - removing schedule {ScheduleId} ({ScheduleName}) from GroupLocation {GroupLocationId}, StackTrace: {StackTrace}",
+                    Logger.LogInformation( "ToggleLocation: Deactivating location - removing schedule {ScheduleId} ({ScheduleName}) from GroupLocation {GroupLocationId}, StackTrace: {StackTrace}",
                         scheduleId, schedule.Name, groupLocationId, Environment.StackTrace );
 
                     groupLocation.Schedules.Remove( schedule );
@@ -783,19 +784,19 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                     if ( occurrence != null )
                     {
                         occurrence.IsActive = false;
-                        RockLogger.Log.Information( "OTHER", "ToggleLocation: Set occurrence IsActive to false for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                        Logger.LogInformation( "ToggleLocation: Set occurrence IsActive to false for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                             groupLocationId, scheduleId, Environment.StackTrace );
                     }
                 }
                 else
                 {
-                    RockLogger.Log.Information( "OTHER", "ToggleLocation: Activating location - adding schedule {ScheduleId} to GroupLocation {GroupLocationId}, StackTrace: {StackTrace}",
+                    Logger.LogInformation( "ToggleLocation: Activating location - adding schedule {ScheduleId} to GroupLocation {GroupLocationId}, StackTrace: {StackTrace}",
                         scheduleId, groupLocationId, Environment.StackTrace );
 
                     schedule = new ScheduleService( _rockContext ).Get( scheduleId );
                     if ( schedule != null )
                     {
-                        RockLogger.Log.Debug( "OTHER", "ToggleLocation: Found schedule {ScheduleId} ({ScheduleName}), StackTrace: {StackTrace}",
+                        Logger.LogDebug( "ToggleLocation: Found schedule {ScheduleId} ({ScheduleName}), StackTrace: {StackTrace}",
                             scheduleId, schedule.Name, Environment.StackTrace );
 
                         groupLocation.Schedules.Add( schedule );
@@ -804,34 +805,34 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                         if ( occurrence != null )
                         {
                             occurrence.IsActive = true;
-                            RockLogger.Log.Information( "OTHER", "ToggleLocation: Set occurrence IsActive to true for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                            Logger.LogInformation( "ToggleLocation: Set occurrence IsActive to true for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                                 groupLocationId, scheduleId, Environment.StackTrace );
                         }
                     }
                     else
                     {
-                        RockLogger.Log.Error( "OTHER", "ToggleLocation: Schedule {ScheduleId} not found in database, StackTrace: {StackTrace}",
+                        Logger.LogError( "ToggleLocation: Schedule {ScheduleId} not found in database, StackTrace: {StackTrace}",
                             scheduleId, Environment.StackTrace );
                     }
                 }
 
-                RockLogger.Log.Debug( "OTHER", "ToggleLocation: Saving changes to database, StackTrace: {StackTrace}", Environment.StackTrace );
+                Logger.LogDebug( "ToggleLocation: Saving changes to database, StackTrace: {StackTrace}", Environment.StackTrace );
                 _rockContext.SaveChanges();
 
-                RockLogger.Log.Debug( "OTHER", "ToggleLocation: Clearing CheckinKioskTypeCache for template {TemplateId}, StackTrace: {StackTrace}",
+                Logger.LogDebug( "ToggleLocation: Clearing CheckinKioskTypeCache for template {TemplateId}, StackTrace: {StackTrace}",
                     LocalDeviceConfig.CurrentCheckinTypeId ?? 0, Environment.StackTrace );
                 CheckinKioskTypeCache.ClearForTemplateId( LocalDeviceConfig.CurrentCheckinTypeId ?? 0 );
 
-                RockLogger.Log.Debug( "OTHER", "ToggleLocation: Clearing KioskDeviceHelpers cache, StackTrace: {StackTrace}", Environment.StackTrace );
+                Logger.LogDebug( "ToggleLocation: Clearing KioskDeviceHelpers cache, StackTrace: {StackTrace}", Environment.StackTrace );
                 KioskDeviceHelpers.Clear( CurrentCheckInState.ConfiguredGroupTypes );
 
                 if ( occurrence != null )
                 {
-                    RockLogger.Log.Debug( "OTHER", "ToggleLocation: Updating OccurrenceCache for occurrence, StackTrace: {StackTrace}", Environment.StackTrace );
+                    Logger.LogDebug( "ToggleLocation: Updating OccurrenceCache for occurrence, StackTrace: {StackTrace}", Environment.StackTrace );
                     OccurrenceCache.AddOrUpdate( occurrence );
                 }
 
-                RockLogger.Log.Information( "OTHER", "ToggleLocation completed successfully for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                Logger.LogInformation( "ToggleLocation completed successfully for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                     groupLocationId, scheduleId, Environment.StackTrace );
             }
             BindTable();
@@ -839,22 +840,22 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
 
         private void RemoveDisabledGroupLocationSchedule( RockContext _rockContext, GroupLocation groupLocation, Schedule schedule )
         {
-            RockLogger.Log.Information( "OTHER", "RemoveDisabledGroupLocationSchedule started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+            Logger.LogInformation( "RemoveDisabledGroupLocationSchedule started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                 groupLocation.Id, schedule.Id, Environment.StackTrace );
 
             var definedType = new DefinedTypeService( _rockContext ).Get( Constants.DEFINED_TYPE_DISABLED_GROUPLOCATIONSCHEDULES.AsGuid() );
             if ( definedType == null )
             {
-                RockLogger.Log.Error( "OTHER", "RemoveDisabledGroupLocationSchedule: DefinedType {DefinedTypeGuid} not found, StackTrace: {StackTrace}",
+                Logger.LogError( "RemoveDisabledGroupLocationSchedule: DefinedType {DefinedTypeGuid} not found, StackTrace: {StackTrace}",
                     Constants.DEFINED_TYPE_DISABLED_GROUPLOCATIONSCHEDULES, Environment.StackTrace );
                 return;
             }
 
-            RockLogger.Log.Debug( "OTHER", "RemoveDisabledGroupLocationSchedule: Found DefinedType {DefinedTypeId}, StackTrace: {StackTrace}",
+            Logger.LogDebug( "RemoveDisabledGroupLocationSchedule: Found DefinedType {DefinedTypeId}, StackTrace: {StackTrace}",
                 definedType.Id, Environment.StackTrace );
 
             var value = string.Format( "{0}|{1}", groupLocation.Id, schedule.Id );
-            RockLogger.Log.Debug( "OTHER", "RemoveDisabledGroupLocationSchedule: Looking for DefinedValue with value: {Value}, StackTrace: {StackTrace}",
+            Logger.LogDebug( "RemoveDisabledGroupLocationSchedule: Looking for DefinedValue with value: {Value}, StackTrace: {StackTrace}",
                 value, Environment.StackTrace );
 
             var definedValueService = new DefinedValueService( _rockContext );
@@ -862,34 +863,34 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
 
             if ( definedValue == null )
             {
-                RockLogger.Log.Information( "OTHER", "RemoveDisabledGroupLocationSchedule: No disabled record found for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId} - nothing to remove, StackTrace: {StackTrace}",
+                Logger.LogInformation( "RemoveDisabledGroupLocationSchedule: No disabled record found for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId} - nothing to remove, StackTrace: {StackTrace}",
                     groupLocation.Id, schedule.Id, Environment.StackTrace );
                 return;
             }
 
-            RockLogger.Log.Information( "OTHER", "RemoveDisabledGroupLocationSchedule: Deleting DefinedValue {DefinedValueId} with value {Value}, StackTrace: {StackTrace}",
+            Logger.LogInformation( "RemoveDisabledGroupLocationSchedule: Deleting DefinedValue {DefinedValueId} with value {Value}, StackTrace: {StackTrace}",
                 definedValue.Id, value, Environment.StackTrace );
 
             definedValueService.Delete( definedValue );
 
-            RockLogger.Log.Information( "OTHER", "RemoveDisabledGroupLocationSchedule completed for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+            Logger.LogInformation( "RemoveDisabledGroupLocationSchedule completed for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                 groupLocation.Id, schedule.Id, Environment.StackTrace );
         }
 
         private void RecordGroupLocationSchedule( RockContext _rockContext, GroupLocation groupLocation, Schedule schedule )
         {
-            RockLogger.Log.Information( "OTHER", "RecordGroupLocationSchedule started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+            Logger.LogInformation( "RecordGroupLocationSchedule started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                 groupLocation.Id, schedule.Id, Environment.StackTrace );
 
             var definedType = new DefinedTypeService( _rockContext ).Get( Constants.DEFINED_TYPE_DISABLED_GROUPLOCATIONSCHEDULES.AsGuid() );
             if ( definedType == null )
             {
-                RockLogger.Log.Error( "OTHER", "RecordGroupLocationSchedule: DefinedType {DefinedTypeGuid} not found, StackTrace: {StackTrace}",
+                Logger.LogError( "RecordGroupLocationSchedule: DefinedType {DefinedTypeGuid} not found, StackTrace: {StackTrace}",
                     Constants.DEFINED_TYPE_DISABLED_GROUPLOCATIONSCHEDULES, Environment.StackTrace );
                 return;
             }
 
-            RockLogger.Log.Debug( "OTHER", "RecordGroupLocationSchedule: Found DefinedType {DefinedTypeId}, StackTrace: {StackTrace}",
+            Logger.LogDebug( "RecordGroupLocationSchedule: Found DefinedType {DefinedTypeId}, StackTrace: {StackTrace}",
                 definedType.Id, Environment.StackTrace );
 
             var definedValueService = new DefinedValueService( _rockContext );
@@ -897,7 +898,7 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
 
             if ( !definedType.DefinedValues.Where( dv => dv.Value == value ).Any() )
             {
-                RockLogger.Log.Information( "OTHER", "RecordGroupLocationSchedule: Creating new disabled record for value: {Value}, StackTrace: {StackTrace}",
+                Logger.LogInformation( "RecordGroupLocationSchedule: Creating new disabled record for value: {Value}, StackTrace: {StackTrace}",
                     value, Environment.StackTrace );
 
                 var definedValue = new DefinedValue() { Id = 0 };
@@ -913,24 +914,24 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
 
                 definedValue.Order = orders.Any() ? orders.Max() + 1 : 0;
 
-                RockLogger.Log.Debug( "OTHER", "RecordGroupLocationSchedule: Adding DefinedValue with Order: {Order}, Description: {Description}, StackTrace: {StackTrace}",
+                Logger.LogDebug( "RecordGroupLocationSchedule: Adding DefinedValue with Order: {Order}, Description: {Description}, StackTrace: {StackTrace}",
                     definedValue.Order, definedValue.Description, Environment.StackTrace );
 
                 definedValueService.Add( definedValue );
 
-                RockLogger.Log.Information( "OTHER", "RecordGroupLocationSchedule: Successfully recorded disabled GroupLocationSchedule for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                Logger.LogInformation( "RecordGroupLocationSchedule: Successfully recorded disabled GroupLocationSchedule for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                     groupLocation.Id, schedule.Id, Environment.StackTrace );
             }
             else
             {
-                RockLogger.Log.Information( "OTHER", "RecordGroupLocationSchedule: Disabled record already exists for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                Logger.LogInformation( "RecordGroupLocationSchedule: Disabled record already exists for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                     groupLocation.Id, schedule.Id, Environment.StackTrace );
             }
         }
 
         private void CloseOccurrence( int groupLocationId, int scheduleId, bool bindTable = true )
         {
-            RockLogger.Log.Information( "OTHER", "CloseOccurrence started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, BindTable: {BindTable}, StackTrace: {StackTrace}",
+            Logger.LogInformation( "CloseOccurrence started for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, BindTable: {BindTable}, StackTrace: {StackTrace}",
                 groupLocationId, scheduleId, bindTable, Environment.StackTrace );
 
             using ( RockContext _rockContext = new RockContext() )
@@ -938,35 +939,35 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                 var groupLocation = new GroupLocationService( _rockContext ).Get( groupLocationId );
                 if ( groupLocation == null )
                 {
-                    RockLogger.Log.Warning( "OTHER", "CloseOccurrence: GroupLocation {GroupLocationId} not found, StackTrace: {StackTrace}",
+                    Logger.LogWarning( "CloseOccurrence: GroupLocation {GroupLocationId} not found, StackTrace: {StackTrace}",
                         groupLocationId, Environment.StackTrace );
                     return;
                 }
 
-                RockLogger.Log.Debug( "OTHER", "CloseOccurrence: Found GroupLocation {GroupLocationId} for Group {GroupId}, StackTrace: {StackTrace}",
+                Logger.LogDebug( "CloseOccurrence: Found GroupLocation {GroupLocationId} for Group {GroupId}, StackTrace: {StackTrace}",
                     groupLocationId, groupLocation.GroupId, Environment.StackTrace );
 
                 var schedule = groupLocation.Schedules.Where( s => s.Id == scheduleId ).FirstOrDefault();
                 if ( schedule != null )
                 {
-                    RockLogger.Log.Debug( "OTHER", "CloseOccurrence: Found schedule {ScheduleId} ({ScheduleName}) in GroupLocation, StackTrace: {StackTrace}",
+                    Logger.LogDebug( "CloseOccurrence: Found schedule {ScheduleId} ({ScheduleName}) in GroupLocation, StackTrace: {StackTrace}",
                         scheduleId, schedule.Name, Environment.StackTrace );
 
                     if ( groupLocation.Schedules.Contains( schedule ) )
                     {
-                        RockLogger.Log.Information( "OTHER", "CloseOccurrence: Removing schedule {ScheduleId} from GroupLocation {GroupLocationId} and recording as disabled, StackTrace: {StackTrace}",
+                        Logger.LogInformation( "CloseOccurrence: Removing schedule {ScheduleId} from GroupLocation {GroupLocationId} and recording as disabled, StackTrace: {StackTrace}",
                             scheduleId, groupLocationId, Environment.StackTrace );
 
                         groupLocation.Schedules.Remove( schedule );
                         RecordGroupLocationSchedule( _rockContext, groupLocation, schedule );
 
-                        RockLogger.Log.Debug( "OTHER", "CloseOccurrence: Saving changes to database, StackTrace: {StackTrace}", Environment.StackTrace );
+                        Logger.LogDebug( "CloseOccurrence: Saving changes to database, StackTrace: {StackTrace}", Environment.StackTrace );
                         _rockContext.SaveChanges();
 
                         var occurrence = OccurrenceCache.All().Where( o => o.GroupLocationId == groupLocationId && o.ScheduleId == scheduleId ).FirstOrDefault();
                         if ( occurrence != null )
                         {
-                            RockLogger.Log.Information( "OTHER", "CloseOccurrence: Setting occurrence IsActive to false for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                            Logger.LogInformation( "CloseOccurrence: Setting occurrence IsActive to false for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                                 groupLocationId, scheduleId, Environment.StackTrace );
 
                             occurrence.IsActive = false;
@@ -974,28 +975,28 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                         }
                         else
                         {
-                            RockLogger.Log.Warning( "OTHER", "CloseOccurrence: No occurrence found in cache for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                            Logger.LogWarning( "CloseOccurrence: No occurrence found in cache for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                                 groupLocationId, scheduleId, Environment.StackTrace );
                         }
 
                         if ( bindTable )
                         {
-                            RockLogger.Log.Debug( "OTHER", "CloseOccurrence: Binding table, StackTrace: {StackTrace}", Environment.StackTrace );
+                            Logger.LogDebug( "CloseOccurrence: Binding table, StackTrace: {StackTrace}", Environment.StackTrace );
                             BindTable();
                         }
 
-                        RockLogger.Log.Information( "OTHER", "CloseOccurrence completed successfully for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
+                        Logger.LogInformation( "CloseOccurrence completed successfully for GroupLocationId: {GroupLocationId}, ScheduleId: {ScheduleId}, StackTrace: {StackTrace}",
                             groupLocationId, scheduleId, Environment.StackTrace );
                     }
                     else
                     {
-                        RockLogger.Log.Warning( "OTHER", "CloseOccurrence: Schedule {ScheduleId} found but not in GroupLocation.Schedules collection, StackTrace: {StackTrace}",
+                        Logger.LogWarning( "CloseOccurrence: Schedule {ScheduleId} found but not in GroupLocation.Schedules collection, StackTrace: {StackTrace}",
                             scheduleId, Environment.StackTrace );
                     }
                 }
                 else
                 {
-                    RockLogger.Log.Warning( "OTHER", "CloseOccurrence: Schedule {ScheduleId} not found in GroupLocation {GroupLocationId}, StackTrace: {StackTrace}",
+                    Logger.LogWarning( "CloseOccurrence: Schedule {ScheduleId} not found in GroupLocation {GroupLocationId}, StackTrace: {StackTrace}",
                         scheduleId, groupLocationId, Environment.StackTrace );
                 }
             }

@@ -44,12 +44,27 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [GroupRoleField( "", "Group Role", "Group role that the user will be saved as. You will need to select the group type before selecting the group role.", true, "", "", 5 )]
     [AttributeField( Rock.SystemGuid.EntityType.GROUP, "MultiSelect Attribute", "Attribute to change on recommitted groups.", order: 6 )]
     [TextField( "Attribute Text", "Attribute value to set on recommitted groups.", order: 7 )]
-    [CodeEditorField( "Success Text", "Text to display to user upon successfully creating new group.", CodeEditorMode.Text, CodeEditorTheme.Rock,
-        200, true, "You have successfully signed up to lead a group.", "", 8 )]
-    [CodeEditorField( "Login Text", "Text to display when user account cannot be determined", CodeEditorMode.Text, CodeEditorTheme.Rock,
-        200, true, "We're sorry we could not find your account in our system. Please log-in to continue.", "", 9 )]
-    [CodeEditorField( "Multiple Groups Text", "Text to display when too many groups are found to make recomitment a possiblity.", CodeEditorMode.Text, CodeEditorTheme.Rock,
-        200, true, "We found multiple groups matched to you. Please contact your leader to help you create your groups for this cycle.", "", 10 )]
+    [CodeEditorField( "Success Text",
+        Description = "Text to display to user upon successfully creating new group.",
+        EditorMode = CodeEditorMode.Text,
+        EditorHeight = 200,
+        IsRequired = true,
+        DefaultValue = "You have successfully signed up to lead a group.",
+        Order = 8 )]
+    [CodeEditorField( "Login Text",
+        Description = "Text to display when user account cannot be determined",
+        EditorMode = CodeEditorMode.Text,
+        EditorHeight = 200,
+        IsRequired = true,
+        DefaultValue = "We're sorry we could not find your account in our system. Please log-in to continue.",
+        Order = 9 )]
+    [CodeEditorField( "Multiple Groups Text",
+        Description = "Text to display when too many groups are found to make recomitment a possiblity.",
+        EditorMode = CodeEditorMode.Text,
+        EditorHeight = 200,
+        IsRequired = true,
+        DefaultValue = "We found multiple groups matched to you. Please contact your leader to help you create your groups for this cycle.",
+        Order = 10 )]
     [WorkflowTypeField( "Workflow", "Workflow to execute when this group is created/recommitted.  The group will be passed as the Entity to the workflow.", order: 11 )]
     [KeyValueListField( "Campus Group Map", "Campus to parent group mapping. Each campus needs a parent group.", keyPrompt: "CampusId", valuePrompt: "GroupId" )]
 

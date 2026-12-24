@@ -457,7 +457,7 @@ namespace RockWeb.Plugins.org_secc.Reporting
             // the higher the graduation year.
             if (ddlLowerGrade.SelectedValueAsInt().HasValue)
             {
-                var maxGraduationYear = RockDateTime.CurrentGraduationYear +
+                var maxGraduationYear = PersonService.GetCurrentGraduationYear() +
                     DefinedValueCache.Get( ddlLowerGrade.SelectedValueAsInt().Value ).Value.AsInteger();
 
                 decisionQry = decisionQry.Where( q => q.GraduationYear <= maxGraduationYear );
@@ -465,7 +465,7 @@ namespace RockWeb.Plugins.org_secc.Reporting
 
             if (ddlUpperGrade.SelectedValueAsInt().HasValue)
             {
-                var minGraduationYear = RockDateTime.CurrentGraduationYear +
+                var minGraduationYear = PersonService.GetCurrentGraduationYear() +
                     DefinedValueCache.Get( ddlUpperGrade.SelectedValueAsInt().Value ).Value.AsInteger();
 
                 decisionQry = decisionQry.Where( q => q.GraduationYear >= minGraduationYear );

@@ -93,9 +93,8 @@ exposing `DataViewSQLFilterStores` and `DecisionReportItems`. Each model has a m
 
 - **Rock:** Reporting framework (`DataFilterComponent`, `FilterExpressionExtractor`), workflow engine
   (`ActionComponent`, `WorkflowAttribute`), `RockContext` / Rock services, `RockBlock` UI, EF plugin
-  migrations (`Rock.Plugin`), `RockQueue` transactions, `DotLiquid` / `Rock.Lava.Shared`.
-- **Third-party:** EPPlus (Excel export), Google.Apis / Google.Apis.Sheets.v4 (referenced in the project;
-  Google Sheets client libraries are copied to `RockWeb/bin`), Newtonsoft.Json, EntityFramework 6.
+  migrations (`Rock.Plugin`), `RockQueue` transactions, `Rock.Lava.Shared`.
+- **Third-party:** EPPlus (Excel export), Newtonsoft.Json, EntityFramework 6.
 - **Database objects (created by migrations):** stored procedure `_org_secc_CampManager_GetMedicationReport`,
   view `_org_secc_DecisionForm_Analytics`, table `_org_secc_Reporting_DecisionForm`, and two history
   triggers on `MetricValue` (`_org_secc_trgMetricValueWorshipAttendance{Insert,Update}LogToHistory`).
@@ -155,3 +154,5 @@ Ships Rock plugin migrations under `/Migrations/` (all compiled per the `.csproj
 ---
 
 **Last updated:** 2026-10-29
+
+Last updated: 2026-12-23

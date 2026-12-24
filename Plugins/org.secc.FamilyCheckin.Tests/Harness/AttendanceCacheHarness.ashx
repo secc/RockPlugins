@@ -235,7 +235,7 @@ public class AttendanceCacheHarness : IHttpHandler
             {
                 gate.WaitOne();
                 Thread.Sleep( delay );
-                // RoomScanner checkout: save, then update the cache.
+                // Checkout: save, then update the cache.
                 var ctx = new RockContext();
                 var a = new AttendanceService( ctx ).Get( targetId );
                 a.EndDateTime = RockDateTime.Now;

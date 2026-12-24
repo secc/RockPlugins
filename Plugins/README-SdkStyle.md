@@ -60,7 +60,7 @@ clear error telling you where it looked.
 | `<CopyToRockWeb>false</CopyToRockWeb>` | Build without deploying. |
 
 Default references: `Rock`, `Rock.Common`, `Rock.Enums`, `Rock.Lava.Shared`,
-`Rock.ViewModels`, `DotLiquid`, `EntityFramework`, `Newtonsoft.Json`.
+`Rock.ViewModels`, `EntityFramework`, `Newtonsoft.Json`.
 
 On every build, the plugin DLL and PDB go to `RockWeb\Bin`, `org_secc\**` goes to
 `RockWeb\Plugins\org_secc`, and `RockWebContent` items go to `RockWeb\<RockWebDir>`.
@@ -80,7 +80,7 @@ Start from `org.secc.Search/org.secc.Search.csproj`. Then:
    the copy target), but if a script of yours picks up `bin\Debug\` / `bin\Release\`, set
    `<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>`.
 4. **References.**
-   - Anything Rock ships in `RockWeb\Bin` (Rock.*, DotLiquid, EF, Newtonsoft, Web API,
+   - Anything Rock ships in `RockWeb\Bin` (Rock.*, EF, Newtonsoft, Web API,
      HtmlAgilityPack, Quartz, …) → `RockReference`. That includes things the old project
      pulled from a `packages\` folder. They were often stale (EF 6.1.3 vs Rock's 6.4.4).
    - Only genuinely plugin-owned third-party libraries → `PackageReference`. Watch for

@@ -18,6 +18,7 @@ using System.Data.Entity;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.Serialization;
+using Microsoft.Extensions.Logging;
 using org.secc.FamilyCheckin.Utilities;
 using Rock;
 using Rock.Data;
@@ -84,12 +85,13 @@ namespace org.secc.FamilyCheckin.Cache
             }
         }
 
-        private static void LogWithStack( RockLogLevel logLevel, string message, params object[] propertyValues )
+        private static void LogWithStack( LogLevel logLevel, string message, params object[] propertyValues )
         {
-            const string domain = RockLogDomains.Other;
+            // Rock replaces its logger factory during startup, so don't hold on to the logger.
+            var logger = RockLogger.LoggerFactory.CreateLogger<OccurrenceCache>();
 
             // Building the call stack is expensive, so skip it when this level will not be written.
-            if ( !RockLogger.Log.ShouldLogEntry( logLevel, domain ) )
+            if ( !logger.IsEnabled( logLevel ) )
             {
                 return;
             }
@@ -100,27 +102,27 @@ namespace org.secc.FamilyCheckin.Cache
             {
                 allProperties.AddRange( propertyValues );
             }
-            RockLogger.Log.WriteToLog( logLevel, domain, $"[{{CallStack}}] {message}", allProperties.ToArray() );
+            logger.Log( logLevel, $"[{{CallStack}}] {message}", allProperties.ToArray() );
         }
 
         private static void LogInformation( string message, params object[] propertyValues )
         {
-            LogWithStack( RockLogLevel.Info, message, propertyValues );
+            LogWithStack( LogLevel.Information, message, propertyValues );
         }
 
         private static void LogDebug( string message, params object[] propertyValues )
         {
-            LogWithStack( RockLogLevel.Debug, message, propertyValues );
+            LogWithStack( LogLevel.Debug, message, propertyValues );
         }
 
         private static void LogWarning( string message, params object[] propertyValues )
         {
-            LogWithStack( RockLogLevel.Warning, message, propertyValues );
+            LogWithStack( LogLevel.Warning, message, propertyValues );
         }
 
         private static void LogError( string message, params object[] propertyValues )
         {
-            LogWithStack( RockLogLevel.Error, message, propertyValues );
+            LogWithStack( LogLevel.Error, message, propertyValues );
         }
 
         #endregion

@@ -72,9 +72,9 @@ namespace RockWeb.Plugins.org_secc.SmsCapture
 
         protected void gfFilter_ApplyFilterClick( object sender, EventArgs e )
         {
-            gfFilter.SaveUserPreference( FilterKey.DateRange, drpDates.DelimitedValues );
-            gfFilter.SaveUserPreference( FilterKey.ToNumber, tbToNumber.Text );
-            gfFilter.SaveUserPreference( FilterKey.Body, tbBody.Text );
+            gfFilter.SetFilterPreference( FilterKey.DateRange, drpDates.DelimitedValues );
+            gfFilter.SetFilterPreference( FilterKey.ToNumber, tbToNumber.Text );
+            gfFilter.SetFilterPreference( FilterKey.Body, tbBody.Text );
             BindGrid();
         }
 
@@ -96,7 +96,7 @@ namespace RockWeb.Plugins.org_secc.SmsCapture
 
         protected void gfFilter_ClearFilterClick( object sender, EventArgs e )
         {
-            gfFilter.DeleteUserPreferences();
+            gfFilter.DeleteFilterPreferences();
             BindFilter();
             BindGrid();
         }
@@ -216,9 +216,9 @@ namespace RockWeb.Plugins.org_secc.SmsCapture
 
         private void BindFilter()
         {
-            drpDates.DelimitedValues = gfFilter.GetUserPreference( FilterKey.DateRange );
-            tbToNumber.Text = gfFilter.GetUserPreference( FilterKey.ToNumber );
-            tbBody.Text = gfFilter.GetUserPreference( FilterKey.Body );
+            drpDates.DelimitedValues = gfFilter.GetFilterPreference( FilterKey.DateRange );
+            tbToNumber.Text = gfFilter.GetFilterPreference( FilterKey.ToNumber );
+            tbBody.Text = gfFilter.GetFilterPreference( FilterKey.Body );
         }
 
         private void BindGrid()
@@ -227,7 +227,7 @@ namespace RockWeb.Plugins.org_secc.SmsCapture
             {
                 var qry = new CapturedSmsService( rockContext ).Queryable().AsNoTracking();
 
-                var dateRange = DateRangePicker.CalculateDateRangeFromDelimitedValues( gfFilter.GetUserPreference( FilterKey.DateRange ) );
+                var dateRange = DateRangePicker.CalculateDateRangeFromDelimitedValues( gfFilter.GetFilterPreference( FilterKey.DateRange ) );
                 if ( dateRange.Start.HasValue )
                 {
                     qry = qry.Where( c => c.CreatedDateTime >= dateRange.Start.Value );
@@ -241,13 +241,13 @@ namespace RockWeb.Plugins.org_secc.SmsCapture
                     qry = qry.Where( c => c.CreatedDateTime < endExclusive );
                 }
 
-                var toNumber = gfFilter.GetUserPreference( FilterKey.ToNumber );
+                var toNumber = gfFilter.GetFilterPreference( FilterKey.ToNumber );
                 if ( toNumber.IsNotNullOrWhiteSpace() )
                 {
                     qry = qry.Where( c => c.ToNumber.Contains( toNumber ) );
                 }
 
-                var body = gfFilter.GetUserPreference( FilterKey.Body );
+                var body = gfFilter.GetFilterPreference( FilterKey.Body );
                 if ( body.IsNotNullOrWhiteSpace() )
                 {
                     qry = qry.Where( c => c.Body.Contains( body ) );

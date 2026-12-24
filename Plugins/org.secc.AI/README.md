@@ -28,14 +28,14 @@ org.secc.AI.csproj      SDK-style library project; gets the default Rock referen
 
 None. The only compiled type is an empty `Class1`; there is no Rock-facing functionality to document.
 
-The project gets the default Rock references (`Rock`, `Rock.Common`, `DotLiquid`, `EntityFramework`,
+The project gets the default Rock references (`Rock`, `Rock.Common`, `EntityFramework`,
 `Newtonsoft.Json`, ...) from the shared targets. Add others, such as `Rock.Rest`, with a
 `RockReference` item.
 
 ## Dependencies & Integrations
 
 - **Rock:** References `Rock.dll` (shared default) but does not call into it yet.
-- **Third-party:** References DotLiquid, EntityFramework, and Newtonsoft.Json (unused as shipped).
+- **Third-party:** References EntityFramework and Newtonsoft.Json (unused as shipped).
 
 ## Observations
 
@@ -58,4 +58,4 @@ The project gets the default Rock references (`Rock`, `Rock.Common`, `DotLiquid`
 - For component patterns (REST controllers, Lava filters, jobs), follow established examples such as
   [org.secc.QRManager](../org.secc.QRManager/README.md) and [org.secc.Jobs](../org.secc.Jobs/README.md).
 
-Last updated: 2026-12-11
+Last updated: 2026-12-23

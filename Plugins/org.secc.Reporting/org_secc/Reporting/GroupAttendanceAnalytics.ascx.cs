@@ -25,7 +25,6 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Web.UI;
 using System.Web.UI.WebControls;
-using Newtonsoft.Json;
 using Rock;
 using Rock.Attribute;
 using Rock.Chart;
@@ -155,13 +154,9 @@ catch{{ }}
             // GroupTypesUI dynamically creates controls, so we need to rebuild it on every OnLoad()
             BuildGroupTypesUI( false );
 
-            var chartStyleDefinedValueGuid = this.GetAttributeValue( "ChartStyle" ).AsGuidOrNull();
-
-            lcAttendance.Options.SetChartStyle( chartStyleDefinedValueGuid );
-            bcAttendance.Options.SetChartStyle( chartStyleDefinedValueGuid );
-            bcAttendance.Options.xaxis = new AxisOptions { mode = AxisMode.categories, tickLength = 0 };
-            bcAttendance.Options.series.bars.barWidth = 0.6;
-            bcAttendance.Options.series.bars.align = "center";
+            var chartStyle = GetChartStyle();
+            lcAttendance.SetChartStyle( chartStyle );
+            bcAttendance.SetChartStyle( chartStyle );
 
             if ( !Page.IsPostBack )
             {
@@ -522,131 +517,27 @@ catch{{ }}
             if ( pnlShowByChart.Visible )
             {
                 groupBy = hfGroupBy.Value.ConvertToEnumOrNull<ChartGroupBy>() ?? ChartGroupBy.Week;
-                lcAttendance.TooltipFormatter = null;
-                double? chartDataWeekCount = null;
-                double? chartDataMonthCount = null;
-                int maxXLabelCount = 20;
-                if ( dateRange.End.HasValue && dateRange.Start.HasValue )
-                {
-                    chartDataWeekCount = ( dateRange.End.Value - dateRange.Start.Value ).TotalDays / 7;
-                    chartDataMonthCount = ( dateRange.End.Value - dateRange.Start.Value ).TotalDays / 30;
-                }
-
                 UpdateGridDateHeader( groupBy );
 
-                switch ( groupBy )
-                {
-                    case ChartGroupBy.Week:
-                        {
-                            if ( chartDataWeekCount < maxXLabelCount )
-                            {
-                                lcAttendance.Options.xaxis.tickSize = new string[] { "7", "day" };
-                            }
-                            else
-                            {
-                                lcAttendance.Options.xaxis.tickSize = null;
-                            }
-
-                            lcAttendance.TooltipFormatter = @"
-function(item) {
-    var itemDate = new Date(item.series.chartData[item.dataIndex].DateTimeStamp);
-    var dateText = itemDate.toLocaleDateString();
-    var seriesLabel = item.series.label || ( item.series.labels ? item.series.labels[item.dataIndex] : null );
-    var pointValue = item.series.chartData[item.dataIndex].YValue || item.series.chartData[item.dataIndex].YValueTotal || '-';
-    return dateText + '<br />' + seriesLabel + ': ' + pointValue;
-}
-";
-                        }
-
-                        break;
-                    case ChartGroupBy.Day:
-                        {
-                            if ( chartDataWeekCount < maxXLabelCount )
-                            {
-                                lcAttendance.Options.xaxis.tickSize = new string[] { "1", "day" };
-                            }
-                            else
-                            {
-                                lcAttendance.Options.xaxis.tickSize = null;
-                            }
-
-                            lcAttendance.TooltipFormatter = @"
-function(item) {
-    var itemDate = new Date(item.series.chartData[item.dataIndex].DateTimeStamp);
-    var dateText = itemDate.toLocaleDateString();
-    var seriesLabel = item.series.label || ( item.series.labels ? item.series.labels[item.dataIndex] : null );
-    var pointValue = item.series.chartData[item.dataIndex].YValue || item.series.chartData[item.dataIndex].YValueTotal || '-';
-    return dateText + '<br />' + seriesLabel + ': ' + pointValue;
-}
-";
-                        }
-
-                        break;
-
-                    case ChartGroupBy.Month:
-                        {
-                            if ( chartDataMonthCount < maxXLabelCount )
-                            {
-                                lcAttendance.Options.xaxis.tickSize = new string[] { "1", "month" };
-                            }
-                            else
-                            {
-                                lcAttendance.Options.xaxis.tickSize = null;
-                            }
-
-                            lcAttendance.TooltipFormatter = @"
-function(item) {
-    var month_names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    var itemDate = new Date(item.series.chartData[item.dataIndex].DateTimeStamp);
-    var dateText = month_names[itemDate.getMonth()] + ' ' + itemDate.getFullYear();
-    var seriesLabel = item.series.label || ( item.series.labels ? item.series.labels[item.dataIndex] : null );
-    var pointValue = item.series.chartData[item.dataIndex].YValue || item.series.chartData[item.dataIndex].YValueTotal || '-';
-    return dateText + '<br />' + seriesLabel + ': ' + pointValue;
-}
-";
-                        }
-
-                        break;
-
-                    case ChartGroupBy.Year:
-                        {
-                            lcAttendance.Options.xaxis.tickSize = new string[] { "1", "year" };
-                            lcAttendance.TooltipFormatter = @"
-function(item) {
-    var itemDate = new Date(item.series.chartData[item.dataIndex].DateTimeStamp);
-    var dateText = itemDate.getFullYear();
-    var seriesLabel = item.series.label || ( item.series.labels ? item.series.labels[item.dataIndex] : null );
-    var pointValue = item.series.chartData[item.dataIndex].YValue || item.series.chartData[item.dataIndex].YValueTotal || '-';
-    return dateText + '<br />' + seriesLabel + ': ' + pointValue;
-}
-";
-                        }
-
-                        break;
-                }
+                lcAttendance.TooltipContentScript = GetChartTooltipScript( groupBy );
+                lcAttendance.SeriesGroupIntervalType = groupBy.ConvertToString().ToLower();
+                lcAttendance.SeriesGroupIntervalSize = "1";
 
                 string groupByTextPlural = groupBy.ConvertToString().ToLower().Pluralize();
                 lPatternXFor.Text = string.Format( " {0} for the selected date range", groupByTextPlural );
                 lPatternAndMissedXBetween.Text = string.Format( " {0} between", groupByTextPlural );
 
-                bcAttendance.TooltipFormatter = lcAttendance.TooltipFormatter;
+                bcAttendance.TooltipContentScript = lcAttendance.TooltipContentScript;
 
                 var chartData = this.GetAttendanceChartData().ToList();
-                var jsonSetting = new JsonSerializerSettings
-                {
-                    ReferenceLoopHandling = ReferenceLoopHandling.Ignore,
-                    ContractResolver = new Rock.Utility.IgnoreUrlEncodedKeyContractResolver()
-                };
-                string chartDataJson = JsonConvert.SerializeObject( chartData, Formatting.None, jsonSetting );
-
                 var singleDateTime = chartData.GroupBy( a => a.DateTimeStamp ).Count() == 1;
                 if ( singleDateTime )
                 {
-                    bcAttendance.ChartData = chartDataJson;
+                    bcAttendance.SetChartDataItems( ChartDataFactory.GetCategorySeriesFromChartData( chartData ) );
                 }
                 else
                 {
-                    lcAttendance.ChartData = chartDataJson;
+                    lcAttendance.SetChartDataItems( chartData );
                 }
                 bcAttendance.Visible = singleDateTime;
                 lcAttendance.Visible = !singleDateTime;
@@ -664,6 +555,62 @@ function(item) {
             }
 
             SaveSettings();
+        }
+
+        /// <summary>
+        /// Gets the chart style selected in the block settings.
+        /// </summary>
+        private ChartStyle GetChartStyle()
+        {
+            var definedValue = DefinedValueCache.Get( GetAttributeValue( "ChartStyle" ).AsGuid() );
+            if ( definedValue != null )
+            {
+                try
+                {
+                    return ChartStyle.CreateFromJson( definedValue.Value, definedValue.GetAttributeValue( "ChartStyle" ) );
+                }
+                catch
+                {
+                    // A chart style that can't be read falls back to the default style.
+                }
+            }
+
+            return new ChartStyle();
+        }
+
+        /// <summary>
+        /// Gets the script that builds a chart tooltip: the date of the point, then its series and value.
+        /// </summary>
+        private static string GetChartTooltipScript( ChartGroupBy groupBy )
+        {
+            string dateText;
+            switch ( groupBy )
+            {
+                case ChartGroupBy.Month:
+                    dateText = "itemDate.toLocaleDateString( undefined, { month: 'long', year: 'numeric' } )";
+                    break;
+                case ChartGroupBy.Year:
+                    dateText = "itemDate.getFullYear()";
+                    break;
+                default:
+                    dateText = "itemDate.toLocaleDateString()";
+                    break;
+            }
+
+            // The bar chart has no dates in its data, only the title.
+            return @"
+function(tooltipModel)
+{
+    var point = tooltipModel.dataPoints[0];
+    var value = _chartData.data.datasets[point.datasetIndex].data[point.index];
+    var headerText = tooltipModel.title;
+    if (value && value.x) {
+        var itemDate = new Date( value.x );
+        headerText = " + dateText + @";
+    }
+    return headerText + '<br />' + tooltipModel.body[0].lines[0];
+}
+";
         }
 
         private void UpdateGridDateHeader( ChartGroupBy groupBy )

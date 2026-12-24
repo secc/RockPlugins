@@ -37,32 +37,28 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
     [Description( "Start page for the mobile check-in process." )]
 
     [CodeEditorField( "Introduction Text",
-        "Text which appears as above the select campus page.<span class='tip tip-html'></span>",
-        Rock.Web.UI.Controls.CodeEditorMode.Html,
-        key: AttributeKeys.IntroductionText,
-        order: 8
-        )]
+        Description = "Text which appears as above the select campus page.<span class='tip tip-html'></span>",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Html,
+        Key = AttributeKeys.IntroductionText,
+        Order = 8 )]
 
     [CodeEditorField( "Code Instructions",
-        "Text which appears above the qr code. <span class='tip tip-html'></span>",
-        Rock.Web.UI.Controls.CodeEditorMode.Html,
-        key: AttributeKeys.CodeInstructions,
-        order: 9
-        )]
+        Description = "Text which appears above the qr code. <span class='tip tip-html'></span>",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Html,
+        Key = AttributeKeys.CodeInstructions,
+        Order = 9 )]
 
     [CodeEditorField( "Post Check-in Instructions",
-        "Text which appears immediatly after the user checks in. <span class='tip tip-html'></span>",
-        Rock.Web.UI.Controls.CodeEditorMode.Html,
-        key: AttributeKeys.PostCheckinInstructions,
-        order: 10
-        )]
+        Description = "Text which appears immediatly after the user checks in. <span class='tip tip-html'></span>",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Html,
+        Key = AttributeKeys.PostCheckinInstructions,
+        Order = 10 )]
 
     [CodeEditorField( "Not Logged In Message",
-        "Message to show if the user is not logged in. <span class='tip tip-html'></span>",
-        Rock.Web.UI.Controls.CodeEditorMode.Html,
-        key: AttributeKeys.NotLoggedInMessage,
-        order: 11
-        )]
+        Description = "Message to show if the user is not logged in. <span class='tip tip-html'></span>",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Html,
+        Key = AttributeKeys.NotLoggedInMessage,
+        Order = 11 )]
 
     [BooleanField( "Debug Mode",
         Description = "Turn on debug mode, for debugging and load testing.",

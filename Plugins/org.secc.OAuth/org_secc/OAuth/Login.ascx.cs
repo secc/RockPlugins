@@ -39,17 +39,35 @@ namespace RockWeb.Plugins.org_secc.OAuth
 
     [LinkedPage( "New Account Page", "Page to navigate to when user selects 'Create New Account' (if blank will use 'NewAccountPage' page route)", false, "", "", 0 )]
     [LinkedPage( "Help Page", "Page to navigate to when user selects 'Help' option (if blank will use 'ForgotUserName' page route)", false, "", "", 1 )]
-    [CodeEditorField( "Confirm Caption", "The text (HTML) to display when a user's account needs to be confirmed.", CodeEditorMode.Html, CodeEditorTheme.Rock, 100, false, @"
+    [CodeEditorField( "Confirm Caption",
+        Description = "The text (HTML) to display when a user's account needs to be confirmed.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 100,
+        IsRequired = false,
+        DefaultValue = @"
 Thank-you for logging in, however, we need to confirm the email associated with this account belongs to you. We've sent you an email that contains a link for confirming.  Please click the link in your email to continue.
-", "", 2 )]
+",
+        Order = 2 )]
     [LinkedPage( "Confirmation Page", "Page for user to confirm their account (if blank will use 'ConfirmAccount' page route)", false, "", "", 3 )]
     [SystemCommunicationField( "Confirm Account Template", "Confirm Account Email Template", false, Rock.SystemGuid.SystemCommunication.SECURITY_CONFIRM_ACCOUNT, "", 4 )]
-    [CodeEditorField( "Locked Out Caption", "The text (HTML) to display when a user's account has been locked.", CodeEditorMode.Html, CodeEditorTheme.Rock, 100, false, @"
+    [CodeEditorField( "Locked Out Caption",
+        Description = "The text (HTML) to display when a user's account has been locked.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 100,
+        IsRequired = false,
+        DefaultValue = @"
 Sorry, your account has been locked.  Please contact our office at {{ 'Global' | Attribute:'OrganizationPhone' }} or email {{ 'Global' | Attribute:'OrganizationEmail' }} to resolve this.  Thank-you. 
-", "", 5 )]
+",
+        Order = 5 )]
     [BooleanField( "Hide New Account Option", "Should 'New Account' option be hidden?  For site's that require user to be in a role (Internal Rock Site for example), users shouldn't be able to create their own account.", false, "", 6, "HideNewAccount" )]
     [TextField( "New Account Text", "The text to show on the New Account button.", false, "Register", "", 7, "NewAccountButtonText" )]
-    [CodeEditorField( "Prompt Message", "Optional text (HTML) to display above username and password fields.", CodeEditorMode.Html, CodeEditorTheme.Rock, 100, false, @"", "", 9 )]
+    [CodeEditorField( "Prompt Message",
+        Description = "Optional text (HTML) to display above username and password fields.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 100,
+        IsRequired = false,
+        DefaultValue = @"",
+        Order = 9 )]
     public partial class Login : Rock.Web.UI.RockBlock
     {
         #region Base Control Methods
@@ -128,7 +146,7 @@ Sorry, your account has been locked.  Please contact our office at {{ 'Global' |
 
                                 var authentication = HttpContext.Current.GetOwinContext().Authentication;
 
-                                UserLoginService.UpdateLastLogin( tbUserName.Text );
+                                UserLoginService.UpdateLastLogin( new UpdateLastLoginArgs { UserName = tbUserName.Text } );
 
                                 Rock.Security.Authorization.SetAuthCookie( tbUserName.Text, cbRememberMe.Checked, false );
 

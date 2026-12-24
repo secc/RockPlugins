@@ -32,10 +32,30 @@ namespace RockWeb.Plugins.org_secc.LessInclude
     [Description( "Block to include custom CSS via LESS to current page." )]
 
     // Custom Settings
-    [CodeEditorField( "Variables", "LESS Variables", CodeEditorMode.Less, CodeEditorTheme.Rock, 400, false, "", "CustomSetting" )]
-    [CodeEditorField( "Overrides", "LESS Overrides", CodeEditorMode.Less, CodeEditorTheme.Rock, 400, false, "", "CustomSetting" )]
-    [CodeEditorField( "Theme", "LESS Theme", CodeEditorMode.Less, CodeEditorTheme.Rock, 400, false, "", "CustomSetting" )]
-    [CodeEditorField( "Print", "LESS Print Theme", CodeEditorMode.Less, CodeEditorTheme.Rock, 400, false, "", "CustomSetting" )]
+    [CodeEditorField( "Variables",
+        Description = "LESS Variables",
+        EditorMode = CodeEditorMode.Less,
+        EditorHeight = 400,
+        IsRequired = false,
+        Category = "CustomSetting" )]
+    [CodeEditorField( "Overrides",
+        Description = "LESS Overrides",
+        EditorMode = CodeEditorMode.Less,
+        EditorHeight = 400,
+        IsRequired = false,
+        Category = "CustomSetting" )]
+    [CodeEditorField( "Theme",
+        Description = "LESS Theme",
+        EditorMode = CodeEditorMode.Less,
+        EditorHeight = 400,
+        IsRequired = false,
+        Category = "CustomSetting" )]
+    [CodeEditorField( "Print",
+        Description = "LESS Print Theme",
+        EditorMode = CodeEditorMode.Less,
+        EditorHeight = 400,
+        IsRequired = false,
+        Category = "CustomSetting" )]
 
 
     public partial class LessInclude : RockBlockCustomSettings

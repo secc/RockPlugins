@@ -100,7 +100,7 @@ Category in Rock: **SECC > Finance**.
 - **Rock:** `RockContext`, `FinancialTransactionDetailService`, `PersonAliasService`,
   `WorkflowService` / workflow engine, `BinaryFileService`, Rock REST (`ApiControllerBase`),
   the Rock block/UI framework, SignalR (`RockMessageHub`).
-- **Third-party:** iText7 (PDF merge in the statement list), DotLiquid / Lava, Quartz (job),
+- **Third-party:** iText7 (PDF merge in the statement list), Lava, Quartz (job),
   Newtonsoft.Json.
 - **Cross-plugin:** none in code; relies on the configured Rock workflow type for statement
   generation.
@@ -159,3 +159,5 @@ Ships Rock plugin migrations (SQL only — `Down()` is intentionally empty):
   `Rest/Controllers/FinancialStatementsController.cs`.
 
 **Last updated:** 2026-11-05
+
+Last updated: 2026-12-23

@@ -83,7 +83,7 @@ enum of `Email` / `SMS`.
   the MEF component container (`Rock.Extension.Container`), attribute framework, REST
   (`ApiControllerBase`), the block/UI framework, `DbService` (SQL scalar), Lava, and Rock
   communications (`RockEmailMessage` / `RockSMSMessage`).
-- **Third-party:** Quartz (`IJob`), EntityFramework 6, Newtonsoft.Json, DotLiquid (Lava).
+- **Third-party:** Quartz (`IJob`), EntityFramework 6, Newtonsoft.Json, Lava.
 - **Cross-plugin:** [org.secc.DevLib](../org.secc.DevLib/README.md) (project reference).
 - **External:** the `ServerIsUp` test reaches arbitrary configured URLs over HTTP; `ServerHealth`
   is designed to back an external probe (e.g. Azure Application Gateway).
@@ -129,3 +129,5 @@ Ships Rock plugin migrations under `/Migrations/`:
 - Related: scheduled-job patterns and other custom jobs live in [org.secc.Jobs](../org.secc.Jobs/README.md).
 </content>
 </invoke>
+
+Last updated: 2026-12-23

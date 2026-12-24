@@ -334,28 +334,6 @@ namespace org.secc.Workflow.Person.Action
                     }
                 }
 
-                // Create/Save Implied Relationship Group
-                var impliedRelationshipGroupType = GroupTypeCache.Get( Rock.SystemGuid.GroupType.GROUPTYPE_PEER_NETWORK );
-                if ( impliedRelationshipGroupType != null )
-                {
-                    var ownerRole = impliedRelationshipGroupType.Roles
-                        .FirstOrDefault( r =>
-                            r.Guid.Equals( Rock.SystemGuid.GroupRole.GROUPROLE_PEER_NETWORK_OWNER.AsGuid() ) );
-                    if ( ownerRole != null )
-                    {
-                        var groupMember = new GroupMember();
-                        groupMember.Person = person;
-                        groupMember.GroupRoleId = ownerRole.Id;
-
-                        var group = new Group();
-                        group.Name = impliedRelationshipGroupType.Name;
-                        group.GroupTypeId = impliedRelationshipGroupType.Id;
-                        group.Members.Add( groupMember );
-
-                        var groupService = new GroupService( rockContext );
-                        groupService.Add( group );
-                    }
-                }
                 var familyGroupType = GroupTypeCache.Get( Rock.SystemGuid.GroupType.GROUPTYPE_FAMILY );
 
                 var adultRole = familyGroupType?.Roles

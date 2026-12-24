@@ -34,7 +34,7 @@
     Set <RockDefaultReferences>false</RockDefaultReferences> to list everything yourself.
   -->
   <ItemGroup Condition="'$(_UsesRockReferences)' == 'true' And '$(RockDefaultReferences)' != 'false'">
-    <RockReference Include="Rock;Rock.Common;Rock.Enums;Rock.Lava.Shared;Rock.ViewModels;DotLiquid;EntityFramework;Newtonsoft.Json" />
+    <RockReference Include="Rock;Rock.Common;Rock.Enums;Rock.Lava.Shared;Rock.ViewModels;EntityFramework;Newtonsoft.Json" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(_UsesRockReferences)' == 'true'">

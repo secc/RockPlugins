@@ -22,6 +22,7 @@ using System.Web;
 using System.Web.UI;
 using System.Web.UI.WebControls;
 
+using Microsoft.Extensions.Logging;
 using org.secc.Cms.Utility;
 using org.secc.GroupManager.Model;
 
@@ -29,7 +30,6 @@ using Rock;
 using Rock.Attribute;
 using Rock.Communication;
 using Rock.Data;
-using Rock.Logging;
 using Rock.Model;
 using Rock.Tasks;
 using Rock.Web.Cache;
@@ -48,23 +48,47 @@ namespace RockWeb.Plugins.org_secc.Cms
     [PersonField( "Default Recipient ", "A pre-configured person", false, "", "", 2, "DefaultRecipient" )]
     [TextField( "Subject", "The subject line for the email. <span class='tip tip-lava'></span>", true, "New Message For Your Group", "", 3 )]
     [EmailField( "From Email", "The address the notification is sent from. The visitor's name is used as the display name and the visitor's address is set as Reply-To so leaders can reply directly. Leave blank to use the Organization Email global attribute.", false, "noreply@secc.org", "", 4, "FromEmail" )]
-    [CodeEditorField( "Message Body", "The email message body. <span class='tip tip-lava'></span>", CodeEditorMode.Lava, CodeEditorTheme.Rock, 400, false, "", "", 7 )]
-    [CodeEditorField( "Response Message", "The message the user will see when they submit the form if no response page if provided. Lava merge fields are available for you to use in your message.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, @"<div class=""alert alert-info"">
+    [CodeEditorField( "Message Body",
+        Description = "The email message body. <span class='tip tip-lava'></span>",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 400,
+        IsRequired = false,
+        Order = 7 )]
+    [CodeEditorField( "Response Message",
+        Description = "The message the user will see when they submit the form if no response page if provided. Lava merge fields are available for you to use in your message.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        DefaultValue = @"<div class=""alert alert-info"">
     Thank you for your interest in this group!
-</div>", "", 8 )]
-    [CodeEditorField( "Error Message", "The message the user will see when the message could not be delivered (no recipient could be resolved, or the send failed). Lava merge fields are available.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, @"<div class=""alert alert-danger"">
+</div>",
+        Order = 8 )]
+    [CodeEditorField( "Error Message",
+        Description = "The message the user will see when the message could not be delivered (no recipient could be resolved, or the send failed). Lava merge fields are available.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        DefaultValue = @"<div class=""alert alert-danger"">
     We were unable to deliver your message. Please try again later or contact the church office.
-</div>", "", 9, "ErrorMessage" )]
+</div>",
+        Order = 9,
+        Key = "ErrorMessage" )]
     [TextField( "Submit Button Text", "The text to display for the submit button.", true, "Submit", "", 10 )]
     [TextField( "Submit Button Wrap CSS Class", "CSS class to add to the div wrapping the button.", false, "", "", 11, key: "SubmitButtonWrapCssClass" )]
     [TextField( "Submit Button CSS Class", "The CSS class add to the submit button.", false, "btn btn-primary", "", 12, key: "SubmitButtonCssClass" )]
     [BooleanField( "Save Communication History", "Should a record of this communication be saved to the recipient's profile", false, "", 14 )]
     [LavaCommandsField( "Enabled Lava Commands", "The Lava commands that should be enabled for this HTML block.", false, order: 15 )]
     [BooleanField( "Enable SMS", "Enable messages being sent by SMS when it is the user's preferred communication method.", false, order: 16 )]
-    [DefinedValueField( "611bde1f-7405-4d16-8626-ccfedb0e62be", "SMS From Number", "The SMS Phone Number that the message should come from", false, false, "86604119-a222-4b35-9cd3-1a78db1b7b17", "", order: 17 )]
-    [CodeEditorField( "SMS Message Body", "The SMS message body.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, "", "", 18 )]
+    [SystemPhoneNumberField( "SMS From Number", "The SMS Phone Number that the message should come from", false, false, "86604119-a222-4b35-9cd3-1a78db1b7b17", "", order: 17 )]
+    [CodeEditorField( "SMS Message Body",
+        Description = "The SMS message body.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        Order = 18 )]
     [GroupTypesField( "Group Types Allowed Without A Listing", "Groups of these types can be contacted without an active publish group. The group must still be active and public.", required: false, order: 19, key: "GroupTypesWithoutListing" )]
 
+    [Rock.Logging.RockLoggingCategory]
     public partial class ContactGroupLeaders : Rock.Web.UI.RockBlock
     {
         /// <summary>
@@ -466,11 +490,11 @@ namespace RockWeb.Plugins.org_secc.Cms
             var addressSettings = ContactSenderAddress.ParseSettings( GlobalAttributesCache.Value( ContactSenderAddress.SettingsAttributeKey ), out settingsMalformed );
             if ( settingsMalformed && limiter.ShouldLog( "settings" ) )
             {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute could not be read." );
+                Logger.LogWarning( "ContactGroupLeaders: the SeccClientAddressSettings global attribute could not be read." );
             }
             else if ( !settingsMalformed && addressSettings == null && limiter.ShouldLog( "settings-unset" ) )
             {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: the SeccClientAddressSettings global attribute is not set; the per-visitor send limit is not applied." );
+                Logger.LogWarning( "ContactGroupLeaders: the SeccClientAddressSettings global attribute is not set; the per-visitor send limit is not applied." );
             }
 
             ContactSenderMode senderMode;
@@ -479,7 +503,7 @@ namespace RockWeb.Plugins.org_secc.Cms
             var visitorKey = ContactSenderAddress.Visitor( forwardedFor, remoteAddr, Request.Headers["X-Azure-FDID"], addressSettings, out senderMode );
             if ( senderMode == ContactSenderMode.OutOfRange && limiter.ShouldLog( "range" ) )
             {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: Front Door id matched but the forwarding address is not in the configured ranges; refresh SeccClientAddressSettings." );
+                Logger.LogWarning( "ContactGroupLeaders: Front Door id matched but the forwarding address is not in the configured ranges; refresh SeccClientAddressSettings." );
             }
 
             var backstopKey = ContactSenderAddress.LastHop( forwardedFor, remoteAddr );
@@ -488,7 +512,7 @@ namespace RockWeb.Plugins.org_secc.Cms
             {
                 if ( limiter.ShouldLog( "refused:" + backstopKey ) )
                 {
-                    RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: message not sent on block {BlockId} from {Address}: {Limit} reached.", BlockId, visitorKey ?? backstopKey, sendLimit );
+                    Logger.LogWarning( "ContactGroupLeaders: message not sent on block {BlockId} from {Address}: {Limit} reached.", BlockId, visitorKey ?? backstopKey, sendLimit );
                 }
 
                 if ( sendLimit == ContactSendResult.TargetLimit )
@@ -506,12 +530,12 @@ namespace RockWeb.Plugins.org_secc.Cms
             // Diagnostics that should be visible but must not flood the Exception Log on a public form.
             if ( targetUnresolved )
             {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: no contactable Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
+                Logger.LogWarning( "ContactGroupLeaders: no contactable Group or PublishGroup matched the request {Url}. Fallback used: {UsedFallback}.", Request.RawUrl, usedFallback );
             }
 
             if ( skippedRecipients.Any() )
             {
-                RockLogger.Log.Warning( RockLogDomains.Cms, "ContactGroupLeaders: skipped {Count} recipient(s) with no usable address on {Url}: {Skipped}", skippedRecipients.Count, Request.RawUrl, skippedRecipients.AsDelimited( "; " ) );
+                Logger.LogWarning( "ContactGroupLeaders: skipped {Count} recipient(s) with no usable address on {Url}: {Skipped}", skippedRecipients.Count, Request.RawUrl, skippedRecipients.AsDelimited( "; " ) );
             }
 
             if ( !emailRecipients.Any() && !smsRecipients.Any() )
@@ -570,7 +594,7 @@ namespace RockWeb.Plugins.org_secc.Cms
         /// <summary>
         /// Logs to the Rock exception log with the current request attached, so the
         /// entry carries the page URL (the transports log without request context).
-        /// Reserved for real failures; routine diagnostics go to RockLogger.
+        /// Reserved for real failures; routine diagnostics go to the Rock log.
         /// </summary>
         private void LogWithContext( string message, Exception innerException = null )
         {

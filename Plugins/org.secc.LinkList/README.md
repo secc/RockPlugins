@@ -268,7 +268,7 @@ admin's storage-provider change survives).
   `FileUploader.ashx`; uploaded link files via the plugin's own upload endpoint, on Rock's
   Azure Blob Storage provider).
 - **Rock assemblies:** the shared defaults (`Rock`, `Rock.Common`, `Rock.Enums`,
-  `Rock.Lava.Shared`, `Rock.ViewModels`, `DotLiquid`, `EntityFramework`, `Newtonsoft.Json`) plus
+  `Rock.Lava.Shared`, `Rock.ViewModels`, `EntityFramework`, `Newtonsoft.Json`) plus
   `Rock.Blocks`, `Rock.Rest`, `HtmlAgilityPack`, `System.Web.Http` and
   `System.Net.Http.Formatting`, all from `RockWeb\Bin` with `Private=false` (compile against the
   Rock we deploy, never ship it). No `RockRMS.*` packages: Spark doesn't publish one for every
@@ -276,7 +276,7 @@ admin's storage-provider change survives).
 - **NuGet:** `SparkDevNetwork.Rock.Analyzers` only. (`SparkDevNetwork.Rock.Build.Tasks` was
   removed: its copy step no-ops outside a rock-dev-tool layout, and its props blank out
   `RockWebPath`.)
-- **Frontend:** `@rockrms/obsidian-framework`, Vue 3, chart.js (analytics panel), rollup (web
+- **Frontend:** `@rockrms/obsidian-framework` 19.8.1, Vue 3, chart.js (analytics panel), rollup (web
   component bundle), jest (frontend tests). External fonts: Google Fonts always; the Adobe
   IvyJournal kit only when the org-wide toggle is on (licensed domains). The web component
   injects these as `<link data-secc-link-list-font>` tags into the host document's `<head>`
@@ -361,4 +361,4 @@ admin's storage-provider change survives).
 - Related: [org.secc.Cms](../org.secc.Cms/README.md) (legacy `LinkListEditUsers` block over the
   same security groups).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-23

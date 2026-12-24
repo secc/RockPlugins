@@ -51,7 +51,7 @@ namespace org.secc.FamilyCheckin.Tests
         [Fact]
         public void LiveUpdateDuringLoad_IsNotOverwritten()
         {
-            // Bulk load reads X as InRoom, RoomScanner checks X out, then the bulk load writes.
+            // Bulk load reads X as InRoom, a checkout saves X, then the bulk load writes.
             var stamp = _guard.BeginLoad();
             LiveWrite( "X", "CheckedOut" );
 

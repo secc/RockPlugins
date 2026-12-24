@@ -85,7 +85,7 @@ namespace org.secc.Twilio
                     var phoneNumber = PhoneNumberResource.Fetch(
                         addOns: addOns,
                         type: type,
-                        pathPhoneNumber: new global::Twilio.Types.PhoneNumber( "+" + pn )
+                        pathPhoneNumber: "+" + pn
                     );
 
                     // Now store the target attribute

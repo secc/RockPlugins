@@ -59,9 +59,9 @@ namespace org.secc.PayPalExpress
     [FinancialGatewayField( "PayPal Express Gateway", "The PayPal Express gateway.", false, "", "", 1, "PayPalExpressGateway" )]
     #endregion
 
-    public partial class TransactionEntry : RockWeb.Blocks.Finance.TransactionEntry
+    public partial class TransactionEntry : RockWeb.Blocks.Finance.TransactionEntryLegacy
     {
-        RockWeb.Blocks.Finance.TransactionEntry RockTransactionEntry = null;
+        RockWeb.Blocks.Finance.TransactionEntryLegacy RockTransactionEntry = null;
         private FinancialGateway _payPalExpressGateway;
         private GatewayComponent _payPalExpressGatewayComponent = null;
         private Boolean showPayPalExpressTab = false;
@@ -112,7 +112,7 @@ namespace org.secc.PayPalExpress
             }
             else
             {
-                RockTransactionEntry = ( RockWeb.Blocks.Finance.TransactionEntry ) LoadControl( "~/Blocks/Finance/TransactionEntry.ascx" );
+                RockTransactionEntry = ( RockWeb.Blocks.Finance.TransactionEntryLegacy ) LoadControl( "~/Blocks/Finance/TransactionEntryLegacy.ascx" );
                 RockTransactionEntry.Page = RockPage;
                 RockTransactionEntry.SetBlock( PageCache, BlockCache );
                 Controls.Add( RockTransactionEntry );

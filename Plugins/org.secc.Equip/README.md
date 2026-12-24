@@ -121,7 +121,7 @@ Registered at startup via `LoadCustomFilters` (`IRockOwinStartup`).
 
 - **Rock:** EF (`Rock.Data.DbContext`, `Model<T>`, `IRockEntity`), the category/security framework
   (`ICategorized`, `ISecured`, `IHasActiveFlag`), Quartz jobs, reporting data filters, the MEF
-  component framework (`Rock.Extension.Container`/`Component`), block/UI framework, DotLiquid (Lava),
+  component framework (`Rock.Extension.Container`/`Component`), block/UI framework, Lava,
   Binary Files (course images), DataViews and Groups (requirement membership + viewer restriction).
 - **Cross-plugin:** [org.secc.Widgities](../org.secc.Widgities/README.md) — the Drag & Drop page type.
 - **Third-party:** Newtonsoft.Json (quiz/page config serialization). Video pages embed YouTube /
@@ -169,3 +169,5 @@ Ships Rock plugin migrations under `/Migrations/`:
 - The Drag & Drop page type depends on [org.secc.Widgities](../org.secc.Widgities/README.md).
 </content>
 </invoke>
+
+Last updated: 2026-12-23

@@ -26,7 +26,7 @@ namespace RockWeb.Plugins.org_secc.Communication
     [Description( "Block for users to manage their communication list subscriptions" )]
     [TextField( "Communication Group Type Attribute Key", "Group attribute which tells the user how they will be communicated with.", key: "AttributeKey", defaultValue: "Type" )]
     [TextField( "Communication Group Keyword Attribute Key", "Group attribute which tell the user how tehy will be communicated with.", key: "KeywordKey", defaultValue: "Keyword" )]
-    [DefinedValueField( "Confirmation SMS From", AllowMultiple = false, DefinedTypeGuid = "611bde1f-7405-4d16-8626-ccfedb0e62be", Description = "SMS Phone number for confirmation message", AllowAddingNewValues = false, Key = "FromSMSNumber" )]
+    [SystemPhoneNumberField( "Confirmation SMS From", Description = "SMS Phone number for confirmation message", AllowMultiple = false, Key = "FromSMSNumber" )]
 
     public partial class ManageCommunicationLists : RockBlock
     {

@@ -24,7 +24,6 @@ documenting* — they are starting points, not a completed audit.
 |--------|------|--------------|
 | [FamilyCheckin](./org.secc.FamilyCheckin/README.md) | standard | Southeast's custom check-in stack — kiosk/kiosk-type models, a library of check-in workflow actions, a cached check-in state layer, mobile/touchless check-in, and consent/quick-check-in UI blocks. |
 | [CheckinMonitor](./org.secc.CheckinMonitor/README.md) | standard | Staff-facing check-in admin blocks: room-ratio management, a live attendance monitor, mobile check-in printing, a cache inspector, and an advanced "Super" check-in/search tool. |
-| [RoomScanner](./org.secc.RoomScanner/README.md) | standard | A REST API (plus two admin blocks) that lets a kids' room-scanner app move children and volunteers in and out of check-in rooms with PIN-authorized overrides and two-volunteer safety rules. |
 | [SportsAndFitness](./org.secc.SportsAndFitness/README.md) | standard | Rock blocks and a theme for Southeast's Activities Center — member/guest check-in, group-fitness session tracking, guest self-registration, and a staff "control center". |
 | [Microframe](./org.secc.Microframe/README.md) | standard | Drives physical Microframe LED paging signs over TCP — pushing child-pickup codes from Rock so they display (and clear) on the boards. |
 | [QRManager](./org.secc.QRManager/README.md) | standard | Generates QR-code images and Lava filters that turn a person into a scannable check-in / Fast Pass QR URL. |
@@ -61,7 +60,7 @@ documenting* — they are starting points, not a completed audit.
 
 | Plugin | Tier | What it does |
 |--------|------|--------------|
-| [Event](./org.secc.Event/README.md) | standard | Southeast's custom event/registration blocks — calendar Lava, a heavily-customized registration entry/detail pair, QR event passes, SignNow signing, camp-placement import, and the Community Gives Back program. |
+| [Event](./org.secc.Event/README.md) | standard | Southeast's custom event/registration blocks — calendar Lava, a customized registration detail block, QR event passes, camp-placement import, and the Community Gives Back program. |
 | [Equip](./org.secc.Equip/README.md) | standard | A self-contained learning-management system (LMS) for Rock — courses, chapters, multi-format lesson pages, quizzes, and per-person completion tracking with group/data-view requirements. |
 | [RegistrationCart](./org.secc.RegistrationCart/README.md) | standard | A multi-registrant cart over Rock registration templates/instances/fees — parents register several family members for several events and check out once; Obsidian blocks, plugin migrations, one registration-template discount code per camper, batched gateway checkout, a maintenance job, and a settings page where staff reopen or close checkouts whose payment needs checking. |
 
@@ -73,7 +72,6 @@ documenting* — they are starting points, not a completed audit.
 | [WorkflowLauncher](./org.secc.WorkflowLauncher/README.md) | standard | Tools for launching and bulk-managing Rock workflows over groups, registrations, data views, and arbitrary SQL result sets. |
 | [Jobs](./org.secc.Jobs/README.md) | standard | A grab-bag of Southeast's custom Rock scheduled jobs (Quartz `IJob`s) for data maintenance, attendance, communications, and one-off migrations. |
 | [PDF](./org.secc.PDF/README.md) | standard | Workflow actions that generate PDFs — render Lava/HTML to PDF, fill a PDF form template, and combine two PDFs — outputting to a binary-file workflow attribute. |
-| [SignNowWorkflow](./org.secc.SignNowWorkflow/README.md) | standard | Two Rock workflow actions that push a PDF into SignNow for e-signature and pull the signed copy back when it's done. |
 
 ## Security & Identity
 

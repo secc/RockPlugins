@@ -21,7 +21,7 @@ PayPalExpress lets Southeast accept one-time gifts through PayPal Express Checko
 ```
 /                       Gateway.cs — the PayPal Express GatewayComponent; RedirectGatewayComponent.cs — abstract base adding PreRedirect/RedirectUrl; PayPalPaymentInfo.cs — PaymentInfo subclass carrying Token/PayerId
 /Migrations/            001_CreateCurrencyType.cs — seeds the "PayPal Express" currency-type defined value
-/org_secc/PayPalExpress/ TransactionEntry.ascx(.cs) — giving block subclassing Rock's stock TransactionEntry, adds the PayPal tab + redirect/confirm flow
+/org_secc/PayPalExpress/ TransactionEntry.ascx(.cs) — giving block subclassing Rock's stock Transaction Entry (Legacy), adds the PayPal tab + redirect/confirm flow
 /Assets/PayPalExpress/  PayPal + SECC logo images used in the giving UI
 ```
 
@@ -86,7 +86,7 @@ Gateway attributes (configured per Financial Gateway in Rock). Keys in **bold** 
 
 ### Block: Transaction Entry with PayPal Express
 
-Category in Rock: **SECC > Finance**. `TransactionEntry : RockWeb.Blocks.Finance.TransactionEntry` — it **subclasses Rock's stock giving block**, dynamically loads the stock block as a child control (`~/Blocks/Finance/TransactionEntry.ascx`), and injects a PayPal pill/tab into the existing payment-method UI. It therefore **inherits all of Rock's stock TransactionEntry block attributes** (Accounts, AllowScheduled, batch/source/receipt config, Impersonation, etc.) and adds one:
+Category in Rock: **SECC > Finance**. `TransactionEntry : RockWeb.Blocks.Finance.TransactionEntryLegacy` — it **subclasses Rock's stock giving block**, dynamically loads the stock block as a child control (`~/Blocks/Finance/TransactionEntry.ascx`), and injects a PayPal pill/tab into the existing payment-method UI. It therefore **inherits all of Rock's stock TransactionEntry block attributes** (Accounts, AllowScheduled, batch/source/receipt config, Impersonation, etc.) and adds one:
 
 | Setting | Type | Notes |
 |---------|------|-------|
@@ -99,7 +99,7 @@ Behavioral notes:
 
 ## Dependencies & Integrations
 
-- **Rock:** `Rock.Financial.GatewayComponent`, `FinancialTransaction` / `FinancialBatch` / `FinancialAccount`, `RockContext`, `Encryption`, `GlobalAttributesCache`, `PageReference`, `RockWeb.Blocks.Finance.TransactionEntry` (stock block subclassed), plugin migrations, `SendPaymentReceipts` queued transaction.
+- **Rock:** `Rock.Financial.GatewayComponent`, `FinancialTransaction` / `FinancialBatch` / `FinancialAccount`, `RockContext`, `Encryption`, `GlobalAttributesCache`, `PageReference`, `RockWeb.Blocks.Finance.TransactionEntryLegacy` (stock block subclassed), plugin migrations, `SendPaymentReceipts` queued transaction.
 - **Third-party:** PayPal **Classic** Merchant API via `PayPalMerchantSDK` 2.16.117 + `PayPalCoreSDK` 1.7.1; `Newtonsoft.Json`.
 - **Cross-plugin:** none.
 

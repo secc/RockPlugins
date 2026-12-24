@@ -32,7 +32,10 @@ using Rock.Web.UI.Controls;
 [Description( "A tool for pre-registering families in Rock especially geared toward children's ministry." )]
 
 [WorkflowTypeField( "Person Workflow", "The workflow to launch when the new family is added. Entity will be the first adult person created. Extra information provided by the visitor will be added into the workflow attribute 'ExtraInformation'. ", false, false )]
-[CodeEditorField( "Confirmation", "Confirmation content.", CodeEditorMode.Html, defaultValue: @"<p>We're so excited to worship with you!</p>
+[CodeEditorField( "Confirmation",
+    Description = "Confirmation content.",
+    EditorMode = CodeEditorMode.Html,
+    DefaultValue = @"<p>We're so excited to worship with you!</p>
 <h2>Now What ?</h2>
 <ul>
     <li>When you arrive, just head to the Children's Ministry Check-in Desk to check in your children.</li>

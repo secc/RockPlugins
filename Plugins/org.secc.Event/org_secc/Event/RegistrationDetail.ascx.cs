@@ -1074,78 +1074,6 @@ namespace RockWeb.Plugins.org_secc.Event
             }
         }
 
-        private void lbResendDocumentRequest_Click( object sender, EventArgs e )
-        {
-            var lb = sender as LinkButton;
-            if ( lb != null )
-            {
-                int? registrantId = lb.ID.Substring( 24 ).AsIntegerOrNull();
-                if ( registrantId.HasValue )
-                {
-                    using ( var rockContext = new RockContext() )
-                    {
-                        var personService = new PersonService( rockContext );
-                        var signatureDocumentTemplateService = new SignatureDocumentTemplateService( rockContext );
-                        var registrant = new RegistrationRegistrantService( rockContext ).Get( registrantId.Value );
-                        if ( registrant != null &&
-                            registrant.PersonAlias != null &&
-                            registrant.PersonAlias.Person != null &&
-                            Registration != null &&
-                            Registration.RegistrationInstance != null &&
-                            Registration.RegistrationInstance.RegistrationTemplate != null )
-                        {
-                            // Make sure to load these person records using the current rockContext
-                            var assignedTo = personService.Get( registrant.PersonAlias.PersonId );
-                            var appliesTo = personService.Get( registrant.PersonAlias.PersonId );
-                            string email = Registration.ConfirmationEmail;
-                            if ( string.IsNullOrWhiteSpace( email ) && Registration.PersonAlias != null && Registration.PersonAlias.Person != null )
-                            {
-                                email = Registration.PersonAlias.Person.Email;
-                            }
-
-                            Guid? adultRole = Rock.SystemGuid.GroupRole.GROUPROLE_FAMILY_MEMBER_ADULT.AsGuid();
-                            var registrantIsAdult = adultRole.HasValue && new GroupMemberService( rockContext )
-                                .Queryable().AsNoTracking()
-                                .Any( m =>
-                                    m.PersonId == registrant.PersonId &&
-                                    m.GroupRole.Guid.Equals( adultRole.Value ) );
-                            if ( !registrantIsAdult && Registration.PersonAlias != null && Registration.PersonAlias.Person != null )
-                            {
-                                assignedTo = personService.Get( Registration.PersonAlias.PersonId );
-                            }
-                            else
-                            {
-                                if ( !string.IsNullOrWhiteSpace( registrant.PersonAlias.Person.Email ) )
-                                {
-                                    email = registrant.PersonAlias.Person.Email;
-                                }
-                            }
-
-                            var sendErrorMessages = new List<string>();
-                            if ( new SignatureDocumentTemplateService( rockContext ).SendLegacyProviderDocument(
-                                signatureDocumentTemplateService.Get( Registration.RegistrationInstance.RegistrationTemplate.RequiredSignatureDocumentTemplateId.Value ),
-                                appliesTo,
-                                assignedTo,
-                                Registration.RegistrationInstance.Name,
-                                email,
-                                out sendErrorMessages ) )
-                            {
-                                rockContext.SaveChanges();
-                                maSignatureRequestSent.Show( "A Signature Request Has Been Sent.", Rock.Web.UI.Controls.ModalAlertType.Information );
-                            }
-                            else
-                            {
-                                string errorMessage = string.Format( "Unable to send a signature request: <ul><li>{0}</li></ul>", sendErrorMessages.AsDelimited( "</li><li>" ) );
-                                maSignatureRequestSent.Show( errorMessage, Rock.Web.UI.Controls.ModalAlertType.Alert );
-                            }
-                        }
-                    }
-                }
-            }
-
-            ShowReadonlyDetails( GetRegistration( RegistrationId ) );
-        }
-
         void lbEditRegistrant_Click( object sender, EventArgs e )
         {
             var lb = sender as LinkButton;
@@ -2469,18 +2397,6 @@ namespace RockWeb.Plugins.org_secc.Event
                 sb.Append( ".</div>" );
 
                 divSigAlert.Controls.Add( new LiteralControl( sb.ToString() ) );
-
-                var divSigAction = new HtmlGenericControl( "div" );
-                divSigAction.AddCssClass( "col-md-3 text-right" );
-                divSigAlert.Controls.Add( divSigAction );
-
-                var lbResendDocumentRequest = new LinkButton();
-                lbResendDocumentRequest.CausesValidation = false;
-                lbResendDocumentRequest.ID = string.Format( "lbResendDocumentRequest_{0}", registrant.Id );
-                lbResendDocumentRequest.Text = registrant.SignatureDocumentLastSent.HasValue ? "Resend Signature Request" : "Send Signature Request";
-                lbResendDocumentRequest.CssClass = "btn btn-warning btn-sm";
-                lbResendDocumentRequest.Click += lbResendDocumentRequest_Click;
-                divSigAction.Controls.Add( lbResendDocumentRequest );
 
                 divSigAlert.Controls.Add( new LiteralControl( "</div>" ) );
             }

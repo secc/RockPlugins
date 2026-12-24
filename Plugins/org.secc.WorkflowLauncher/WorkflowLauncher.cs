@@ -23,7 +23,12 @@ using Rock.Model;
 
 namespace org.secc.Jobs
 {
-    [CodeEditorField( "SQL Query", "The SQL to execute.  Each row will launch a workflow and columns will be automatically mapped to workflow attributes.", Rock.Web.UI.Controls.CodeEditorMode.Sql, required: false, category: "Source", order: 1 )]
+    [CodeEditorField( "SQL Query",
+        Description = "The SQL to execute.  Each row will launch a workflow and columns will be automatically mapped to workflow attributes.",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Sql,
+        IsRequired = false,
+        Category = "Source",
+        Order = 1 )]
     [DataViewField( "Data View", "A Dataview to use for launching workflows with the selected entity.", false, category: "Source", order: 2 )]
     [IntegerField( "Command Timeout", "Maximum amount of time (in seconds) to wait for the SQL Query or DataView to complete.", false, 60 * 60, "Source", 2, "CommandTimeout" )]
     [WorkflowTypeField( "Workflow", "The workflow to launch for each row.", false, true, category: "Target" )]

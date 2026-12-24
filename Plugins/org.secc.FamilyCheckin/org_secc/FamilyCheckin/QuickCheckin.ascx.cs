@@ -44,18 +44,18 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
     [BooleanField( "Is Mobile Checkin", "If this block is used for mobile check-in set true", false, key: AttributeKeys.IsMobileCheckin )]
 
     [CodeEditorField( "Completion HTML",
-        "Text that appears when someone completes their check-in proccess  <span class='tip tip-html'></span>", CodeEditorMode.Lava,
-        key: AttributeKeys.CompletionHTML,
-        defaultValue: "<h2>Welcome.</h2> <h2>We are preparing your security labels now.</h2>",
-        order: 100
-        )]
+        Description = "Text that appears when someone completes their check-in proccess  <span class='tip tip-html'></span>",
+        EditorMode = CodeEditorMode.Lava,
+        Key = AttributeKeys.CompletionHTML,
+        DefaultValue = "<h2>Welcome.</h2> <h2>We are preparing your security labels now.</h2>",
+        Order = 100 )]
 
     [CodeEditorField( "No Eligible Family Members",
-        "Text that appears when no one in the family is able to check-in.  <span class='tip tip-html'></span>", CodeEditorMode.Lava,
-        key: AttributeKeys.NoneFound,
-        defaultValue: "<h2>We are sorry</h2><h3>There are no members of your family who are able to check-in at this kiosk right now.</h3><h4>Check-in may become available for your family members at a future time today.<br />If you need assistance or believe this is in error, please contact one of our volunteers.</h4>",
-        order: 101
-        )]
+        Description = "Text that appears when no one in the family is able to check-in.  <span class='tip tip-html'></span>",
+        EditorMode = CodeEditorMode.Lava,
+        Key = AttributeKeys.NoneFound,
+        DefaultValue = "<h2>We are sorry</h2><h3>There are no members of your family who are able to check-in at this kiosk right now.</h3><h4>Check-in may become available for your family members at a future time today.<br />If you need assistance or believe this is in error, please contact one of our volunteers.</h4>",
+        Order = 101 )]
 
 
     public partial class QuickCheckin : CheckInBlock
@@ -540,7 +540,7 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
 
             var icon = "<i class='fa fa-user fa-5x'></i>";
 
-            if ( person.Person.DaysToBirthday < 8 )
+            if ( person.Person.DaysToBirthdayOrNull < 8 )
             {
                 icon = "<i class='fa fa-birthday-cake fa-5x'></i>";
             }
@@ -802,7 +802,7 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
 
             var icon = "<i class='fa  fa-check-square-o fa-5x'></i>";
 
-            if ( person.Person.DaysToBirthday < 8 )
+            if ( person.Person.DaysToBirthdayOrNull < 8 )
             {
                 icon = "<i class='fa fa-birthday-cake fa-5x'></i>";
             }

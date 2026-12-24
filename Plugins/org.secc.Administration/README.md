@@ -43,7 +43,7 @@ Category in Rock: **SECC > Administration**.
 - **Rock:** `RockBlock` / WebForms UI framework, `RockContext` and Rock services (`Group`, `GroupType`,
   `Attendance`, `Step`, `PersonalDevice`, `Attribute`/`AttributeValue`, `Person`), attribute-matrix
   model, Step program model, `RockCache` / cache & migration introspection, SignalR (`RockMessageHub`),
-  DotLiquid/Lava.
+  Lava.
 - **Third-party APIs:** Front Porch WiFi user API (`PersonalDevices` — add/modify/delete/get users by
   MAC; host + token from Global Attributes `FrontporchHost` / `FrontporchAPIToken`).
 - **Cross-plugin:** none in code. Front Porch device removal is also done by the
@@ -70,3 +70,5 @@ Category in Rock: **SECC > Administration**.
   its Front Porch endpoints (`/api/user/add|modify|delete|get`) live in the private FP helper methods.
 - Front Porch host/token come from Global Attributes (`FrontporchHost`, `FrontporchAPIToken`); see the
   `FrontPorchDeviceRemoval` job in [org.secc.Jobs](../org.secc.Jobs/README.md) for the batch counterpart.
+
+Last updated: 2026-12-23

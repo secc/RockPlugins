@@ -23,14 +23,14 @@
                             <Rock:RockTextBox runat="server" ID="tbFromName" Label="From Name" Required="true" />
                             <Rock:EmailBox runat="server" ID="tbFromEmail" Label="From Email" Required="true" />
                             <Rock:RockTextBox runat="server" ID="tbSubject" Label="Subject" Required="true" />
-                            <Rock:CodeEditor ID="ceEmailBody" Label="Email Body"  EditorHeight="400" runat="server" EditorMode="Html" EditorTheme="Rock"   />
+                            <Rock:CodeEditor ID="ceEmailBody" Label="Email Body"  EditorHeight="400" runat="server" EditorMode="Html"   />
 
                         </fieldset>
                     </asp:Panel>
                     <asp:Panel runat="server" ID="pnlSMS" CssClass="well form-well">
                         <fieldset>
                             <legend>SMS Details</legend>
-                            <Rock:DefinedValuePicker runat="server" ID="dvpPhoneNumber" Label="From Number" />
+                            <Rock:SystemPhoneNumberPicker runat="server" ID="pnpPhoneNumber" Label="From Number" />
                             <Rock:RockTextBox runat="server" ID="tbSMSBody" Label="Text Message" TextMode="MultiLine"
                                 Height="200" />
                         </fieldset>

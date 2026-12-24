@@ -152,7 +152,8 @@ namespace RockWeb.Plugins.org_secc.Administration
             // Check for any unregistered entity types, field types, and block types
             EntityTypeService.RegisterEntityTypes();
             FieldTypeService.RegisterFieldTypes();
-            BlockTypeService.RegisterBlockTypes( webAppPath, Page, false );
+            BlockTypeService.FlushRegistrationCache();
+            BlockTypeService.RegisterBlockTypes( webAppPath, false );
             msgs.Add( "EntityTypes, FieldTypes, BlockTypes have been re-registered" );
 
             // Delete all cached files

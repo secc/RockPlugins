@@ -65,11 +65,15 @@ namespace org.secc.Connection
     [Category( "SECC > Connection" )]
     [Description( "Block for configuring and outputing a configurable page for setting numbers of volunteers needed." )]
 
-    [CodeEditorField( "Settings", mode: CodeEditorMode.JavaScript, category: "Custom Setting" )]
+    [CodeEditorField( "Settings",
+        EditorMode = CodeEditorMode.JavaScript,
+        Category = "Custom Setting" )]
     [KeyValueListField( "Counts", category: "Custom Setting" )]
     [KeyValueListField( "Groups", category: "Custom Setting" )]
-    [CodeEditorField( "Lava", mode: CodeEditorMode.JavaScript, category: "Custom Setting", defaultValue:
-@"<link rel=""stylesheet"" type=""text/css"" href=""/Plugins/org_secc/Connection/VolunteerSignupWizard.css"" />
+    [CodeEditorField( "Lava",
+        EditorMode = CodeEditorMode.JavaScript,
+        Category = "Custom Setting",
+        DefaultValue = @"<link rel=""stylesheet"" type=""text/css"" href=""/Plugins/org_secc/Connection/VolunteerSignupWizard.css"" />
 {%- comment -%}
     Select from one of the following templates that come prebuilt for you with the Signup Wizard and set the
     output variable below to the appropriate value

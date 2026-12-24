@@ -37,7 +37,7 @@ namespace org.secc.Imaging.Rest
         [Authenticate, Secured]
         [HttpGet]
         [System.Web.Http.Route( "api/imaging/test" )]
-        public string test( [FromBody] Dictionary<string, string> data )
+        public string test()
         {
             return "test";
         }

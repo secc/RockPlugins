@@ -50,7 +50,9 @@ namespace RockWeb.Plugins.org_secc.CMS
     [TextField( "Timer Attribute Key", "The key of the content channel with timer." )]
     [ContentChannelField( "Content Channel", "The content channel to display" )]
     [TextField( "Maximum Cache", "Maximum lenght to set cache in seconds." )]
-    [CodeEditorField( "Lava", "The lava template to use.", CodeEditorMode.Lava )]
+    [CodeEditorField( "Lava",
+        Description = "The lava template to use.",
+        EditorMode = CodeEditorMode.Lava )]
     [LavaCommandsField( "Enabled Lava Commands", "Additional lava commands to enable.", false )]
     public partial class TimedContentChannel : RockBlock
     {

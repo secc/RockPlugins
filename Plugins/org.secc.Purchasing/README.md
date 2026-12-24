@@ -91,7 +91,7 @@ database, not the legacy Shelby/Arena strings still in `app.config`).
 
 - **Rock:** `RockContext` (connection string only), `RockBlock`, Rock attribute framework
   (`DefinedTypeField`, `GroupField`, `LinkedPage`, etc.), `GlobalAttributesCache`,
-  `Rock.Security.Encryption`, `RockCache` (Intacct response caching), DotLiquid (Lava).
+  `Rock.Security.Encryption`, `RockCache` (Intacct response caching), Lava.
 - **Third-party:** **Sage Intacct** XML API (`https://api.intacct.com/ia/xml/xmlgw.phtml`) via
   `RestSharp`; `Newtonsoft.Json`; `System.Data.Linq` (LINQ-to-SQL); EntityFramework 6 (referenced).
 - **Cross-plugin:** none at build time.
@@ -122,3 +122,5 @@ database, not the legacy Shelby/Arena strings still in `app.config`).
 - The PO printout is the `PurchaseOrderPDF.lava` template, not C#.
 </content>
 </invoke>
+
+Last updated: 2026-12-23

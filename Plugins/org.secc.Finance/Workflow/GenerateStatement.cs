@@ -36,7 +36,7 @@ namespace org.secc.Finance.Workflow
     [WorkflowAttribute( "Person", "The person for whom to generate a statement.", fieldTypeClassNames: new string[] { "Rock.Field.Types.PersonFieldType" } )]
     [WorkflowTextOrAttribute( "Start Date", "Start Date Attribute", "The start date to use when fetching the transactions for the statement.", fieldTypeClassNames: new string[] { "Rock.Field.Types.DateFieldType" }, key: "StartDate" )]
     [WorkflowTextOrAttribute( "End Date", "End Date", "The end date to use when when fetching the transactions for the statement.", fieldTypeClassNames: new string[] { "Rock.Field.Types.DateFieldType" }, key: "EndDate" )]
-    [CodeEditorField( "Lava Template", "The Lava template to use for the contribution statement.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 500, true )]
+    [CodeEditorField( "Lava Template", Description = "The Lava template to use for the contribution statement.", EditorMode = CodeEditorMode.Lava, EditorHeight = 500, IsRequired = true )]
     [DefinedValueField( Rock.SystemGuid.DefinedType.FINANCIAL_CURRENCY_TYPE, "Excluded Currency Types", "Select the currency types you would like to excluded.", false, true )]
     [AccountsField( "Accounts", "A selection of accounts to include on the statement. If none are selected all accounts that are tax-deductible will be uses.", false )]
     [WorkflowAttribute( "Statement HTML", "The attribute to store the results (HTML).", true, fieldTypeClassNames: new string[] { "Rock.Field.Types.HtmlFieldType", "Rock.Field.Types.MemoFieldType", "Rock.Field.Types.CodeEditorFieldType", "Rock.Field.Types.TextFieldType" } )]

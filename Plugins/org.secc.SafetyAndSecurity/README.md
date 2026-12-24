@@ -80,8 +80,7 @@ EF entities stored in the Rock database (Rock `IRockEntity` / `ISecured`).
   (`Rock.Plugin`), defined types/values, DataViews, `Encryption`, `RockSMSMessage`
   (Rock.Communication), binary-file services, the Rock block/UI framework, EF (`Rock.Data.DbContext`).
 - **Third-party:** iText7 (`itext.*`) for PDF form fill/flatten, RestSharp for the MinistrySafe
-  HTTP calls, Newtonsoft.Json. The `.csproj` also references `Rock.SignNow` / `SignNowSDK` /
-  `CSLibrary` (CudaSign), though no code in this project currently calls them.
+  HTTP calls, Newtonsoft.Json.
 - **External APIs:** MinistrySafe (`MinistrySafeAPIURL` + `MinistrySafeAPIToken` Global Attributes).
 - **Storage providers:** the five `*Merge` workflow actions read their PDF template with
   `org.secc.DevLib`'s `BinaryFile.ReadContentBytes()`, which buffers a fresh storage-provider stream into
@@ -123,4 +122,4 @@ Ships one EF plugin migration under `/Migrations/`:
 - Related: workflow-engine helpers and other custom actions live in
   [org.secc.Workflow](../org.secc.Workflow/README.md).
 
-Last updated: 2026-10-14
+Last updated: 2026-12-23

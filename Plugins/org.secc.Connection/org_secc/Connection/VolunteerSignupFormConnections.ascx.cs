@@ -56,7 +56,13 @@ namespace org.secc.Connection
     [BooleanField( "Display Birthdate", "Whether to display birthdate", true, "", 1 )]
     [BooleanField( "Display Comments", "Whether to display the comments box", true, "", 2 )]
     [TextField( "Connect Button Text", "The wording that should be used for the connect button", true, "Connect", "", 3 )]
-    [CodeEditorField( "Lava Template", "Lava template to use to display the response message.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 400, true, @"{% include '~~/Assets/Lava/OpportunityResponseMessage.lava' %}", "", 4 )]
+    [CodeEditorField( "Lava Template",
+        Description = "Lava template to use to display the response message.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 400,
+        IsRequired = true,
+        DefaultValue = @"{% include '~~/Assets/Lava/OpportunityResponseMessage.lava' %}",
+        Order = 4 )]
     [BooleanField( "Enable Debug", "Display a list of merge fields available for lava.", false, "", 5 )]
     [BooleanField( "Enable Campus Context", "If the page has a campus context it's value will be used as a filter", true, "", 6 )]
     [DefinedValueField( "2E6540EA-63F0-40FE-BE50-F2A84735E600", "Connection Status", "The connection status to use for new individuals (default: 'Web Prospect'.)", true, false, "368DD475-242C-49C4-A42C-7278BE690CC2", "", 7 )]
@@ -66,7 +72,12 @@ namespace org.secc.Connection
     [BooleanField( "Display Add Another", "Whether to display the \"Connect and Add Another\" button", false, "", 11 )]
     [TextField( "Comment label text", "The wording that should be used for the comment box title", true, "Comments", "", 12 )]
     [BooleanField( "Comments Required", "Whether the comment are required", true, "", 13 )]
-    [CodeEditorField( "Waiver Text", "Optional waiver/legal text (supports Lava) shown directly above the Connect button. Leave blank to display nothing.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, "", "", 14 )]
+    [CodeEditorField( "Waiver Text",
+        Description = "Optional waiver/legal text (supports Lava) shown directly above the Connect button. Leave blank to display nothing.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        Order = 14 )]
     [TextField( "Signup-Blocking Requirement Types", "Comma-separated Group Requirement Type names that should hard-block a signup at the form when not met (e.g. 'Over 18 Years Old, Over 14 Years Old'). Leave blank to block none - requirements still evaluate/pass through onto the connection request as before.", false, key: "SignupBlockingRequirementTypes", order: 15 )]
 
     public partial class VolunteerSignupFormConnections : RockBlock

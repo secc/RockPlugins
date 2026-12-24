@@ -75,8 +75,13 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [BooleanField( "Set Page Title", "Determines if the block should set the page title with the channel name or content item.", false, "CustomSetting" )]
     [TextField( "Meta Description Attribute", "Attribute to use for storing the description attribute.", false, "", "CustomSetting" )]
     [TextField( "Meta Image Attribute", "Attribute to use for storing the image attribute.", false, "", "CustomSetting" )]
-    [CodeEditorField( "ContentLava", "Lava to display content with.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 300,
-        true, @"<div class='content'> {% for item in Items %} <div class='row'> <h2> {{ item.Title }} </h2> <div class=''> {{item.Content}} </div> </div> {% endfor %} </div>", "CustomSetting" )]
+    [CodeEditorField( "ContentLava",
+        Description = "Lava to display content with.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 300,
+        IsRequired = true,
+        DefaultValue = @"<div class='content'> {% for item in Items %} <div class='row'> <h2> {{ item.Title }} </h2> <div class=''> {{item.Content}} </div> </div> {% endfor %} </div>",
+        Category = "CustomSetting" )]
     [LavaCommandsField( "Enabled Lava Commands", "The Lava commands that should be enabled for the ContentLava template. Leave empty to allow none (the pre-Fluid behaviour).", false, "", "", 0, "EnabledLavaCommands" )]
 
     public partial class SmallGroupContent : RockBlockCustomSettings

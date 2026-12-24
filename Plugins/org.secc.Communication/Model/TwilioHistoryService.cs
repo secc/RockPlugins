@@ -19,7 +19,7 @@ namespace org.secc.Communication.Model
             }
 
             history.SID = resource.Sid;
-            history.Price = resource.Price ?? 0;
+            history.Price = resource.Price.AsDecimal();
             history.Status = GetStatus( resource.Status );
             history.Body = resource.Body.IsNotNullOrWhiteSpace() ? resource.Body : history.Body;
             history.From = resource.From.ToString();

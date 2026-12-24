@@ -70,7 +70,7 @@ multi-column overloads. Both files default a missing FK principal column to `Id`
 
 ## Dependencies & Integrations
 
-- **Rock:** project references to `Rock`, `Rock.Common`, and `DotLiquid` (per the `.csproj`). Uses
+- **Rock:** project references to `Rock` and `Rock.Common` (per the `.csproj`). Uses
   `Rock.Extension.Component` / `Container<,>` (MEF component framework), `Rock.Plugin.Migration`, and
   `RockContext`-backed attribute loading (`LoadAttributes`).
 - **Third-party:** EntityFramework 6.1.3 (`DbMigration`, `SqlServerMigrationSqlGenerator`,
@@ -105,4 +105,4 @@ multi-column overloads. Both files default a missing FK principal column to `Id`
 - This is a library — there are no pages, jobs, or endpoints to wire up here. Behavior surfaces in
   whichever plugin references the assembly.
 
-Last updated: 2026-09-29
+Last updated: 2026-12-23

@@ -29,7 +29,7 @@ namespace org.secc.SystemsMonitor.Component
     [ExportMetadata( "ComponentName", "SQL Expression Match" )]
     [Description( "Uses SQL to monitor state of the system." )]
 
-    [CodeEditorField( "SQL Query", mode: CodeEditorMode.Sql, order: 0 )]
+    [CodeEditorField( "SQL Query", EditorMode = CodeEditorMode.Sql, Order = 0 )]
     [TextField( "Matching Expression", "Regular expression to match a success.", order: 1 )]
     public class SQLMatchExpression : SystemTestComponent
     {

@@ -44,7 +44,11 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [DefinedValueField( "8522BADD-2871-45A5-81DD-C76DA07E2E7E", "Record Status", "The record status to use for new individuals (default: 'Pending'.)", true, false, "283999EC-7346-42E3-B807-BCE9B2BABB49", "", 3 )]
 
     //Settings
-    [CodeEditorField( "Roster Lava", "Lava to appear in member roster pannels", CodeEditorMode.Lava, CodeEditorTheme.Rock, 600, false )]
+    [CodeEditorField( "Roster Lava",
+        Description = "Lava to appear in member roster pannels",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 600,
+        IsRequired = false )]
     [BooleanField( "Allow Email", "Allow email to be sent from this block.", false )]
     [BooleanField( "Allow SMS", "Allow test messages to be sent from this block.", false )]
 

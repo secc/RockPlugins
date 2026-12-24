@@ -24,7 +24,12 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [Category( "SECC > Camp" )]
     [Description( "Campers in Group who have Allergies." )]
     [GroupField( "Parent Group", "The pareent group of the Camp Small Group List", true, Key = AttributeKey.ParentGroup )]
-    [CodeEditorField( "Allergy Content Lava", "Allergy Lava", CodeEditorMode.Lava, CodeEditorTheme.Rock, 300, true, Key = AttributeKey.AllergyLava )]
+    [CodeEditorField( "Allergy Content Lava",
+        Description = "Allergy Lava",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 300,
+        IsRequired = true,
+        Key = AttributeKey.AllergyLava )]
     public partial class CampGroupAllergyReport : RockBlock
     {
 

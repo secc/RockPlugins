@@ -8,8 +8,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
-  <!-- Resolve RockWeb the same way the plugin project does (needed for the DotLiquid
-       HintPath when the plugin project builds as a dependency). -->
+  <!-- Resolve RockWeb the same way the plugin project does. -->
   <PropertyGroup>
     <RockWebPath Condition="'$(RockWebPath)' == '' And Exists('..\..\Rock\RockWeb\Bin')">..\..\Rock\RockWeb</RockWebPath>
     <RockWebPath Condition="'$(RockWebPath)' == '' And Exists('$(SolutionDir)RockWeb\Bin')">$(SolutionDir)RockWeb</RockWebPath>
@@ -23,6 +22,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\org.secc.RegistrationCart\org.secc.RegistrationCart.csproj" />
+    <!-- The plugin does not copy this DLL to its output (Rock ships it), so the tests need their own copy. -->
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(RockWebPath)\Bin\Newtonsoft.Json.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
 </Project>

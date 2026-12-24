@@ -14,7 +14,7 @@ emails, statements, and Lava templates and scanned at a kiosk.
 - **Project file:** `org.secc.QRManager.csproj`
 - **Root namespace:** `org.secc.QRManager`
 - **Target framework:** .NET Framework 4.7.2
-- **Deploys to:** `RockWeb/bin/` (assembly + `QRCoder.dll`)
+- **Deploys to:** `RockWeb/bin/` (assembly only; `QRCoder.dll` is Rock's copy)
 
 ## Project Layout
 
@@ -46,7 +46,7 @@ Registered at startup via `LoadCustomFilters` (`IRockOwinStartup`).
 ## Dependencies & Integrations
 
 - **Rock:** `RockContext`, `PersonService`, Rock REST (`ApiControllerBase`).
-- **Third-party:** `QRCoder` (QR generation), `System.Drawing` (PNG output), DotLiquid (Lava).
+- **Third-party:** `QRCoder` (QR generation), `System.Drawing` (PNG output), Lava.
 
 ## Observations
 
@@ -62,8 +62,10 @@ Registered at startup via `LoadCustomFilters` (`IRockOwinStartup`).
 ## Making Changes
 
 - To add or change a filter, edit `Lava/CustomFilters.cs`; filters are auto-registered because
-  the whole `CustomFilters` type is passed to `Template.RegisterFilter` in
+  the whole `CustomFilters` type is passed to `LavaService.RegisterFilters` in
   `Startup/LoadCustomFilters.Partial.cs`.
 - The person-resolution logic (which input types map to a `Person`) lives in the private
   `GetURL` helper in `CustomFilters.cs`.
 - See [org.secc.FamilyCheckin](../org.secc.FamilyCheckin/README.md) for where these codes are scanned.
+
+Last updated: 2026-12-23

@@ -1,15 +1,15 @@
 # org.secc.Event
 
-> Southeast's custom event/registration blocks — calendar Lava, a heavily-customized registration entry/detail pair, QR event passes, SignNow signing, camp-placement import, and the Community Gives Back program.
+> Southeast's custom event/registration blocks — calendar Lava, a customized registration detail block, QR event passes, camp-placement import, and the Community Gives Back program.
 
-Last updated: 2026-11-05
+Last updated: 2026-12-23
 
 ## Overview
 
 This plugin is a collection of Rock **UI blocks** (`.ascx` user controls) covering Southeast's
 public events and registration flows. It includes Lava-driven calendar/event displays, SECC's own
-forks of Rock's stock `RegistrationEntry` / `RegistrationDetail` blocks, QR-based "Event Pass"
-generation and request, a SignNow digital-signature embed, a CSV camp-placement importer for
+fork of Rock's stock `RegistrationDetail` block, QR-based "Event Pass"
+generation and request, a CSV camp-placement importer for
 campers or leaders, and the self-contained "Community Gives Back" school-sponsorship sub-area.
 Blocks are configured through Rock block settings and used by ministry/communications staff and
 public registrants.
@@ -42,19 +42,17 @@ Category in Rock: **SECC > Event** (Community Gives Back blocks: **SECC > Commun
 | Yearly Calendar Lava (`CalendarLava`) | Renders an event calendar (Day/Week/Month/Year) via Lava, with campus/audience filters. | Event Calendar, Default View Option, Lava Template, campus/audience filter modes, Cache Duration, Cache Tags |
 | Calendar Event Item Lava (`EventItemLava`) | Renders a single calendar event item via Lava, optionally resolved by URL slug. | EventItem, Lava Template, URL Slug Attribute, Set Page Title, Event Not Found template |
 | Event Redirect (`EventRedirect`) | Interprets event slugs and forwards to the right page. | Base Route (default `upcomingevents`) |
-| Registration Entry (`RegistrationEntry`) | SECC fork of Rock's stock registration-entry block (register for an instance). | Connection Status, Record Status, plus the stock registration-entry settings |
 | Registration Detail (`RegistrationDetail`) | SECC fork of Rock's registration-detail block (view/manage a registration). | (stock registration-detail settings) |
 | Event Pass (`EventPass`) | Displays a QR "Event Pass" for registrants of an event. | Include Registrants on Waitlist, Include Registrar's Registrations, Pass Not Found Header/Message |
 | Generate Event Pass (`RequestEventPass`) | Public form that launches a workflow to request an Event Pass. Shows an unchecked SMS consent checkbox (`SmsDisclosure.OneTimeConsentText()` — an event pass is a single text, so the recurring-program wording is not used) above the carrier-required disclosures (`SmsDisclosure.Html()` — program name, short code 733733, frequency, rates, STOP/HELP, linked se.church Privacy Policy and Mobile Terms) directly beneath the Mobile Phone field, per the Twilio audit of short code 733733. The checkbox is enforced only on the Text Message delivery path. Requires `org.secc.Communication.dll` to be deployed. | Block Title, Event Pass Workflow Type, Pass Person Attribute, Contact Fields Editable |
 | Family Registration List Lava (`FamilyRegistrationLava`) | Lava sidebar listing a family's children's registrations. | Lava Template, Max Results, Date Range, Limit To Owed |
-| SignNow (`SignNow`) | Embedded sub-control (a plain `System.Web.UI.UserControl`, **not** a registerable Rock block — no `[DisplayName]`/`[Category]`) that hosts the SignNow digital-signature flow inside registration; parses the returned `document_id` (falls back to the referer on iOS). | (none — driven by the registration's digital-signature component) |
 | Camp Placement Import (`CampPlacementImport`) | Imports a CSV to place camp registrants into placement groups; queues a background import run. Supports both camper imports and leader imports. | Default Group Member Status, Batch Size |
 | Community Gives Back Registration (`CommunityGivesBackRegistration`) | Public registration for the Community Gives Back program (launches a workflow on submit, with an acknowledgement step). | Community Gives Back Schools (defined type), Acknowledgement Text, Confirmation Text, Registration Complete Text, Registration Workflow Type, Auto Populate Registration Data, Campaign |
 | Community Gives Back Registrations List (`CommunityGivesBackRegistrations`) | Lists CGB registrations by school. | Community Gives Back Schools (defined type), Registration Workflow Type, School List Page |
 | Community Gives Back School List (`SchoolList`) | Lists CGB schools / sponsorship registrations. | Community Gives Back Schools (defined type), Registration Workflow Type, School Registration Page |
 
-`RegistrationEntry` (6,091 lines) and `RegistrationDetail` (2,799 lines) are large SECC-maintained
-copies of the corresponding stock Rock blocks; treat them as forks kept in sync with upstream.
+`RegistrationDetail` (2,799 lines) is a large SECC-maintained copy of the stock Rock block; treat it as
+a fork kept in sync with upstream.
 
 ### Community Gives Back registration behavior
 
@@ -83,21 +81,18 @@ copies of the corresponding stock Rock blocks; treat them as forks kept in sync 
   (`EventItem`, `RegistrationInstance`, `RegistrationRegistrant`, `PersonSearchKey`), Lava, the
   workflow engine (Generate Event Pass), defined types (Community Gives Back schools).
 - **Cross-plugin:**
-  [org.secc.PersonMatch](../org.secc.PersonMatch/README.md) — used by `SignNow` and
-  `RegistrationEntry`.
   [org.secc.Jobs](../org.secc.Jobs/README.md) — `CampPlacementImport` queues and runs
   `org.secc.Jobs.Event.CampPlacementImportRunner` and reads its `ImportRunStatus`.
   [org.secc.QRManager](../org.secc.QRManager/README.md) — `EventPass` builds QR URLs against the
   same `GetQRCode.ashx` handler / person search-key codes.
-- **Third-party:** SignNow (digital-signature provider, via Rock's `DigitalSignatureComponent`);
-  Newtonsoft.Json (registration serialization).
+- **Third-party:** Newtonsoft.Json (registration serialization).
 
 ## Observations
 
 *Noticed while documenting — not a full audit.*
 
-- **Improvement:** `RegistrationEntry` / `RegistrationDetail` are large forks of stock Rock blocks.
-  When upgrading Rock, diff these against the upstream versions so SECC customizations aren't lost
+- **Improvement:** `RegistrationDetail` is a large fork of a stock Rock block.
+  When upgrading Rock, diff it against the upstream version so SECC customizations aren't lost
   and upstream fixes are picked up.
 
 ## Making Changes
@@ -107,6 +102,4 @@ copies of the corresponding stock Rock blocks; treat them as forks kept in sync 
 - Camp-placement import is split: this block (`CampPlacementImport`) handles upload/queueing, but the
   actual placement work runs in [org.secc.Jobs](../org.secc.Jobs/README.md)
   (`Event.CampPlacementImportRunner` / `CampPlacementImportBackgroundJob`); change the import logic there.
-- QR/pass URL conventions are shared with [org.secc.QRManager](../org.secc.QRManager/README.md);
-  person-matching for SignNow / Community Gives Back lives in
-  [org.secc.PersonMatch](../org.secc.PersonMatch/README.md).
+- QR/pass URL conventions are shared with [org.secc.QRManager](../org.secc.QRManager/README.md).

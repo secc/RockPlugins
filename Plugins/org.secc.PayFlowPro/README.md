@@ -14,7 +14,7 @@ PayFlowPro is Southeast's customized PayPal/PayFlow Pro payment gateway for Rock
 - **Root namespace:** `org.secc.PayFlowPro`
 - **Target framework:** .NET Framework 4.7.2
 - **Deploys to:** `RockWeb/bin/` (assembly only; `PostBuildEvent` xcopies `org.secc.PayFlowPro.dll`)
-- **Key references (project refs):** `Rock`, `Rock.PayFlowPro` (the stock base gateway + `Reporting.Api`), `Rock.Common`, `Rock.Lava.Shared`, `DotLiquid`. **Binary refs:** `Payflow_dotNET.dll` (PayPal SDK, from `libs/PayFlow`) and EntityFramework 6 (6.1.3).
+- **Key references (project refs):** `Rock`, `Rock.PayFlowPro` (the stock base gateway + `Reporting.Api`), `Rock.Common`, `Rock.Lava.Shared`. **Binary refs:** `Payflow_dotNET.dll` (PayPal SDK, from `libs/PayFlow`) and EntityFramework 6 (6.1.3).
 
 ## Project Layout
 
@@ -84,7 +84,7 @@ flowchart TD
 
 - **Rock:** `GatewayComponent` / `Rock.PayFlowPro.Gateway` (base), `RockContext`, `FinancialPersonSavedAccountService`, `FinancialTransaction` / `Payment` / `PaymentInfo` / `ReferencePaymentInfo`, `DefinedValueCache` / `DefinedTypeCache`, financial system Guids, plugin migrations.
 - **Third-party:** PayPal **PayFlow Pro** (`Payflow_dotNET.dll` SDK; `PayPal.Payments.DataObjects.RecurringInfo`) and its **reporting API** (via `Rock.PayFlowPro.Reporting.Api`). EntityFramework 6.
-- **Other project refs:** `Rock.Common`, `Rock.Lava.Shared`, `DotLiquid` (transitive build dependencies of Rock).
+- **Other project refs:** `Rock.Common`, `Rock.Lava.Shared` (transitive build dependencies of Rock).
 - **Cross-plugin:** none.
 
 ## Migrations
@@ -149,3 +149,5 @@ MEF discovers the gateway automatically; new migrations run in number order on a
 - New giving frequencies require both a `SetPayPeriod` case and a numbered migration under `/Migrations/` (don't edit a migration that has already run).
 - Reporting-API behavior (report names, host selection) comes from the shared `Rock.PayFlowPro` project's `Reporting.Api` — changes there affect this gateway too.
 - Credentials and Live/Test mode are admin data on the Financial Gateway record, not code.
+
+Last updated: 2026-12-23

@@ -31,21 +31,18 @@ namespace RockWeb.Plugins.org_secc.CommunityGivesBack
     [CodeEditorField( "Acknowledgement Text",
         Description = "Lava Template that includes the data sharing agreement.",
         EditorMode = CodeEditorMode.Lava,
-        EditorTheme = CodeEditorTheme.Rock,
         Order = 1,
         Key = AttributeKeys.AcknowledgementText )]
     [CodeEditorField( "Confirmation Text",
         Description = "Lava Template that includes the Confirmation Text when a user completes the form.",
         IsRequired = false,
         EditorMode = CodeEditorMode.Lava,
-        EditorTheme = CodeEditorTheme.Rock,
         Order = 2,
         Key = AttributeKeys.ConfirmationText )]
     [CodeEditorField("Registration Complete Text",
         Description = "Lava Template that includes the success/complete message when a user successfully signs up.",
         IsRequired = true,
         EditorMode = CodeEditorMode.Lava,
-        EditorTheme = CodeEditorTheme.Rock,
         Order = 3,
         Key = AttributeKeys.RegistrationCompleteText)]
     [LavaCommandsField( "Enabled Lava Commands",

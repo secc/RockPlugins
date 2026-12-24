@@ -37,7 +37,11 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [Description( "Presents members of group in roster format." )]
 
     //Settings
-    [CodeEditorField( "Roster Lava", "Lava to appear in member roster pannels", CodeEditorMode.Lava, CodeEditorTheme.Rock, 600, false )]
+    [CodeEditorField( "Roster Lava",
+        Description = "Lava to appear in member roster pannels",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 600,
+        IsRequired = false )]
     [BooleanField( "Allow Email", "Allow email to be sent from this block.", false )]
     [BooleanField( "Allow SMS", "Allow test messages to be sent from this block.", false )]
 

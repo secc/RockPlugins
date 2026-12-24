@@ -54,9 +54,6 @@
     <Reference Include="Rock.Enums">
       <HintPath>$(RockWebPath)\Bin\Rock.Enums.dll</HintPath>
     </Reference>
-    <Reference Include="DotLiquid">
-      <HintPath>$(RockWebPath)\Bin\DotLiquid.dll</HintPath>
-    </Reference>
     <Reference Include="Rock.Lava.Shared">
       <HintPath>$(RockWebPath)\Bin\Rock.Lava.Shared.dll</HintPath>
     </Reference>

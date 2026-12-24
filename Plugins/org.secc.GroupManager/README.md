@@ -127,8 +127,8 @@ schema — see Migrations).
 ## Dependencies & Integrations
 
 - **Rock:** Rock block/UI framework (`RockBlock`, `RockBlockCustomSettings`, `ContextEntityBlock`),
-  `RockContext` + Rock services (`GroupService`, `GroupTypeService`), attribute framework, Lava
-  (DotLiquid), `ApiControllerBase` for REST, plugin migrations (`Rock.Plugin`).
+  `RockContext` + Rock services (`GroupService`, `GroupTypeService`), attribute framework, Lava,
+  `ApiControllerBase` for REST, plugin migrations (`Rock.Plugin`).
 - **Cross-plugin:** [org.secc.Mapping](../org.secc.Mapping/README.md) — `GroupUtilities.GetGroupsDestinations`
   powers the distance search in the REST endpoint and Group Finder Map.
 - **Third-party:** EntityFramework 6, Newtonsoft.Json.
@@ -176,3 +176,5 @@ Ships Rock plugin migrations under `/Migrations/` that build up the `PublishGrou
   it with a new migration rather than editing the proc in the database directly.
 
 **Last updated:** 2026-11-30
+
+Last updated: 2026-12-23

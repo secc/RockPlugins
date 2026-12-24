@@ -37,7 +37,9 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [Category( "SECC > Groups" )]
     [Description( "Block to output groups in lava" )]
     [GroupTypeField( "Group Type" )]
-    [CodeEditorField( "Lava Template", "Lava to display groups", CodeEditorMode.Lava )]
+    [CodeEditorField( "Lava Template",
+        Description = "Lava to display groups",
+        EditorMode = CodeEditorMode.Lava )]
 
     public partial class GroupLava : Rock.Web.UI.RockBlock
     {

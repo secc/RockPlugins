@@ -68,7 +68,7 @@ What the job selects and the merge fields it exposes to the email template:
   `PersonService`, `ServiceJobService`, Rock communication (`RockEmailMessage`,
   `RockEmailMessageRecipient`), Lava merge fields (`Rock.Lava.LavaHelper`), plugin migrations
   (`Rock.Plugin`). The project gets the shared default Rock references (`Rock`, `Rock.Common`,
-  `DotLiquid`, `EntityFramework`, `Newtonsoft.Json`, ...) and adds `EntityFramework.SqlServer`
+  `EntityFramework`, `Newtonsoft.Json`, ...) and adds `EntityFramework.SqlServer`
   and `Quartz` as `RockReference` items.
 - **NuGet:** none. EntityFramework and Quartz are Rock's copies in `RockWeb\Bin`.
 - No third-party APIs.
@@ -112,4 +112,4 @@ Ships one Rock plugin migration under `/Migrations/`:
 - This job lives in namespace `org.secc.Jobs`; sibling/related scheduled jobs are in
   [org.secc.Jobs](../org.secc.Jobs/README.md).
 
-Last updated: 2026-12-11
+Last updated: 2026-12-23

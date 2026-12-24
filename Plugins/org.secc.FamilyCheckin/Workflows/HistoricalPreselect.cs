@@ -18,6 +18,7 @@ using System.ComponentModel;
 using System.ComponentModel.Composition;
 using System.Data.Entity;
 using System.Linq;
+using org.secc.FamilyCheckin.Utilities;
 using Rock;
 using Rock.Attribute;
 using Rock.Data;
@@ -51,7 +52,7 @@ namespace org.secc.FamilyCheckin
             var checkInState = GetCheckInState( entity, out errorMessages );
             if ( checkInState != null )
             {
-                var currentDateTime = checkInState.Kiosk.DebugDateTime.HasValue ? checkInState.Kiosk.DebugDateTime.Value : RockDateTime.Now;
+                var currentDateTime = checkInState.Kiosk.GetDebugDateTime() ?? RockDateTime.Now;
                 var sundayList = GetSundayList( action, currentDateTime );
                 PersonAliasService personAliasService = new PersonAliasService( rockContext );
                 AttendanceService attendanceService = new AttendanceService( rockContext );

@@ -185,7 +185,7 @@ namespace org.secc.FamilyCheckin.Utilities
 
         /// <summary>
         /// The person's cached attendance from check-in. Every check-in path (kiosk, mobile, moves in the OZ
-        /// screen or RoomScanner) gives the attendance a security code. Attendance a group leader records
+        /// screen) gives the attendance a security code. Attendance a group leader records
         /// (Group App, group attendance blocks) has none, and is left out so it doesn't print that group
         /// type's label (e.g. MSM/HSM Groups) for a student who checks in to serve, or blank the label's code.
         /// </summary>

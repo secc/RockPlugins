@@ -86,7 +86,11 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [BooleanField( "Show Fence", "", false, "CustomSetting" )]
     [ValueListField( "Ranges", "", false, "1|5|10", "1", null, null, "CustomSetting" )]
     [ValueListField( "Polygon Colors", "", false, "#f37833|#446f7a|#afd074|#649dac|#f8eba2|#92d0df|#eaf7fc", "#ffffff", null, null, "CustomSetting" )]
-    [CodeEditorField( "Map Info", "", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, @"
+    [CodeEditorField( "Map Info",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        DefaultValue = @"
 <h4 class='margin-t-none'>{{ Group.Name }}</h4> 
 
 <div class='margin-b-sm'>
@@ -112,19 +116,40 @@ namespace RockWeb.Plugins.org_secc.GroupManager
         <a class='btn btn-xs btn-action' href='{{ LinkedPages.RegisterPage }}?GroupId={{ Group.Id }}'>Register</a>
     {% endif %}
 {% endif %}
-", "CustomSetting" )]
+",
+        Category = "CustomSetting" )]
 
-    [CodeEditorField( "Family Info", "", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, @"", "CustomSetting" )]
+    [CodeEditorField( "Family Info",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        DefaultValue = @"",
+        Category = "CustomSetting" )]
     [BooleanField( "Map Info Debug", "", false, "CustomSetting" )]
 
     // Lava Output Settings
-    [CodeEditorField( "Message", "", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, @"
-", "CustomSetting" )]
+    [CodeEditorField( "Message",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        DefaultValue = @"
+",
+        Category = "CustomSetting" )]
     [BooleanField( "Show Lava Output", "", false, "CustomSetting" )]
-    [CodeEditorField( "Lava Output", "", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, @"
-", "CustomSetting" )]
-    [CodeEditorField( "Groupless Message", "", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, false, @"
-", "CustomSetting" )]
+    [CodeEditorField( "Lava Output",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        DefaultValue = @"
+",
+        Category = "CustomSetting" )]
+    [CodeEditorField( "Groupless Message",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = false,
+        DefaultValue = @"
+",
+        Category = "CustomSetting" )]
     [BooleanField( "Lava Output Debug", "", false, "CustomSetting" )]
 
     // Grid Settings

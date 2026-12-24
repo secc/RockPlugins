@@ -17,6 +17,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.Composition;
 using System.Linq;
+using Microsoft.Extensions.Logging;
 using org.secc.SmsCapture.Model;
 using Rock;
 using Rock.Attribute;
@@ -408,7 +409,7 @@ DELETE FROM cte WHERE [rn] > @p0";
 
                     if ( trimmedCount > 0 && ( GetAttributeValue( AttributeKey.EnableLogging ).AsBooleanOrNull() ?? true ) )
                     {
-                        RockLogger.Log.Information( RockLogDomains.Communications,
+                        RockLogger.LoggerFactory.CreateLogger<SmsCapture>().LogInformation(
                             "SMS Capture: trimmed {trimmedCount} captured messages over cap of {maxMessages}",
                             trimmedCount, maxMessages );
                     }
@@ -424,7 +425,7 @@ DELETE FROM cte WHERE [rn] > @p0";
         {
             if ( GetAttributeValue( AttributeKey.EnableLogging ).AsBooleanOrNull() ?? true )
             {
-                RockLogger.Log.Information( RockLogDomains.Communications,
+                RockLogger.LoggerFactory.CreateLogger<SmsCapture>().LogInformation(
                     "SMS Capture: To={toNumber} From={fromNumber} CommunicationId={communicationId} Source={source} Guid={guid}",
                     capture.ToNumber, capture.FromNumber, capture.CommunicationId, capture.Source, capture.Guid );
             }

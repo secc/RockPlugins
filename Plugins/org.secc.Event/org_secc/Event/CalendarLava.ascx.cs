@@ -54,7 +54,13 @@ namespace RockWeb.Blocks.Event
 
     [BooleanField( "Enable Campus Context", "If the page has a campus context it's value will be used as a filter", order: 13 )]
     [TextField( "Cache Duration", "Ammount of time in minutes to cache the output of this block.", true, "3600", order: 14 )]
-    [CodeEditorField( "Lava Template", "Lava template to use to display the list of events.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 400, true, @"{% include '~~/Assets/Lava/Calendar.lava' %}", "", 15 )]
+    [CodeEditorField( "Lava Template",
+        Description = "Lava template to use to display the list of events.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 400,
+        IsRequired = true,
+        DefaultValue = @"{% include '~~/Assets/Lava/Calendar.lava' %}",
+        Order = 15 )]
 
     [DayOfWeekField( "Start of Week Day", "Determines what day is the start of a week.", true, DayOfWeek.Sunday, order: 16 )]
 

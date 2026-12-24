@@ -3,7 +3,7 @@
 
 import { ListItemBag } from "@Obsidian/ViewModels/Utility/listItemBag";
 import { toCurrencyOrNull } from "@Obsidian/Utility/numberUtils";
-import { FilterExpressionType } from "@Obsidian/Core/Reporting/filterExpressionType";
+import { FilterExpressionType } from "@Obsidian/Enums/Reporting/filterExpressionType";
 import { Guid } from "@Obsidian/Types";
 import { ComparisonValue } from "@Obsidian/Types/Reporting/comparisonValue";
 import { getFieldType } from "@Obsidian/Utility/fieldTypes";

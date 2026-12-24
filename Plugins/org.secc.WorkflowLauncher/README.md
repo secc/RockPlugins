@@ -71,7 +71,7 @@ processing errors are shown to the user instead of only landing in the exception
   (`WorkflowService`, `DataViewService`, `RegistrationService`, `GroupMemberService`, `EntitySetService`,
   `AttributeService`), `DbService.GetDataSet` (raw SQL), the workflow engine (`Workflow.Activate` /
   `LaunchWorkflow` extensions), attribute/cache framework, `RockBlock` UI, plugin migrations.
-- **Third-party:** Rock's copies in `RockWeb\Bin` (no NuGet packages): Newtonsoft.Json (bulk-select filter value (de)serialization), DotLiquid (Lava merge-field resolution in bulk update).
+- **Third-party:** Rock's copies in `RockWeb\Bin` (no NuGet packages): Newtonsoft.Json (bulk-select filter value (de)serialization), Lava (merge-field resolution in bulk update).
 - **Cross-plugin:** Workflow Bulk Update uses [org.secc.Workflow](../org.secc.Workflow/README.md) at runtime to check edit permissions.
 
 ## Migrations
@@ -114,4 +114,4 @@ Ships one Rock plugin migration under `/Migrations/`:
 - Related: [org.secc.Workflow](../org.secc.Workflow/README.md) (custom workflow actions) and the
   workflow-closing jobs in [org.secc.Jobs](../org.secc.Jobs/README.md).
  
-Last updated: 2026-12-15
+Last updated: 2026-12-23

@@ -43,7 +43,13 @@ namespace RockWeb.Plugins.org_secc.Purchasing
     [LinkedPage( "Purchase Order List Page", "Purchase Order List Page", true )]
     [LinkedPage( "Requisition Detail Page", "Requisition Detail Page", true )]
     [IntegerField( "Ministry Person Attribute ID", "Ministry Person AttributeID", true )]
-    [CodeEditorField( "PDF Report Lava", "HTML/Lava for generating the PDF Report", CodeEditorMode.Lava, CodeEditorTheme.Rock, 200, true, "{% include '~/Plugins/org_secc/Purchasing/PurchaseOrderPDF.lava' %}", "PDF Report" )]
+    [CodeEditorField( "PDF Report Lava",
+        Description = "HTML/Lava for generating the PDF Report",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 200,
+        IsRequired = true,
+        DefaultValue = "{% include '~/Plugins/org_secc/Purchasing/PurchaseOrderPDF.lava' %}",
+        Category = "PDF Report" )]
     [GroupField( "Receiving User Group", "Group that contains list of staff/volunteers who can receive items into purchasing/receiving.", true )]
     [LinkedPage( "Person Detail Page", "Person Detail Page", false, "7", "Staff Selector" )]
 

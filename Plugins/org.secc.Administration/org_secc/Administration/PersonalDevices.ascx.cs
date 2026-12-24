@@ -38,7 +38,12 @@ namespace RockWeb.Plugins.org_secc.Administration
     [Category( "SECC > Administration" )]
     [Description( "Shows a list of all person devices." )]
     [LinkedPage( "Interactions Page", "The interactions associated with a specific personal device." )]
-    [CodeEditorField( "Lava Template", "Lava template to use to display content", CodeEditorMode.Lava, CodeEditorTheme.Rock, 400, true, @"
+    [CodeEditorField( "Lava Template",
+        Description = "Lava template to use to display content",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 400,
+        IsRequired = true,
+        DefaultValue = @"
 <div style=""min-height: 120px;"">
     <h3 class=""margin-v-none"">
         {% if item.DeviceIconCssClass != '' %}
@@ -56,7 +61,9 @@ namespace RockWeb.Plugins.org_secc.Administration
         {% if archivedMacAddress != '' and archivedMacAddress != null %}<dt>Archived MAC Address</dt><dd>{{ archivedMacAddress }}</dd>{% endif %}
     </dl>
 </div>
-", "", 2, "LavaTemplate" )]
+",
+        Order = 2,
+        Key = "LavaTemplate" )]
     [BooleanField( "Remove Device", "If true, the specific personal device will be removed from Front Porch.", true )]
     [TextField( "Secure Network SSID", "The secure network SSID for our Front Porch account.", false )]
     [ContextAware( typeof( Person ) )]

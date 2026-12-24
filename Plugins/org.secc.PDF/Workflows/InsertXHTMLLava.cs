@@ -26,7 +26,7 @@ namespace org.secc.PDF
     [Description( "Inserts XTML and Lava into workflow to be merged and generated." )]
     [Export( typeof( Rock.Workflow.ActionComponent ) )]
     [ExportMetadata( "ComponentName", "Insert XHTML and Lava" )]
-    [CodeEditorField( "XHTML", "XHTML and Lava to be merged with merge fields." )]
+    [CodeEditorField( "XHTML", Description = "XHTML and Lava to be merged with merge fields." )]
     class InsertXTMLLava : ActionComponent
     {
         public override bool Execute( RockContext rockContext, WorkflowAction action, object entity, out List<string> errorMessages )

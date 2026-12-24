@@ -31,7 +31,7 @@ the test project compiles only `*.cs`, and this folder is not linked into RockWe
 | `verify` | `AttendanceCache.Verify` (no exceptions; error count). |
 | `par&threads=8` | Concurrent cold `All()` callers: all get every row and share one load (similar times). |
 | `badkey` | Injects `AttendanceCache:0`, `:abc` and `: <id>` into the key list; one `All()` must remove them. |
-| `race&n=100` | Checkout (save + `AddOrUpdate`, as RoomScanner does) timed across a cold `All()`. `stale` must be 0. |
+| `race&n=100` | Checkout (save + `AddOrUpdate`) timed across a cold `All()`. `stale` must be 0. |
 | `isfull` | Group 24 / Schedule 6 occurrences: `IsFull` and active attendance from the cache vs the DB. |
 | `alloc&calls=200` | Warm `All()` list capacity and whether its buffer is on the Large Object Heap (gen 2 right after allocation); average time. |
 

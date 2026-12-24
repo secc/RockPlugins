@@ -57,12 +57,10 @@ namespace RockWeb.Plugins.GroupManager
         Order = 3
         )]
 
-    [CodeEditorField(
-        "Default Email",
-        "Default text to show for confirmation emails.",
-        key: AttributeKeys.DefaultEmail,
-        mode: CodeEditorMode.Html
-        )]
+    [CodeEditorField( "Default Email",
+        Description = "Default text to show for confirmation emails.",
+        Key = AttributeKeys.DefaultEmail,
+        EditorMode = CodeEditorMode.Html )]
 
     [TextField(
         "Group Registration Url",
@@ -101,16 +99,14 @@ namespace RockWeb.Plugins.GroupManager
         Order = 13
         )]
 
-    [CodeEditorField(
-        "Home Group Confirmation Body",
-        "Body of the confirmation email for Home Groups. {{ GroupName }} is replaced with the group name; other Lava is left for the confirmation email to resolve.",
-        mode: CodeEditorMode.Html,
-        required: false,
-        defaultValue: "{{ 'Global' | Attribute:'EmailHeader' }} Thank you for registering for the home group: {{ GroupName }}. The group leaders will reach out to you shortly with further details. We look forward to seeing you. {{ 'Global' | Attribute:'EmailFooter' }}",
-        category: "Home Groups",
-        order: 14,
-        key: AttributeKeys.HomeGroupConfirmationBody
-        )]
+    [CodeEditorField( "Home Group Confirmation Body",
+        Description = "Body of the confirmation email for Home Groups. {{ GroupName }} is replaced with the group name; other Lava is left for the confirmation email to resolve.",
+        EditorMode = CodeEditorMode.Html,
+        IsRequired = false,
+        DefaultValue = "{{ 'Global' | Attribute:'EmailHeader' }} Thank you for registering for the home group: {{ GroupName }}. The group leaders will reach out to you shortly with further details. We look forward to seeing you. {{ 'Global' | Attribute:'EmailFooter' }}",
+        Category = "Home Groups",
+        Order = 14,
+        Key = AttributeKeys.HomeGroupConfirmationBody )]
 
     public partial class PublishGroupRequest : RockBlock
     {

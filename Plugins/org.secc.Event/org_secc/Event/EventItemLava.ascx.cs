@@ -39,10 +39,22 @@ namespace RockWeb.Blocks.Event
     [Description( "Renders a particular calendar event item using Lava." )]
     [LinkedPage( "Registration Page", "Registration page for events", order: 1 )]
     [EventItemField( "EventItem", "", required: false )]
-    [CodeEditorField( "Lava Template", "Lava template to use to display the list of events.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 400, true, @"{% include '~~/Assets/Lava/CalendarItem.lava' %}", "", 2 )]
+    [CodeEditorField( "Lava Template",
+        Description = "Lava template to use to display the list of events.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 400,
+        IsRequired = true,
+        DefaultValue = @"{% include '~~/Assets/Lava/CalendarItem.lava' %}",
+        Order = 2 )]
     [BooleanField( "Set Page Title", "Determines if the block should set the page title with the calendar item name.", false, order: 3 )]
     [AttributeField( "E37FB26F-03F6-48DA-8E96-F412616F5EE4", "URL Slug Attribute", "The attribute on the calendar item which contains the URL Slug.", false, order: 4 )]
-    [CodeEditorField( "Event Not Found", "Lava template to use to display when no event is found.", CodeEditorMode.Lava, CodeEditorTheme.Rock, 400, true, @"<h1>We are sorry, we couldn't find the event you are looking for.</h2>", "", 6 )]
+    [CodeEditorField( "Event Not Found",
+        Description = "Lava template to use to display when no event is found.",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 400,
+        IsRequired = true,
+        DefaultValue = @"<h1>We are sorry, we couldn't find the event you are looking for.</h2>",
+        Order = 6 )]
     public partial class EventItemLava : Rock.Web.UI.RockBlock
     {
         #region Base Control Methods

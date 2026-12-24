@@ -26,7 +26,9 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [DisplayName( "Group Detail Lava" )]
     [Category( "SECC > Groups" )]
     [Description( "Displays information about the group with Lava." )]
-    [CodeEditorField( "Lava", "Lava to display", CodeEditorMode.Lava )]
+    [CodeEditorField( "Lava",
+        Description = "Lava to display",
+        EditorMode = CodeEditorMode.Lava )]
 
     public partial class GroupDetailLava : GroupManagerBlock
     {

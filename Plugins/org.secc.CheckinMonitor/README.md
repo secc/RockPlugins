@@ -126,6 +126,8 @@ Keys in **bold** are the attribute keys used in code.
   reached or fails doesn't stop the check-in, and the failure is written to the Exception Log. Completing a mobile
   check-in still marks the record complete and its children attended, so staff should confirm the labels printed
   and reprint from Super Checkin if they didn't.
+- **Room open/close logging:** the Check-In Monitor logs who and what toggled a location. Turn on the category
+  `RockWeb.Plugins.org_secc.CheckinMonitor.CheckinMonitor` in Rock's logging settings to keep those lines.
 - **Grade on Add/Edit Person:** the Grade picker is the only grade input; the graduation year is
   calculated on the server from it (`Person.GraduationYearFromGradeOffset`). Both pickers get a
   **"Newborn to Pre-K"** option (value `prek`, added in `OnInit`) that saves no grade, so staff don't
@@ -156,4 +158,4 @@ Keys in **bold** are the attribute keys used in code.
 - Search input is seeded into the standard check-in workflow in `SuperSearch.ascx.cs`
   (`ProcessActivity`), so the matching/family logic lives in the configured workflow, not this block.
 
-Last updated: 2026-10-28
+Last updated: 2026-12-23

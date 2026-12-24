@@ -14,6 +14,7 @@
 //
 using System;
 using System.Threading;
+using Microsoft.Extensions.Logging;
 
 using Rock.Logging;
 using Rock.Web.Cache;
@@ -516,8 +517,8 @@ namespace org.secc.LinkList.Utility
         }
 
         /// <summary>
-        /// Production log sink. RockLogger defaults to <c>Off</c> with an empty
-        /// domain list, so this is a genuine no-op until an admin enables it -
+        /// Production log sink. Rock logs no categories by
+        /// default, so this is a genuine no-op until an admin enables it -
         /// unlike <c>Trace.WriteLine</c>, which always has DefaultTraceListener
         /// attached and serializes on a machine-global mutex.
         /// </summary>
@@ -525,7 +526,7 @@ namespace org.secc.LinkList.Utility
         {
             try
             {
-                RockLogger.Log.Warning( RockLogDomains.Other, "org.secc.LinkList: {Message}", message );
+                RockLogger.LoggerFactory.CreateLogger<InteractionRateLimiter>().LogWarning( "org.secc.LinkList: {Message}", message );
             }
             catch ( Exception )
             {

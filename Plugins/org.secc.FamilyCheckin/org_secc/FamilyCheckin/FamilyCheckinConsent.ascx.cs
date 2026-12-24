@@ -22,13 +22,11 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
     [CodeEditorField( "Verify Information Text",
         Description = "The information to display on the verify information screen.",
         EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Lava,
-        EditorTheme = Rock.Web.UI.Controls.CodeEditorTheme.Rock,
         Key = "VerifyInfoText",
         Order = 0 )]
     [CodeEditorField("Medical Consent Text",
         Description = "Message to display for medical consent.",
         EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Lava,
-        EditorTheme = Rock.Web.UI.Controls.CodeEditorTheme.Rock,
         Key = "MedicalConsentText",
         Order = 1)]
     [LavaCommandsField( "Lava Commands",

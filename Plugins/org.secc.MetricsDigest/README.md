@@ -59,7 +59,7 @@ display name with spaces removed (Rock's default), which is what `dataMap.GetStr
 
 | Type | Purpose |
 |------|---------|
-| `MetricCount` (`DotLiquid.Drop`) | Per-campus tally exposed to Lava: `Campus`, `TotalEntered`, `TotalMetrics`. |
+| `MetricCount` (`LavaDataObject`) | Per-campus tally exposed to Lava: `Campus`, `TotalEntered`, `TotalMetrics`. |
 
 Merge fields passed to the email template: `MetricCounts` (list of `MetricCount`), `Metrics`
 (the resolved `Metric` list), `DateRange` (string), and `LastRunDate` (the job's last successful run).
@@ -70,7 +70,7 @@ Merge fields passed to the email template: `MetricCounts` (list of `MetricCount`
   (`MetricService`, `CategoryService`, `GroupService`, `ScheduleService`, `AttributeValueService`,
   `ServiceJobService`), `CampusCache` / `CategoryCache`, the metric partition model, `RockEmailMessage`
   + System Communications, and Lava (`LavaHelper`, `SlidingDateRangePicker`, `InetCalendarHelper`).
-- **Third-party:** DotLiquid (`Drop`), Ical.Net / DDay.iCal / NodaTime (transitive, via schedule
+- **Third-party:** Ical.Net / NodaTime (transitive, via schedule
   occurrence calculation), Entity Framework.
 
 ## Observations
@@ -108,3 +108,5 @@ Merge fields passed to the email template: `MetricCounts` (list of `MetricCount`
 - Email content/layout is driven by the configured System Communication template and the merge fields
   above (`MetricCounts`, `Metrics`, `DateRange`, `LastRunDate`); edit the template in Rock, not here.
 - Related scheduled jobs live in [org.secc.Jobs](../org.secc.Jobs/README.md).
+
+Last updated: 2026-12-23

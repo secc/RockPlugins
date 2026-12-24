@@ -37,7 +37,6 @@ namespace RockWeb.Plugins.org_secc.SportsAndFitness.ControlCenter
     [CodeEditorField( "Results Lava",
         Description = "Lava to display result list",
         EditorMode = CodeEditorMode.Lava,
-        EditorTheme = CodeEditorTheme.Rock,
         EditorHeight = 600,
         IsRequired = false,
         Order = 2,

@@ -120,7 +120,7 @@ Blocks are configured through standard Rock block attributes. Notable settings:
   defined types/values, attribute framework, `Rock.Plugin` migrations.
 - **Third-party APIs:** Twitter (`api.twitter.com` — app-only OAuth2 bearer token via the
   `/oauth2/token` endpoint, then `1.1/statuses/user_timeline.json`) in `TwitterLava`.
-- **Other:** Newtonsoft.Json, EntityFramework 6, DotLiquid (Lava). QR rendering is delegated to
+- **Other:** Newtonsoft.Json, EntityFramework 6. QR rendering is delegated to
   Rock's `GetQRCode.ashx` handler, not generated in-plugin.
 - **Cross-plugin:** none required at build time. See [org.secc.QRManager](../org.secc.QRManager/README.md)
   for the other (person-centric) QR path.
@@ -158,4 +158,4 @@ Ships a single Rock plugin migration under `/Migrations/`:
 - Related: [org.secc.QRManager](../org.secc.QRManager/README.md) (person QR/Fast-Pass filters and
   endpoint).
 
-Last updated: 2026-12-02
+Last updated: 2026-12-23

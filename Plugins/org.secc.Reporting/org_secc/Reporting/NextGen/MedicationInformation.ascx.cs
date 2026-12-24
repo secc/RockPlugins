@@ -38,9 +38,9 @@ namespace RockWeb.Blocks.Reporting.NextGen
     [WorkflowTypeField( "EditWorkflow" )]
     [LinkedPage( "Workflow Page", required:false )]
     [CodeEditorField( "Lava Template",
-        "Optional template for displaying the information. Merge field is Items: [Person (Person), Groups (List of Groups), Medications (AttributeMatrix)]",
-        Rock.Web.UI.Controls.CodeEditorMode.Lava,
-        required: false )]
+        Description = "Optional template for displaying the information. Merge field is Items: [Person (Person), Groups (List of Groups), Medications (AttributeMatrix)]",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Lava,
+        IsRequired = false )]
     public partial class MedicationInformation : RockBlock
     {
         protected override void OnInit( EventArgs e )

@@ -29,7 +29,9 @@ namespace RockWeb.Plugins.GroupManager
     [Category( "SECC > Groups" )]
     [Description( "Block for camp leaders to see their group." )]
 
-    [CodeEditorField( "Lava", "Lava to use in displaying the members.", Rock.Web.UI.Controls.CodeEditorMode.Lava )]
+    [CodeEditorField( "Lava",
+        Description = "Lava to use in displaying the members.",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Lava )]
     [LavaCommandsField( "Enabled Lava Commands", "The Lava commands that should be enabled for this block.", false )]
     [KeyValueListField( "Group Ids", "Map the volunteer group ids to the student group ids", true, "", "Volunteer Group Id", "Student Group Id" )]
     [TextField( "Volunteer Group Key", "Key for the group attribute for the volunteer's group" )]

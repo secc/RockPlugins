@@ -120,8 +120,6 @@ namespace RockWeb.Plugins.org_secc.RecurringCommunications
             rblCommunicationType.DataSource = communicationDictionary;
             rblCommunicationType.DataBind();
 
-            dvpPhoneNumber.DefinedTypeId = DefinedTypeCache.Get( Rock.SystemGuid.DefinedType.COMMUNICATION_SMS_FROM.AsGuid() ).Id;
-
             BindTransformationTypes();
 
             RecurringCommunication recurringCommunication = GetRecurringCommunication();
@@ -162,7 +160,7 @@ namespace RockWeb.Plugins.org_secc.RecurringCommunications
             tbSubject.Text = recurringCommunication.Subject;
             ceEmailBody.Text = recurringCommunication.EmailBody;
 
-            dvpPhoneNumber.SetValue( recurringCommunication.PhoneNumberValueId );
+            pnpPhoneNumber.SelectedSystemPhoneNumberId = recurringCommunication.SmsFromSystemPhoneNumberId;
             tbSMSBody.Text = recurringCommunication.SMSBody;
 
             tbPushNotificationTitle.Text = recurringCommunication.PushTitle;
@@ -231,7 +229,7 @@ namespace RockWeb.Plugins.org_secc.RecurringCommunications
         private void DisplaySMS( bool shouldDisplay )
         {
             pnlSMS.Visible = shouldDisplay;
-            dvpPhoneNumber.Required = shouldDisplay;
+            pnpPhoneNumber.Required = shouldDisplay;
             tbSMSBody.Required = shouldDisplay;
         }
 
@@ -287,7 +285,7 @@ namespace RockWeb.Plugins.org_secc.RecurringCommunications
             recurringCommunication.FromEmail = tbFromEmail.Text;
             recurringCommunication.Subject = tbSubject.Text;
             recurringCommunication.EmailBody = ceEmailBody.Text;
-            recurringCommunication.PhoneNumberValueId = dvpPhoneNumber.SelectedDefinedValueId > 0 ? dvpPhoneNumber.SelectedDefinedValueId : null;
+            recurringCommunication.SmsFromSystemPhoneNumberId = pnpPhoneNumber.SelectedSystemPhoneNumberId;
             recurringCommunication.SMSBody = tbSMSBody.Text;
             recurringCommunication.PushTitle = tbPushNotificationTitle.Text;
             recurringCommunication.PushMessage = tbPushNotificationBody.Text;

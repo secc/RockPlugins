@@ -8,6 +8,10 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <RockWebPath Condition="'$(RockWebPath)' == '' And Exists('$(SolutionDir)RockWeb\Bin')">$(SolutionDir)RockWeb</RockWebPath>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
     <PackageReference Include="xunit" Version="2.7.0" />
@@ -17,6 +21,10 @@
   <ItemGroup>
     <ProjectReference Include="..\org.secc.Trak1.csproj" />
     <Reference Include="System.Net.Http" />
+    <!-- The plugin does not copy this DLL to its output (Rock ships it), so the tests need their own copy. -->
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(RockWebPath)\Bin\Newtonsoft.Json.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
 </Project>

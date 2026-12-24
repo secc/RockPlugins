@@ -164,7 +164,6 @@ Reserved query keys (`contentchannelid`, `tag`, `take`, `page`, `hideInactive`, 
 
 - **Improvement:** Several handlers `new RockContext()` per request (`GetGroupMembers` calls `_personService.Get` and `GetFamily` per member — an N+1).
 - **Improvement:** `AssemblyInfo.cs` still carries the Visual Studio template metadata (`AssemblyCompany("Microsoft")`, `Copyright © Microsoft 2016`) — cosmetic, but worth fixing to SECC.
-- **Improvement:** The `.csproj` lists `Rock.Rest` and `DotLiquid` `ProjectReference`s twice each (duplicate entries) — harmless but worth cleaning.
 
 ## Extending
 
@@ -208,3 +207,5 @@ Only `SecurityController` needs the `IHasCustomHttpRoutes.AddRoutes` + `SessionR
 ---
 
 **Last updated:** 2026-12-14
+
+Last updated: 2026-12-23

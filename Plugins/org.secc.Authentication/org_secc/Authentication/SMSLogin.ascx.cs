@@ -35,13 +35,25 @@ namespace RockWeb.Plugins.org_secc.Authentication
     [Category( "SECC > Security" )]
     [Description( "User login using SMS for authentication." )]
 
-    [CodeEditorField( "Prompt Message", "Message to show before logging in.", CodeEditorMode.Html, CodeEditorTheme.Rock, 100, true, @"
+    [CodeEditorField( "Prompt Message",
+        Description = "Message to show before logging in.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 100,
+        IsRequired = true,
+        DefaultValue = @"
 Please enter your cell phone number and we will text you a code to log in with. <br /><i>Text and data rates may apply</i>.
-", "", 0 )]
+",
+        Order = 0 )]
     [LinkedPage( "Resolve Number Page", "Page to resolve duplicate or non-existant mobile numbers.", true, "", "", 1 )]
-    [CodeEditorField( "Resolve Message", "Message to show if a single mobile number could not be located.", CodeEditorMode.Html, CodeEditorTheme.Rock, 100, true, defaultValue: @"
+    [CodeEditorField( "Resolve Message",
+        Description = "Message to show if a single mobile number could not be located.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 100,
+        IsRequired = true,
+        DefaultValue = @"
 We are sorry, but we could not determine which account this number belongs to. 
-        ", order: 2 )]
+        ",
+        Order = 2 )]
 
     [LinkedPage( "Redirect Page", "Page to redirect user to upon successful login.", true, "", "", 3 )]
     public partial class SMSLogin : Rock.Web.UI.RockBlock
@@ -205,7 +217,7 @@ We are sorry, but we could not determine which account this number belongs to.
         {
             string redirectUrlSetting = LinkedPageUrl( "RedirectPage" );
 
-            UserLoginService.UpdateLastLogin( userName );
+            UserLoginService.UpdateLastLogin( new UpdateLastLoginArgs { UserName = userName } );
 
             Authorization.SetAuthCookie( userName, rememberMe, false );
 

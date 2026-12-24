@@ -36,7 +36,7 @@
     <Reference Include="dotless.Core">
       <HintPath>$(SolutionDir)RockWeb\Bin\dotless.Core.dll</HintPath>
     </Reference>
-    <Reference Include="Rock, Version=1.16.12.1, Culture=neutral, processorArchitecture=MSIL">
+    <Reference Include="Rock">
       <SpecificVersion>False</SpecificVersion>
       <HintPath>$(SolutionDir)RockWeb\Bin\Rock.dll</HintPath>
     </Reference>

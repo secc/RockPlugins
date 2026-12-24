@@ -133,7 +133,7 @@ assembly. It has **not** been installed on rockalpha or production yet.
   (Vue/TypeScript frontend), `org.secc.RegistrationCart.Tests` (xunit)
 - **Root namespace:** `org.secc.RegistrationCart`
 - **Target framework:** .NET Framework 4.7.2 (SDK-style csproj, `LangVersion latest`;
-  `RockRMS.Rock` / `RockRMS.Rock.Blocks` NuGet packages `1.16.9-rc.1`)
+  Rock is referenced from `RockWeb\Bin`)
 - **Deploys to:** `RockWeb/Bin/org.secc.RegistrationCart.dll` (custom `CopyPluginToRockWebBin`
   target) and `RockWeb/Plugins/org_secc/RegistrationCart/blocks/*.obs.js` (`npm run deploy`;
   a solution rebuild does **not** copy the JS)
@@ -287,11 +287,11 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `PersonService` (family members, `AddPersonToFamily`), `IGatewayComponent` /
   `IObsidianHostedGatewayComponent`, `FinancialBatchService`, `HistoryService`, `RockJob`,
   `Rock.Plugin` migrations.
-- **NuGet:** `RockRMS.Rock` / `RockRMS.Rock.Blocks` `1.16.9-rc.1`, SparkDevNetwork Build Tasks +
-  Analyzers; `DotLiquid` referenced from `RockWeb\Bin` with `Private=false`.
-- **Frontend:** `@rockrms/obsidian-framework`; the My Well tokenizer script (fallback path only).
-- **Cross-plugin:** none. Note that it does **not** go through SECC's `RegistrationEntry` fork in
-  [org.secc.Event](../org.secc.Event/README.md).
+- **References:** the shared defaults plus `Rock.Blocks`, all from `RockWeb\Bin`
+  (see [README-SdkStyle.md](../README-SdkStyle.md)).
+- **NuGet:** SparkDevNetwork analyzers only.
+- **Frontend:** `@rockrms/obsidian-framework` 19.8.1; the My Well tokenizer script (fallback path only).
+- **Cross-plugin:** none.
 
 ## Tests
 
@@ -491,4 +491,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-23

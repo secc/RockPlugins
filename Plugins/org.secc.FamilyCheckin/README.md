@@ -232,24 +232,25 @@ attributes (don't hand-edit ones that have already run):
 - **What AttendanceCache holds (ROCK-9442):** attendance created today **and** dated today
   (`AttendanceCache.TodayFilter`). Attendance entered today for another date, such as a group leader
   recording last Sunday's small group, is left out, so it never adds to a room's count in
-  CheckinMonitor (OZ), RoomScanner, QuickCheckin's room buttons or `IsFull`, and never prints a
+  CheckinMonitor (OZ), QuickCheckin's room buttons or `IsFull`, and never prints a
   label. Before ROCK-9442 the cache only checked the created date, so a back-dated entry showed up
   in today's rooms. The key list, the bulk load, `Verify` and
   `OccurrenceCache.IsFull`'s database recount all use that one filter; `IsToday` is the same rule
   in memory, and unit tests check that the two agree. Change the rule there, not in a copy.
 - **Labels come from check-ins only (ROCK-9442):** `CheckinLabelGen` builds a person's labels, security
   code and merge fields (including the QR `AttendanceGuid`) from their cached attendance that has a
-  security code. Every check-in path sets one (kiosk, mobile, OZ and RoomScanner moves); attendance a
+  security code. Every check-in path sets one (kiosk, mobile, OZ moves); attendance a
   leader records in Group App or a group attendance block does not. Before this, a student who
   checked in to serve on a day their MSM/HSM group attendance was recorded got an extra MSM/HSM
   Groups label. That attendance still shows in the cache (and so in CheckinMonitor) when it is
   dated today.
 - **Attendance with no person:** an attendance with no `PersonAlias` is cached as `PersonId` 0 /
-  "Unnamed Person". It counts toward `OccurrenceCache.IsFull`, matching the DB row count. It is
-  excluded from RoomScanner's volunteer count, because it can't count as a known adult in the room.
+  "Unnamed Person". It counts toward `OccurrenceCache.IsFull`, matching the DB row count.
+- **Cache logging:** `CheckinCache` and `OccurrenceCache` write debug lines. Turn on the category
+  `org.secc.FamilyCheckin.Cache` in Rock's logging settings to keep them.
 - Kiosk-facing UI lives in `org_secc/FamilyCheckin/*.ascx[.cs]`; visual theming lives under
   `/Themes/`.
 - Related: scannable codes come from [org.secc.QRManager](../org.secc.QRManager/README.md);
   shared helpers from [org.secc.DevLib](../org.secc.DevLib/README.md).
 
-**Last updated:** 2026-11-06
+**Last updated:** 2026-12-23

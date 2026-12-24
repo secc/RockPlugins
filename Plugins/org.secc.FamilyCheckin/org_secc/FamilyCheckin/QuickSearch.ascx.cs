@@ -46,15 +46,68 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
     [TextField( "Search Regex", "Regular Expression to run the search input through before sending it to the workflow. Useful for stripping off characters.", false )]
     [DefinedValueField( Rock.SystemGuid.DefinedType.CHECKIN_SEARCH_TYPE, "Search Type", "The type of search to use for check-in (default is phone number).", true, false, Rock.SystemGuid.DefinedValue.CHECKIN_SEARCH_TYPE_PHONE_NUMBER, order: 4 )]
     [BinaryFileField( Rock.SystemGuid.BinaryFiletype.CHECKIN_LABEL, "Aggregated Label", "Binary file that is the parent pickup label", false )]
-    [CodeEditorField( "Default Content", "Default content to display", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 12 )]
-    [CodeEditorField( "No Mobile Checkin Record", "Message to display when there is no mobile checkin record.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 13, key: AttributeKeys.NoMobileCheckinRecord )]
-    [CodeEditorField( "Expired Checkin Record", "Message to display when the check-in record has been exprired/deleted.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 13, key: AttributeKeys.ExpiredMobileCheckinRecord )]
-    [CodeEditorField( "Already Completed Checkin Record", "Message to display when the check-in record has been deleted.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 14, key: AttributeKeys.AlreadyCompleteCheckinRecord )]
-    [CodeEditorField( "Completing Checkin Record", "Message to display when completing the mobile check-in record.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 15, key: AttributeKeys.CompletingMobileCheckin )]
-    [CodeEditorField( "Fast Pass Not Found", "Message to display when a fast pass QR code fails to find a person.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 16, key: AttributeKeys.FastPassNotFound )]
-    [CodeEditorField( "Already Checked In", "Message to display when a fast pass person is already checked in.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 17, key: AttributeKeys.AlreadyCheckedIn )]
-    [CodeEditorField( "No Checkin Available", "Message to display when a fast pass person has no check-in options.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 18, key: AttributeKeys.NoCheckinAvailable )]
-    [CodeEditorField( "Fast Pass Complete", "Message to display when a fast pass person has completed check-in.", CodeEditorMode.Html, CodeEditorTheme.Rock, 200, true, "", "", 20, key: AttributeKeys.FastPassComplete )]
+    [CodeEditorField( "Default Content",
+        Description = "Default content to display",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 12 )]
+    [CodeEditorField( "No Mobile Checkin Record",
+        Description = "Message to display when there is no mobile checkin record.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 13,
+        Key = AttributeKeys.NoMobileCheckinRecord )]
+    [CodeEditorField( "Expired Checkin Record",
+        Description = "Message to display when the check-in record has been exprired/deleted.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 13,
+        Key = AttributeKeys.ExpiredMobileCheckinRecord )]
+    [CodeEditorField( "Already Completed Checkin Record",
+        Description = "Message to display when the check-in record has been deleted.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 14,
+        Key = AttributeKeys.AlreadyCompleteCheckinRecord )]
+    [CodeEditorField( "Completing Checkin Record",
+        Description = "Message to display when completing the mobile check-in record.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 15,
+        Key = AttributeKeys.CompletingMobileCheckin )]
+    [CodeEditorField( "Fast Pass Not Found",
+        Description = "Message to display when a fast pass QR code fails to find a person.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 16,
+        Key = AttributeKeys.FastPassNotFound )]
+    [CodeEditorField( "Already Checked In",
+        Description = "Message to display when a fast pass person is already checked in.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 17,
+        Key = AttributeKeys.AlreadyCheckedIn )]
+    [CodeEditorField( "No Checkin Available",
+        Description = "Message to display when a fast pass person has no check-in options.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 18,
+        Key = AttributeKeys.NoCheckinAvailable )]
+    [CodeEditorField( "Fast Pass Complete",
+        Description = "Message to display when a fast pass person has completed check-in.",
+        EditorMode = CodeEditorMode.Html,
+        EditorHeight = 200,
+        IsRequired = true,
+        Order = 20,
+        Key = AttributeKeys.FastPassComplete )]
     public partial class QuickSearch : CheckInBlock
     {
 
@@ -208,12 +261,13 @@ namespace RockWeb.Plugins.org_secc.FamilyCheckin
 
             lDebug.Text = CurrentCheckInState.Kiosk.Device.Name;
 
-            if ( CurrentCheckInState.Kiosk.DebugDateTime.HasValue )
+            var debugDateTime = CurrentCheckInState.Kiosk.GetDebugDateTime();
+            if ( debugDateTime.HasValue )
             {
-                lDebug.Text += ": "+ CurrentCheckInState.Kiosk.DebugDateTime.Value.ToString();
+                lDebug.Text += ": " + debugDateTime.Value.ToString();
             }
 
-            var currentDateTime = CurrentCheckInState.Kiosk.DebugDateTime.HasValue ? CurrentCheckInState.Kiosk.DebugDateTime.Value : RockDateTime.Now;
+            var currentDateTime = debugDateTime ?? RockDateTime.Now;
 
             if ( !KioskType.IsOpen( currentDateTime ) )
             {

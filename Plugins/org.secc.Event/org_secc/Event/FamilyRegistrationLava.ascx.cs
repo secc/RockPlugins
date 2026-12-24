@@ -20,7 +20,14 @@ namespace RockWeb.Plugins.org_secc.Event
     [Category( "SECC > Event" )]
     [Description( "Registration List Lava block to show children's registrations." )]
 
-    [CodeEditorField( "Lava Template", "Lava template to use to display content", CodeEditorMode.Lava, CodeEditorTheme.Rock, 400, true, @"{% include '~~/Assets/Lava/RegistrationListSidebar.lava' %}", "", 2, "LavaTemplate" )]
+    [CodeEditorField( "Lava Template",
+        Description = "Lava template to use to display content",
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 400,
+        IsRequired = true,
+        DefaultValue = @"{% include '~~/Assets/Lava/RegistrationListSidebar.lava' %}",
+        Order = 2,
+        Key = "LavaTemplate" )]
     [IntegerField( "Max Results", "The maximum number of results to display.", false, 5, order: 3 )]
     [SlidingDateRangeField( "Date Range", "Date range to limit by.", false, "", enabledSlidingDateRangeTypes: "Previous, Last, Current, Next, Upcoming, DateRange", order: 7 )]
     [BooleanField( "Limit to registrations where money is still owed", "", true, "", 8, "LimitToOwed" )]

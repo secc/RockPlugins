@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <!-- From RockWeb\Bin, in addition to the shared default Rock references. -->
-    <RockReference Include="Rock.Blocks;Rock.Rest;HtmlAgilityPack" />
+    <RockReference Include="Rock.Blocks;Rock.Rest;HtmlAgilityPack;Microsoft.Extensions.Logging.Abstractions" />
     <!-- Web API comes from Rock's Bin too. (The Microsoft.AspNet.WebApi.Core
          package would drag in Newtonsoft.Json 6.0.4 and win over Rock's 13.0.) -->
     <RockReference Include="System.Web.Http;System.Net.Http.Formatting" />

@@ -35,7 +35,9 @@ namespace RockWeb.Plugins.org_secc.GroupManager
     [DisplayName( "Publish Groups Lava" )]
     [Category( "SECC > Groups" )]
     [Description( "Block to output publish groups in lava." )]
-    [CodeEditorField( "Lava Template", "Lava to display all published groups", CodeEditorMode.Lava )]
+    [CodeEditorField( "Lava Template",
+        Description = "Lava to display all published groups",
+        EditorMode = CodeEditorMode.Lava )]
     [TextField( "Campus Parameter Name", "Page parameter name for the campus id.", false, "CampusId" )]
     [TextField( "Category Parameter Name", "Page parameter name for the category id.", false, "CategoryId" )]
     [TextField( "Filter Categories", "Delimited list of category defined value guids to limit the category filter to.", false, "" )]

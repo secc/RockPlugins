@@ -44,7 +44,10 @@ namespace RockWeb.Plugins.org_secc.CMS
     [TextField( "Background Image Id", "The parallax background image.", false )]
     [BooleanField( "Info Panel Visible", "", false )]
     [TextField( "Title Text", "The title text to display over the parallax image (Defaults to the page title)." )]
-    [CodeEditorField( "Info Panel Content", "The content to display on the right of the topper.", Rock.Web.UI.Controls.CodeEditorMode.Html, category: "Info Panel" )]
+    [CodeEditorField( "Info Panel Content",
+        Description = "The content to display on the right of the topper.",
+        EditorMode = Rock.Web.UI.Controls.CodeEditorMode.Html,
+        Category = "Info Panel" )]
     [TextField( "Info Panel Background RGB Value", "The background color to use on the info panel", true, "rgba(255,255,255,0.8)", category: "Info Panel" )]
     public partial class Topper : Rock.Web.UI.RockBlockCustomSettings
     {

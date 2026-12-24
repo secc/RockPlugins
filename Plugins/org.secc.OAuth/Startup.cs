@@ -360,7 +360,7 @@ namespace org.secc.OAuth
                                     {
                                         identity.AddClaim( new Claim( "urn:oauth:scope", scope ) );
                                     }
-                                    UserLoginService.UpdateLastLogin( userName );
+                                    UserLoginService.UpdateLastLogin( new UpdateLastLoginArgs { UserName = userName } );
                                     context.Validated( identity );
                                     return System.Threading.Tasks.Task.FromResult( 0 );
                                 }

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Rock.Bus;
 using Rock.Bus.Queue;
@@ -279,7 +280,8 @@ namespace org.secc.FamilyCheckin.Cache
             };
 
             _ = RockMessageBus.PublishAsync<CacheEventQueue, CheckinCacheMessage>( message );
-            RockLogger.Log.Debug( RockLogDomains.Bus, $"Published Cache Update message. {message.ToDebugString()}." );
+            RockLogger.LoggerFactory.CreateLogger( "org.secc.FamilyCheckin.Cache.CheckinCache" )
+                .LogDebug( "Published Cache Update message. {Message}.", message.ToDebugString() );
         }
 
         /// <summary>

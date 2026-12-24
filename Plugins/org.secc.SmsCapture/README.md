@@ -36,8 +36,9 @@ pipeline path, so nothing is missed.
 
 Component attributes:
 
-- **Enable Logging** (default: true) — writes a compact line to the Rock log
-  (`COMMUNICATIONS` domain) per captured message.
+- **Enable Logging** (default: true) — writes a compact line to the Rock log per captured message.
+  Rock only keeps it when the category `org.secc.SmsCapture.Transport.SmsCapture` is turned on at Information level in
+  Rock's logging settings (Rock 19 replaced the old `COMMUNICATIONS` domain with categories).
 - **Max Captured Messages** (default: 5000) — after each send, the oldest rows beyond this
   cap are trimmed. Set to 0 to disable trimming.
 
@@ -76,4 +77,4 @@ test keyword responses and two-way conversations) was deliberately left out of s
 
 ---
 
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-23

@@ -156,10 +156,10 @@
                                 </div>
                                 <div class="row">
                                     <div class="col-md-12">
-                                        <Rock:CodeEditor ID="ceMapInfo" runat="server" Label="Group Window Contents" EditorMode="Lava" EditorTheme="Rock" Height="300"
+                                        <Rock:CodeEditor ID="ceMapInfo" runat="server" Label="Group Window Contents" EditorMode="Lava" Height="300"
                                             Help="The Lava template to use for formatting the group information that is displayed when user clicks the group marker on the map."
                                             ValidationGroup="GroupFinderSettings" />
-                                        <Rock:CodeEditor ID="ceFamilyInfo" runat="server" Label="Family Window Contents" EditorMode="Lava" EditorTheme="Rock" Height="300"
+                                        <Rock:CodeEditor ID="ceFamilyInfo" runat="server" Label="Family Window Contents" EditorMode="Lava" Height="300"
                                             Help="The Lava template to use for formatting the group information that is displayed when user clicks the family marker on the map."
                                             ValidationGroup="GroupFinderSettings" />
                                         <Rock:RockCheckBox ID="cbMapInfoDebug" runat="server" Text="Enable Debug" />
@@ -168,7 +168,7 @@
                             </Rock:PanelWidget>
 
                             <Rock:PanelWidget ID="wpLavaOutput" runat="server" Title="Lava">
-                                <Rock:CodeEditor ID="ceMessage" runat="server" Label="Lava Message" EditorMode="Lava" EditorTheme="Rock" Height="300"
+                                <Rock:CodeEditor ID="ceMessage" runat="server" Label="Lava Message" EditorMode="Lava" Height="300"
                                     Help="Message to display beside the address field."
                                     ValidationGroup="GroupFinderSettings" />
                                 <div class="row">
@@ -181,10 +181,10 @@
                                 </div>
                                 <div class="row">
                                     <div class="col-md-12">
-                                        <Rock:CodeEditor ID="ceLavaOutput" runat="server" Label="Lava Template" EditorMode="Lava" EditorTheme="Rock" Height="300"
+                                        <Rock:CodeEditor ID="ceLavaOutput" runat="server" Label="Lava Template" EditorMode="Lava" Height="300"
                                             Help="The Lava template to use for formatting the matching groups."
                                             ValidationGroup="GroupFinderSettings" />
-                                        <Rock:CodeEditor ID="ceGrouplessMessage" runat="server" Label="No Groups Message" EditorMode="Lava" EditorTheme="Rock" Height="300"
+                                        <Rock:CodeEditor ID="ceGrouplessMessage" runat="server" Label="No Groups Message" EditorMode="Lava" Height="300"
                                             Help="Message to show when no groups are found."
                                             ValidationGroup="GroupFinderSettings" />
                                         <Rock:RockCheckBox ID="cbLavaOutputDebug" runat="server" Text="Enable Debug" />

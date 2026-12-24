@@ -259,9 +259,7 @@ namespace RockWeb.Plugins.org_secc.Sass
         /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
         protected void dlgPageAttribute_SaveClick( object sender, EventArgs e )
         {
-#pragma warning disable 0618 // Type or member is obsolete
-            var attribute = SaveChangesToStateCollection( edtPageAttributes, PageAttributesState );
-#pragma warning restore 0618 // Type or member is obsolete
+            var attribute = edtPageAttributes.SaveChangesToStateCollection( PageAttributesState );
 
             // Controls will show warnings
             if ( !attribute.IsValid )

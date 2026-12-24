@@ -29,7 +29,7 @@ namespace org.secc.SystemsMonitor.Component
     [ExportMetadata( "ComponentName", "Lava Expression Match" )]
     [Description( "Uses Lava to monitor state of the system." )]
 
-    [CodeEditorField( "Lava", mode: CodeEditorMode.Lava, order: 0 )]
+    [CodeEditorField( "Lava", EditorMode = CodeEditorMode.Lava, Order = 0 )]
     [LavaCommandsField( "Lava Commands", order: 1 )]
     [TextField( "Matching Expression", "Regular expression to match a success.", order: 2 )]
     public class LavaMatchExpression : SystemTestComponent

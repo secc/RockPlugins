@@ -54,12 +54,10 @@ namespace RockWeb.Plugins.org_secc.CMS
         DefaultValue = "5"
         )]
 
-    [CodeEditorField(
-        "Lava Template",
-       key: AttributeKeys.LavaTemplate,
-        mode: CodeEditorMode.Lava,
-        height: 600
-        )]
+    [CodeEditorField( "Lava Template",
+        Key = AttributeKeys.LavaTemplate,
+        EditorMode = CodeEditorMode.Lava,
+        EditorHeight = 600 )]
 
     public partial class TwitterLava : Rock.Web.UI.RockBlock
     {

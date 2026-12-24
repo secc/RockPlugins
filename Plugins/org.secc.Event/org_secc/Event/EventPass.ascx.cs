@@ -49,7 +49,6 @@ namespace RockWeb.Plugins.org_secc.Event
         Description = "The message to display if the person's event pass is not found.",
         IsRequired = true,
         EditorMode = CodeEditorMode.Html,
-        EditorTheme = CodeEditorTheme.Rock,
         Order = 1,
         Category = "Error Responses",
         Key = AttributeKey.PassNotFoundMessage )]
