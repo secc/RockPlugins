@@ -18,8 +18,8 @@ namespace org.secc.RecurringCommunications.Migrations
 
     /// <summary>
     /// Moves the SMS number from the SMS Phone Numbers defined type to Rock's system phone numbers. Rock 19 deletes that
-    /// defined type, and the foreign key to its values stops the Rock upgrade while any recurring communication has a
-    /// number, so this has to run on the older Rock version before the upgrade.
+    /// defined type, so this has to run on the older Rock version before the upgrade. Afterwards the saved numbers can't be
+    /// matched, and a database that still has the original foreign key can't be upgraded at all.
     /// </summary>
     [MigrationNumber( 3, "1.16.0" )]
     public partial class UseSystemPhoneNumber : Migration

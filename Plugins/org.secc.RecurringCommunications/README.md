@@ -69,6 +69,7 @@ Ships Rock plugin migrations under `/Migrations/` (both `[MigrationNumber]`, not
 
 - `201910311455314_Init` — `MigrationNumber 1`: creates `_org_secc_RecurringCommunications_RecurringCommunication` with FKs to DataView, Schedule, DefinedValue, PersonAlias.
 - `20200107104400_AddTransformationColumn` — `MigrationNumber 2`: adds the nullable `TransformationEntityTypeId` column, FK to `EntityType`, and its index.
+- `003_UseSystemPhoneNumber` — `MigrationNumber 3`: replaces `PhoneNumberValueId` with `SmsFromSystemPhoneNumberId`, matching the numbers by Guid. Can't be reversed.
 
 ## Observations
 
@@ -93,8 +94,9 @@ Ships Rock plugin migrations under `/Migrations/` (both `[MigrationNumber]`, not
 ## Upgrading to Rock 19
 
 Rock 19 deletes the *SMS Phone Numbers* defined type. Migration 3 moves the saved numbers to Rock's system phone
-numbers and drops the foreign key to that type. It has to run on Rock 1.16 **before** the upgrade: with the old
-foreign key in place, Rock's own migration fails if any recurring communication has an SMS number.
+numbers and drops the foreign key to that type. It has to run on Rock 1.16 **before** the upgrade. After
+the upgrade the saved numbers can't be matched, so those texts would lose their from number. A database that still has
+the original foreign key can't be upgraded at all while any recurring communication has an SMS number.
 
 ## Making Changes
 
