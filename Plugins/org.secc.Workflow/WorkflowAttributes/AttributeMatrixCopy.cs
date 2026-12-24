@@ -69,6 +69,7 @@ namespace org.secc.Workflow.WorkflowAttributes
                     var targetItem = new AttributeMatrixItem();
                     sourceItem.LoadAttributes();
                     targetItem.AttributeMatrix = targetMatrix;
+                    targetItem.AttributeMatrixTemplateId = targetMatrix.AttributeMatrixTemplateId;
                     targetItem.LoadAttributes();
                     foreach ( var attribute in sourceItem.AttributeValues )
                     {

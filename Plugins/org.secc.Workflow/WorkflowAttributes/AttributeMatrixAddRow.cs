@@ -75,6 +75,7 @@ namespace org.secc.Workflow.WorkflowAttributes
                 // Create the new item
                 AttributeMatrixItem item = new AttributeMatrixItem();
                 item.AttributeMatrix = matrix;
+                item.AttributeMatrixTemplateId = matrix.AttributeMatrixTemplateId;
                 item.LoadAttributes();
 
                 foreach ( var attribute in item.Attributes )

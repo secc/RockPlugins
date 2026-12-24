@@ -301,6 +301,7 @@ namespace RockWeb.Plugins.org_secc.Event
                 if ( registration == null )
                 {
                     registration = new Registration { RegistrationInstanceId = RegistrationInstanceId ?? 0 };
+                    registration.RegistrationTemplateId = new RegistrationInstanceService( rockContext ).GetSelect( registration.RegistrationInstanceId, i => ( int? ) i.RegistrationTemplateId );
                     registrationService.Add( registration );
                     newRegistration = true;
                     changes.AddChange( History.HistoryVerb.Add, History.HistoryChangeType.Record, "Registration" );
@@ -1299,6 +1300,7 @@ namespace RockWeb.Plugins.org_secc.Event
                 if ( Registration.RegistrationInstanceId > 0 )
                 {
                     Registration.RegistrationInstance = new RegistrationInstanceService( rockContext ).Get( Registration.RegistrationInstanceId );
+                    Registration.RegistrationTemplateId = Registration.RegistrationInstance?.RegistrationTemplateId;
                 }
             }
 

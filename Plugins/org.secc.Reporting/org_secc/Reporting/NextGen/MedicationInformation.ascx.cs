@@ -171,6 +171,7 @@ namespace RockWeb.Blocks.Reporting.NextGen
                     template.LoadAttributes();
                     AttributeMatrixItem tempAttributeMatrixItem = new AttributeMatrixItem();
                     tempAttributeMatrixItem.AttributeMatrix = attributeMatrix;
+                    tempAttributeMatrixItem.AttributeMatrixTemplateId = attributeMatrix.AttributeMatrixTemplateId;
                     tempAttributeMatrixItem.LoadAttributes();
                     Dictionary<string, object> mergeFields = Rock.Lava.LavaHelper.GetCommonMergeFields( this.RockPage, null, new Rock.Lava.CommonMergeFieldsOptions() );
                     mergeFields.Add( "AttributeMatrix", attributeMatrix );
