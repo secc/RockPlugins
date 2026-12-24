@@ -90,27 +90,6 @@ namespace org.secc.FamilyCheckin.Cache
         [DataMember]
         public bool WithParent { get; set; }
 
-
-        public bool CanClose
-        {
-            get
-            {
-                if ( AttendanceState != AttendanceState.MobileReserve )
-                {
-                    return true;
-                }
-
-                //You can't close a mobile check-in that we've promised the user would be active for some time
-                var mobileCheckinRecord = MobileCheckinRecordCache.GetByAttendanceId( Id );
-                if ( mobileCheckinRecord == null )
-                {
-                    return true;
-                }
-                return !mobileCheckinRecord.ReservedUntilDateTime.HasValue || mobileCheckinRecord.ReservedUntilDateTime < Rock.RockDateTime.Now;
-
-            }
-        }
-
         // The bulk load of cache misses in All(). Callers that arrive while a load runs share its result.
         private static readonly SingleFlight<LoadResult> _loadFlight = new SingleFlight<LoadResult>();
 

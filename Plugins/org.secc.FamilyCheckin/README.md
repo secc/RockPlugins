@@ -244,6 +244,13 @@ attributes (don't hand-edit ones that have already run):
   checked in to serve on a day their MSM/HSM group attendance was recorded got an extra MSM/HSM
   Groups label. That attendance still shows in the cache (and so in CheckinMonitor) when it is
   dated today.
+- **Mobile records can share attendance (ROCK-9645):** when a family cancels a mobile check-in and makes the
+  same one again, Rock reuses the attendance rows, so canceled `MobileCheckinRecord`s and the active one point
+  to the same attendance. `MobileCheckinRecordCache.GetByAttendanceId` returns the active record, or the newest
+  if none is active. It reads the database, because a new record isn't cached until `CreateLabelsAggregate`
+  runs, so call it for one attendance and not for each row of a list. Code that ends a mobile attendance must
+  also clear `QualifierValueId`; otherwise a later kiosk check-in that reuses the row counts as a mobile
+  reservation and RoomScanner refuses it.
 - **Attendance with no person:** an attendance with no `PersonAlias` is cached as `PersonId` 0 /
   "Unnamed Person". It counts toward `OccurrenceCache.IsFull`, matching the DB row count. It is
   excluded from RoomScanner's volunteer count, because it can't count as a known adult in the room.
@@ -252,4 +259,4 @@ attributes (don't hand-edit ones that have already run):
 - Related: scannable codes come from [org.secc.QRManager](../org.secc.QRManager/README.md);
   shared helpers from [org.secc.DevLib](../org.secc.DevLib/README.md).
 
-**Last updated:** 2026-11-06
+**Last updated:** 2026-12-23

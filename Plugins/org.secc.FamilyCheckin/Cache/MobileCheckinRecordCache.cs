@@ -93,6 +93,14 @@ namespace org.secc.FamilyCheckin.Cache
             CampusId = record.CampusId;
         }
 
+        /// <summary>
+        /// Whether the family's reservation hold is still running.
+        /// </summary>
+        private bool IsHeld()
+        {
+            return ReservedUntilDateTime.HasValue && ReservedUntilDateTime.Value > Rock.RockDateTime.Now;
+        }
+
         public MobileCheckinRecord GetEntity( RockContext rockContext )
         {
             MobileCheckinRecordService mobileCheckinRecordService = new MobileCheckinRecordService( rockContext );
@@ -103,11 +111,25 @@ namespace org.secc.FamilyCheckin.Cache
         #region Static Methods
         /// <summary>
         /// Gets the mobile check-in record for an attendance: the active one if there is one, otherwise
-        /// the newest.
+        /// the newest. Reads the records from the database and refreshes the cache, because a check-in that
+        /// was just made isn't cached until its labels are created. Use it for one attendance, not for each
+        /// row of a list.
         /// </summary>
         public static MobileCheckinRecordCache GetByAttendanceId( int id )
         {
-            return SelectForAttendance( All(), id );
+            List<int> recordIds;
+            using ( RockContext rockContext = new RockContext() )
+            {
+                recordIds = new MobileCheckinRecordService( rockContext )
+                    .Queryable().AsNoTracking()
+                    .Where( r => r.CreatedDateTime >= Rock.RockDateTime.Today )
+                    .Where( r => r.Attendances.Any( a => a.Id == id ) )
+                    .Select( r => r.Id )
+                    .ToList();
+            }
+
+            var records = recordIds.Select( r => Update( r ) ).Where( r => r != null );
+            return SelectForAttendance( records, id );
         }
 
         /// <summary>
@@ -121,6 +143,56 @@ namespace org.secc.FamilyCheckin.Cache
                 .OrderByDescending( r => r.Status == MobileCheckinStatus.Active )
                 .ThenByDescending( r => r.Id )
                 .FirstOrDefault();
+        }
+
+        /// <summary>
+        /// Returns which of these mobile attendances can be canceled now without overriding a reservation
+        /// hold. Reads the database once for the whole list.
+        /// </summary>
+        public static List<int> GetCancelableAttendanceIds( List<int> attendanceIds )
+        {
+            if ( !attendanceIds.Any() )
+            {
+                return new List<int>();
+            }
+
+            using ( RockContext rockContext = new RockContext() )
+            {
+                var records = new MobileCheckinRecordService( rockContext )
+                    .Queryable().AsNoTracking()
+                    .Where( r => r.CreatedDateTime >= Rock.RockDateTime.Today )
+                    .Where( r => r.Attendances.Any( a => attendanceIds.Contains( a.Id ) ) )
+                    .Select( r => new
+                    {
+                        r.Id,
+                        r.Status,
+                        r.ReservedUntilDateTime,
+                        AttendanceIds = r.Attendances.Select( a => a.Id ).ToList()
+                    } )
+                    .ToList()
+                    .Select( r => new MobileCheckinRecordCache
+                    {
+                        Id = r.Id,
+                        Status = r.Status,
+                        ReservedUntilDateTime = r.ReservedUntilDateTime,
+                        AttendanceIds = r.AttendanceIds
+                    } )
+                    .ToList();
+
+                return attendanceIds.Where( id => CanCancelAttendance( records, id ) ).ToList();
+            }
+        }
+
+        /// <summary>
+        /// Whether a mobile attendance can be canceled now. With no record, or only canceled ones, the
+        /// attendance can be closed directly.
+        /// </summary>
+        internal static bool CanCancelAttendance( IEnumerable<MobileCheckinRecordCache> records, int attendanceId )
+        {
+            var record = SelectForAttendance( records, attendanceId );
+            return record == null
+                || record.Status == MobileCheckinStatus.Canceled
+                || ( record.Status == MobileCheckinStatus.Active && !record.IsHeld() );
         }
 
         public static MobileCheckinRecordCache GetByAccessKey( string accessKey )
@@ -155,7 +227,7 @@ namespace org.secc.FamilyCheckin.Cache
             }
 
             //Keeps us from accidentally pulling the rug out from under someone
-            if ( !cancelEvenIfNotExpired && record.ReservedUntilDateTime.HasValue && record.ReservedUntilDateTime.Value > Rock.RockDateTime.Now )
+            if ( !cancelEvenIfNotExpired && record.IsHeld() )
             {
                 return false;
             }
@@ -165,6 +237,13 @@ namespace org.secc.FamilyCheckin.Cache
                 MobileCheckinRecordService mobileCheckinRecordService = new MobileCheckinRecordService( rockContext );
                 AttendanceService attendanceService = new AttendanceService( rockContext );
                 var mobileCheckinRecord = mobileCheckinRecordService.Get( record.Id );
+                if ( mobileCheckinRecord == null || mobileCheckinRecord.Status != MobileCheckinStatus.Active )
+                {
+                    //The cached record is out of date: the check-in was completed or canceled after it was cached.
+                    Update( record.Id );
+                    return false;
+                }
+
                 var attendances = mobileCheckinRecord.Attendances.ToList();
 
                 foreach ( var attendance in attendances )

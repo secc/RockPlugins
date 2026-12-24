@@ -58,6 +58,19 @@ namespace org.secc.FamilyCheckin.Tests
         }
 
         [Fact]
+        public void NewestActiveRecordWinsWhenSeveralAreActive()
+        {
+            var records = new[]
+            {
+                Record( 1, MobileCheckinStatus.Active, 10 ),
+                Record( 2, MobileCheckinStatus.Active, 10 ),
+                Record( 3, MobileCheckinStatus.Canceled, 10 )
+            };
+
+            Assert.Equal( 2, MobileCheckinRecordCache.SelectForAttendance( records, 10 ).Id );
+        }
+
+        [Fact]
         public void NewestRecordWinsWhenNoneIsActive()
         {
             var records = new[]
@@ -75,6 +88,36 @@ namespace org.secc.FamilyCheckin.Tests
             var records = new[] { Record( 1, MobileCheckinStatus.Active, 20 ) };
 
             Assert.Null( MobileCheckinRecordCache.SelectForAttendance( records, 10 ) );
+        }
+
+        [Theory]
+        [InlineData( MobileCheckinStatus.Active, 5, false )]
+        [InlineData( MobileCheckinStatus.Active, -5, true )]
+        [InlineData( MobileCheckinStatus.Canceled, 5, true )]
+        [InlineData( MobileCheckinStatus.Complete, -5, false )]
+        public void CancelIsAvailableOnlyWhenItWouldNotBeRefused( MobileCheckinStatus status, int holdMinutes, bool expected )
+        {
+            var record = Record( 1, status, 10 );
+            record.ReservedUntilDateTime = Rock.RockDateTime.Now.AddMinutes( holdMinutes );
+
+            Assert.Equal( expected, MobileCheckinRecordCache.CanCancelAttendance( new[] { record }, 10 ) );
+        }
+
+        [Fact]
+        public void HoldOnTheActiveRecordBlocksCancelEvenWithACanceledRecord()
+        {
+            var active = Record( 2, MobileCheckinStatus.Active, 10 );
+            active.ReservedUntilDateTime = Rock.RockDateTime.Now.AddMinutes( 5 );
+            var records = new[] { Record( 1, MobileCheckinStatus.Canceled, 10 ), active };
+
+            Assert.False( MobileCheckinRecordCache.CanCancelAttendance( records, 10 ) );
+        }
+
+        [Fact]
+        public void CancelIsAvailableWithoutARecordOrAHold()
+        {
+            Assert.True( MobileCheckinRecordCache.CanCancelAttendance( new MobileCheckinRecordCache[0], 10 ) );
+            Assert.True( MobileCheckinRecordCache.CanCancelAttendance( new[] { Record( 1, MobileCheckinStatus.Active, 10 ) }, 10 ) );
         }
     }
 }

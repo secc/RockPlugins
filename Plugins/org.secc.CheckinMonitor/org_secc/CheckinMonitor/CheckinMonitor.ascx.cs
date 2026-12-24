@@ -557,6 +557,10 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                     Table tblReserved = new Table();
                     tblReserved.CssClass = "table";
                     phLocation.Controls.Add( tblReserved );
+
+                    var cancelableMobileIds = MobileCheckinRecordCache.GetCancelableAttendanceIds(
+                        reserved.Where( a => a.AttendanceState == AttendanceState.MobileReserve ).Select( a => a.Id ).ToList() );
+
                     foreach ( var record in reserved.ToList() )
                     {
                         TableRow trRecord = new TableRow();
@@ -606,23 +610,23 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                         };
                         tcButtons.Controls.Add( btnTableMove );
 
-                        if ( record.CanClose )
+                        //Hidden, not left out, when it can't be canceled. If a hold started after the button was drawn, the
+                        //click still reaches CancelReservation, which says why it was refused.
+                        LinkButton btnCancel = new LinkButton();
+                        btnCancel.Visible = record.AttendanceState != AttendanceState.MobileReserve || cancelableMobileIds.Contains( record.Id );
+                        btnCancel.ID = "cancel" + record.Id.ToString();
+                        btnCancel.CssClass = "btn btn-danger btn-xs";
+                        btnCancel.Text = "Cancel";
+                        if ( record.AttendanceState == AttendanceState.MobileReserve )
                         {
-                            LinkButton btnCancel = new LinkButton();
-                            btnCancel.ID = "cancel" + record.Id.ToString();
-                            btnCancel.CssClass = "btn btn-danger btn-xs";
-                            btnCancel.Text = "Cancel";
-                            if ( record.AttendanceState == AttendanceState.MobileReserve )
-                            {
-                                btnCancel.OnClientClick = "Rock.dialogs.confirmPreventOnCancel(event, 'Are you sure you want to delete this attendance? It is an active mobile checkin and will remove all connected attendances.')";
-                            }
-                            else
-                            {
-                                btnCancel.OnClientClick = "Rock.dialogs.confirmPreventOnCancel(event, 'Are you sure you want to delete this attendance?')";
-                            }
-                            btnCancel.Click += ( s, e ) => { CancelReservation( record.Id ); };
-                            tcButtons.Controls.Add( btnCancel );
+                            btnCancel.OnClientClick = "Rock.dialogs.confirmPreventOnCancel(event, 'Are you sure you want to delete this attendance? It is an active mobile checkin and will remove all connected attendances.')";
                         }
+                        else
+                        {
+                            btnCancel.OnClientClick = "Rock.dialogs.confirmPreventOnCancel(event, 'Are you sure you want to delete this attendance?')";
+                        }
+                        btnCancel.Click += ( s, e ) => { CancelReservation( record.Id ); };
+                        tcButtons.Controls.Add( btnCancel );
                     }
                 }
             }
@@ -642,7 +646,8 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                 {
                     if ( !MobileCheckinRecordCache.CancelReservation( record ) )
                     {
-                        ShowCancelRefused( record );
+                        //It may have changed since it was read, so give the reason from the current record
+                        ShowCancelRefused( MobileCheckinRecordCache.Get( record.Id ) ?? record );
                     }
                     RebuildModal();
                     return;
@@ -656,6 +661,8 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                 if ( attendance != null )
                 {
                     attendance.EndDateTime = Rock.RockDateTime.Now;
+                    //A later kiosk check-in can reuse this attendance, and must not look like a mobile reservation
+                    attendance.QualifierValueId = null;
                     rockContext.SaveChanges();
                     AttendanceCache.AddOrUpdate( attendance );
                     RebuildModal();
@@ -665,13 +672,13 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
 
         private void ShowCancelRefused( MobileCheckinRecordCache record )
         {
-            if ( record.Status == org.secc.FamilyCheckin.Model.MobileCheckinStatus.Complete )
+            if ( record.Status == org.secc.FamilyCheckin.Model.MobileCheckinStatus.Active )
             {
-                maError.Show( "This mobile check-in has already been completed, so it can't be canceled.", ModalAlertType.Information );
+                maError.Show( string.Format( "This mobile check-in is reserved for the family until {0:h:mm tt}. You can cancel it after that.", record.ReservedUntilDateTime ), ModalAlertType.Information );
             }
             else
             {
-                maError.Show( string.Format( "This mobile check-in is reserved for the family until {0:h:mm tt}. You can cancel it after that.", record.ReservedUntilDateTime ), ModalAlertType.Information );
+                maError.Show( "This mobile check-in has already been completed or canceled.", ModalAlertType.Information );
             }
         }
 
