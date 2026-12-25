@@ -133,14 +133,14 @@ namespace org.secc.RegistrationCart.Blocks
                     {
                         box.Tokenizer = tokenizer;
                     }
-                    else if ( box.Cart.MinimumDue > 0m )
+                    else if ( box.Cart.Total > 0m )
                     {
-                        // A family that can pay later can still register without a payment form.
+                        // Only something to pay needs the payment form (a free cart checks out without one).
                         box.Problems.Add( "The payment gateway does not provide a hosted payment form and the tokenizer settings on this block (script URL, gateway URL and public key) are not all set." );
                     }
                 }
             }
-            else if ( box.Cart.MinimumDue > 0m )
+            else if ( box.Cart.Total > 0m )
             {
                 box.Problems.Add( "No payment gateway is configured on this block." );
             }

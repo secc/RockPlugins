@@ -77,7 +77,7 @@ namespace org.secc.RegistrationCart.ViewModels
         public string DiscountCode { get; set; }
         /// <summary>What the line's code takes off.</summary>
         public decimal DiscountAmount { get; set; }
-        /// <summary>The least that must be paid for this line at checkout (its registration's minimum initial payment in Rock, never more than it owes). Set on the checkout page only.</summary>
+        /// <summary>The least that must be paid for this line at checkout (its registration's minimum initial payment in Rock, never more than it owes; all it owes when Rock has none or zero). Set on the checkout page only.</summary>
         public decimal MinimumDue { get; set; }
     }
 

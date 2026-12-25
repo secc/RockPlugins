@@ -24,12 +24,23 @@ namespace org.secc.RegistrationCart.Domain;
 /// </summary>
 /// <param name="LineItemId">The cart line.</param>
 /// <param name="AmountDue">The line's price after its discount code; zero on a wait-listed line.</param>
-/// <param name="MinimumInitialPayment">Rock's Minimum Initial Payment for the registration (null = pay in full).</param>
+/// <param name="MinimumInitialPayment">Rock's Minimum Initial Payment for the registration (null or zero = pay in full).</param>
 /// <param name="DefaultPayment">Rock's Default Payment for the registration (null or zero = the full amount).</param>
 public readonly record struct LinePayment(int LineItemId, decimal AmountDue, decimal? MinimumInitialPayment, decimal? DefaultPayment)
 {
-    /// <summary>The least that must be paid for this line now: Rock's minimum, never more than the line owes.</summary>
-    public decimal MinimumDue => PaymentRules.Cents(Math.Min(Owed, Math.Max(0m, MinimumInitialPayment ?? Owed)));
+    /// <summary>
+    /// The least that must be paid for this line now: Rock's minimum, never more than the line owes.
+    /// A minimum of zero counts as none, so the line is paid in full: only a line that owes
+    /// nothing is checked out without a payment.
+    /// </summary>
+    public decimal MinimumDue
+    {
+        get
+        {
+            var minimum = PaymentRules.Cents(MinimumInitialPayment ?? 0m);
+            return minimum > 0m ? Math.Min(Owed, minimum) : Owed;
+        }
+    }
 
     /// <summary>
     /// The amount offered first for this line: Rock's default payment, kept between the minimum and
@@ -55,7 +66,10 @@ public static class PaymentRules
     /// <summary>What the cart owes in all.</summary>
     public static decimal Total(IEnumerable<LinePayment> lines) => lines.Sum(l => l.Owed);
 
-    /// <summary>The least the cart may pay now: the sum of each line's minimum.</summary>
+    /// <summary>
+    /// The least the cart may pay now: the sum of each line's minimum. Above zero whenever the
+    /// cart owes something, so <see cref="IsAllowed"/> refuses a checkout that pays nothing then.
+    /// </summary>
     public static decimal MinimumDue(IEnumerable<LinePayment> lines) => lines.Sum(l => l.MinimumDue);
 
     /// <summary>The amount offered first: the sum of each line's default payment.</summary>

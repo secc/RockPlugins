@@ -42,8 +42,9 @@ public class PaymentRulesTests
     [InlineData(305, 100, 100)]   // the deposit
     [InlineData(60, 100, 60)]     // a discount code left less than the deposit
     [InlineData(0, 100, 0)]       // wait list, or a code that covers everything
-    [InlineData(305, 0, 0)]       // nothing has to be paid now
-    [InlineData(305, -5, 0)]
+    [InlineData(305, 0, 305)]     // a minimum of zero is no deposit: pay in full
+    [InlineData(305, -5, 305)]
+    [InlineData(305, 0.004, 305)] // under a cent is zero
     [InlineData(-10, 100, 0)]
     public void Line_minimum_is_the_deposit_but_never_more_than_it_owes(decimal owed, decimal minimum, decimal expected)
     {
@@ -56,7 +57,8 @@ public class PaymentRulesTests
     [InlineData(305, 100, 500, 305)]   // and one over the total is the total
     [InlineData(305, 100, null, 305)]  // no default: pay in full
     [InlineData(305, 100, 0, 305)]     // a default of zero is no default, as on Rock's page
-    [InlineData(305, 0, 0, 305)]       // also when nothing has to be paid now
+    [InlineData(305, 0, 0, 305)]       // a minimum of zero is no deposit: pay in full
+    [InlineData(305, 0, 40, 305)]      // whatever the default says
     [InlineData(305, null, 100, 305)]  // no minimum: nothing less than the total can be paid
     public void Line_default_stays_between_its_minimum_and_what_it_owes(decimal owed, int? minimum, int? defaultPayment, decimal expected)
     {
@@ -182,7 +184,7 @@ public class PaymentRulesTests
     {
         var shown = PaymentRules.Allocate(600m, Family);
         // The same total and cart minimum, with the deposits moved between two camps.
-        var changed = new[] { Kids with { MinimumInitialPayment = 250m }, MiddleSchool with { MinimumInitialPayment = 0m, DefaultPayment = 0m }, HighSchool with { MinimumInitialPayment = 50m } };
+        var changed = new[] { Kids with { MinimumInitialPayment = 150m }, MiddleSchool with { MinimumInitialPayment = 50m }, HighSchool };
         var current = PaymentRules.Allocate(600m, changed);
 
         Assert.False(PaymentRules.MatchesAllocation(shown, current));
@@ -193,7 +195,7 @@ public class PaymentRulesTests
     [Fact]
     public void Split_preview_includes_zero_shares_but_only_paying_lines_get_details()
     {
-        var lines = new[] { Kids, new LinePayment(2, 50m, 0m, 0m), new LinePayment(3, 0m, 100m, 100m) };
+        var lines = new[] { Kids, new LinePayment(2, 0m, null, null), new LinePayment(3, 0m, 100m, 100m) };   // 2 is free, 3 is on the wait list
         var paid = PaymentRules.Allocate(100m, lines);
         var shown = new Dictionary<int, decimal> { [1] = 100m, [2] = 0m, [3] = 0m };
 
@@ -202,15 +204,61 @@ public class PaymentRulesTests
         Assert.False(PaymentRules.MatchesAllocation(shown, paid));
     }
 
-    [Fact]
-    public void Pay_later_leaves_the_full_balance_without_any_payment_details()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public void Line_with_no_deposit_set_cannot_be_checked_out_for_less_than_it_owes(int? minimum)
     {
-        var lines = new[] { new LinePayment(1, 305m, 0m, 0m) };
+        // Rock's own page lets a registration with a minimum of zero pay nothing. The cart does not.
+        var lines = new[] { new LinePayment(1, 305m, minimum, 0m) };
 
+        Assert.False(PaymentRules.AllowsPartialPayment(lines));
+        Assert.Equal(305m, PaymentRules.MinimumDue(lines));
+        Assert.False(PaymentRules.IsAllowed(0m, lines));
+        Assert.False(PaymentRules.IsAllowed(304.99m, lines));
+        Assert.True(PaymentRules.IsAllowed(305m, lines));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PaymentRules.Allocate(0m, lines));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    public void Mixed_cart_takes_the_deposit_on_one_line_and_the_other_in_full(int? otherMinimum)
+    {
+        var lines = new[] { Kids, new LinePayment(2, 200m, otherMinimum, null) };
+
+        Assert.Equal(300m, PaymentRules.MinimumDue(lines));
         Assert.True(PaymentRules.AllowsPartialPayment(lines));
-        Assert.True(PaymentRules.IsAllowed(0m, lines));
-        Assert.Empty(PaymentRules.Allocate(0m, lines));
-        Assert.False(PaymentRules.IsAllowed(-0.01m, lines));
+        Assert.False(PaymentRules.IsAllowed(0m, lines));
+        Assert.False(PaymentRules.IsAllowed(100m, lines));     // the deposit alone
+        Assert.False(PaymentRules.IsAllowed(299.99m, lines));
+
+        var deposit = PaymentRules.Allocate(300m, lines);
+        Assert.Equal(100m, deposit[1]);
+        Assert.Equal(200m, deposit[2]);
+
+        var more = PaymentRules.Allocate(400m, lines);
+        Assert.Equal(200m, more[1]);
+        Assert.Equal(200m, more[2]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(100)]
+    public void Nothing_is_charged_only_when_nothing_is_owed(int? minimum)
+    {
+        // A code that covers everything, a free registration or the wait list.
+        var free = new[] { new LinePayment(1, 0m, minimum, null) };
+        Assert.Equal(0m, PaymentRules.MinimumDue(free));
+        Assert.True(PaymentRules.IsAllowed(0m, free));
+        Assert.Empty(PaymentRules.Allocate(0m, free));
+
+        // One cent owed anywhere in the cart and a payment of nothing is refused.
+        var owing = new[] { free[0], new LinePayment(2, 0.01m, minimum, null) };
+        Assert.False(PaymentRules.IsAllowed(0m, owing));
+        Assert.False(PaymentRules.IsAllowed(-0.01m, owing));
+        Assert.True(PaymentRules.IsAllowed(0.01m, owing));
     }
 
     [Fact]

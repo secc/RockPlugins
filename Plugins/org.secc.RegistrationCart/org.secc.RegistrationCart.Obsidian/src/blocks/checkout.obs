@@ -17,7 +17,6 @@
             <h1>You're all set.</h1>
             <p v-if="completed.alreadyProcessed" class="rc-small rc-muted">This checkout was already completed in another window.</p>
             <p v-if="completed.total > 0" class="rc-lead">Your payment of <b>{{ money(completed.total) }}</b> went through.</p>
-            <p v-else-if="completed.balanceDue > 0" class="rc-lead">Nothing was charged today.</p>
             <p v-else class="rc-lead">No payment was needed.</p>
             <p v-if="completed.transactionId" class="rc-small rc-muted">Transaction #{{ completed.transactionId }}</p>
             <p v-if="completed.balanceDue > 0" class="rc-lead">Balance still due: <b>{{ money(completed.balanceDue) }}</b>.</p>
@@ -104,7 +103,7 @@
                         <div class="rc-options" role="radiogroup" aria-label="How much to pay today" style="margin-top: 12px;">
                             <label :class="['rc-option', { 'rc-option-selected': payChoice === 'minimum' }]">
                                 <input type="radio" name="rc-pay-choice" value="minimum" v-model="payChoice" :disabled="isPlacing" />
-                                <span class="rc-option-main"><b>{{ cart.minimumDue > 0 ? "Pay the deposit" : "Pay later" }}</b><span>{{ cart.minimumDue > 0 ? "The least you can pay today. The rest is due later." : "Nothing is due today." }}</span></span>
+                                <span class="rc-option-main"><b>Pay the deposit</b><span>The least you can pay today. The rest is due later.</span></span>
                                 <span class="rc-option-price">{{ money(cart.minimumDue) }}</span>
                             </label>
                             <label :class="['rc-option', { 'rc-option-selected': payChoice === 'full' }]">

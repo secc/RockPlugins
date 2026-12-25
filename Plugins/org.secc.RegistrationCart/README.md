@@ -311,7 +311,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
   them; fee item limits), `PaymentRulesTests` (deposits: each line's minimum and default,
   the cart's minimum, which amounts are allowed, and the split across lines adding up to the
-  charge with the extra shared evenly, changed splits and zero-dollar payments), `AnswerRulesTests` (when a stored answer
+  charge with the extra shared evenly, changed splits, and nothing charged only when nothing
+  is owed), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
@@ -336,15 +337,19 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
-- **Deposits (2026-12-24, ROCK-9578):** 195 unit tests, and a browser run on a private copy of
+- **Deposits (2026-12-24, ROCK-9578):** 203 unit tests, and a browser run on a private copy of
   a local Rock 1.16.12 site and database with the Test Gateway: a two-line cart with a 50%
   code and a discountable extra (deposit, in full and another amount; an amount under the
   minimum refused; the split per line), the loading indicator from the press to the answer
   with one request sent after three presses, payment details per registration, the balance
   paid on Rock's Registration Entry page from the confirmation link, a card form that reports
-  nothing invalid and sends no token, a minimum raised in Rock behind an open page, and a
-  zero-minimum cart finished with *Pay later*. Not covered: a real My Well charge, and the
-  balance page on a site that uses My Well.
+  nothing invalid and sends no token, and a minimum raised in Rock behind an open page. For
+  the rule that nothing is charged only when nothing is owed: a $200 line with a minimum of
+  zero, then none (no choice offered, the full amount asked, a payment of $0 sent straight to
+  the block action refused), the same line beside a $100 line with a $25 deposit (minimum
+  $225; $0 and $25 refused; the deposit paid and split $200 / $25) and a line covered by a
+  100% code (no card form, no charge, no balance shown). Not covered: a real My Well charge,
+  and the balance page on a site that uses My Well.
 
 ## Observations
 
@@ -421,8 +426,12 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   Initial Payment* and *Default Payment* (the instance's when the template sets cost on
   instance), read when the checkout page loads and again at checkout, not kept on the cart. A
   line's minimum is that amount or what the line owes after its discount code, whichever is
-  less; with no minimum set the line must be paid in full. The cart's minimum is the sum of its
-  lines' minimums, and the page offers *Pay the deposit*, *Pay in full* or another amount in
+  less; with no minimum set, or a minimum of zero, the line must be paid in full (Rock's own
+  page lets a registration with a minimum of zero pay nothing; the cart does not). So a
+  checkout charges nothing only when nothing is owed: a code that covers everything, a free
+  registration or the wait list. The cart's minimum is the sum of its
+  lines' minimums (a cart with one camp that takes a $100 deposit and one $200 camp with no
+  minimum has a minimum of $300), and the page offers *Pay the deposit*, *Pay in full* or another amount in
   between, starting on the sum of the default payments (as Rock's registration does; a default
   of zero counts as none, so that line starts on what it owes). When
   every line must be paid in full the page shows no choice. If the cart comes back changed
@@ -433,8 +442,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   odd cents go to the lines added first). The checkout page
   shows the split per camper ("Paying today … · Balance …") as the amount is chosen. Before
   charging, checkout recalculates the split and asks the family to review any change, even
-  when the cart total and minimum stay the same. If the minimum is zero, *Pay later* registers
-  the campers without a card or a gateway. Each registration keeps its full cost. Rock shows
+  when the cart total and minimum stay the same. The server refuses an amount under the
+  cart's minimum, zero included, before the gateway is called. Each registration keeps its full cost. Rock shows
   the remaining balance, which the family can pay through the usual registration payment page.
   The confirmation page links to it for each registration that still owes something
   (`Registration?RegistrationId=…` under the *Public Application Root* global attribute).
