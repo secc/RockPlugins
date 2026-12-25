@@ -706,6 +706,253 @@ public class EligibilityServiceTests
         Assert.Equal( 17, _svc.Check( seventeen, minorLeader, June1 ).Age );
     }
 
+    /// <summary>"HIGH SCHOOL CAMP | STUDENT 18 AND OVER": High School only, 18 and over. Camp is July 12, 2027.</summary>
+    private static readonly OptionLimits Students18AndOver = new( GradeBand.HighSchool, Camp, MinAge: 18 );
+    private static CamperFacts NoGrade( DateTime? birthDate, bool isChild = false ) => new( null, birthDate, isChild );
+
+    [Fact]
+    public void A_person_of_18_or_19_with_no_grade_may_take_a_student_option_for_18_and_over()
+    {
+        // 17 while registering and 18 by camp: age is judged on the option's day.
+        var eighteen = NoGrade( new DateTime( 2009, 5, 20 ), isChild: true );
+        Assert.Equal( 17, EligibilityService.AgeOn( eighteen.BirthDate, Registering ) );
+        var standing = _svc.Check( eighteen, Students18AndOver, June1 );
+        Assert.True( standing.IsEligible );
+        Assert.Equal( 18, standing.Age );
+
+        // Unchecked, like a child with no grade: taken for one of the option's students (its
+        // extras), and never chosen or suggested on the strength of it.
+        Assert.True( standing.IsGradeUnknown );
+        Assert.Equal( GradeBand.HighSchool, standing.Band );
+        Assert.Null( standing.Grade );
+        Assert.True( _svc.IsAddOnEligible( new AddOnItem { EligibleGradeBands = GradeBand.HighSchool }, standing.Band ) );
+        Assert.False( _svc.IsAddOnEligible( new AddOnItem { EligibleGradeBands = GradeBand.Adults }, standing.Band ) );
+
+        // 19 on the camp's first day: a senior or new graduate can be.
+        var nineteen = _svc.Check( NoGrade( new DateTime( 2008, 7, 12 ) ), Students18AndOver, June1 );
+        Assert.True( nineteen.IsEligible );
+        Assert.True( nineteen.IsGradeUnknown );
+    }
+
+    [Fact]
+    public void A_person_with_no_grade_who_is_17_at_camp_is_too_young_for_18_and_over()
+    {
+        // 18 the day after camp starts.
+        var seventeen = _svc.Check( NoGrade( new DateTime( 2009, 7, 13 ), isChild: true ), Students18AndOver, June1 );
+        Assert.Equal( EligibilityProblem.TooYoung, seventeen.Problem );
+        Assert.Equal( 17, seventeen.Age );
+    }
+
+    [Fact]
+    public void A_person_with_no_grade_who_is_20_or_more_is_not_a_student()
+    {
+        // The ceiling keeps parents out: nearly every adult has no grade on file.
+        var twenty = _svc.Check( NoGrade( new DateTime( 2007, 7, 12 ) ), Students18AndOver, June1 );
+        Assert.Equal( 20, twenty.Age );
+        Assert.Equal( EligibilityProblem.Band, twenty.Problem );
+        Assert.False( twenty.IsGradeUnknown );
+        Assert.Equal( GradeBand.Adults, twenty.Band );
+
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( Parent, Students18AndOver, June1 ).Problem );
+    }
+
+    [Fact]
+    public void With_no_grade_and_no_birth_year_Rocks_classification_decides()
+    {
+        // Rock gives a birthday with no year the year 1: no age can be told from it. The same
+        // goes for no birth date at all.
+        foreach ( var birthDate in new DateTime?[] { new DateTime( 1, 5, 20 ), null } )
+        {
+            // Classified an adult: nothing says they are 18 or 19, so they stay an adult.
+            var adult = _svc.Check( NoGrade( birthDate ), Students18AndOver, June1 );
+            Assert.Null( adult.Age );
+            Assert.Equal( EligibilityProblem.Band, adult.Problem );
+            Assert.False( adult.IsGradeUnknown );
+
+            // Classified a child: a child with no grade, whose age can't be checked.
+            var child = _svc.Check( NoGrade( birthDate, isChild: true ), Students18AndOver, June1 );
+            Assert.True( child.IsEligible );
+            Assert.True( child.IsGradeUnknown );
+        }
+    }
+
+    [Fact]
+    public void A_no_grade_18_year_old_is_only_a_student_for_an_option_for_18_and_over()
+    {
+        var eighteen = NoGrade( new DateTime( 2009, 5, 20 ), isChild: true );
+
+        // No age in the name, or the under-18 option: an adult, refused as before.
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( eighteen, new OptionLimits( GradeBand.HighSchool, Camp ), June1 ).Problem );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( eighteen, new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 ), June1 ).Problem );
+
+        // An option for adults alone (leaders), with or without the age in its name.
+        Assert.False( _svc.Check( eighteen, new OptionLimits( GradeBand.Adults, Camp, MinAge: 18 ), June1 ).IsGradeUnknown );
+        Assert.True( _svc.Check( eighteen, new OptionLimits( GradeBand.Adults, Camp, MinAge: 18 ), June1 ).IsEligible );
+
+        // Open to adults as well as students: they are taken as the adult they are.
+        var both = _svc.Check( eighteen, new OptionLimits( GradeBand.HighSchool | GradeBand.Adults, Camp, MinAge: 18 ), June1 );
+        Assert.True( both.IsEligible );
+        Assert.False( both.IsGradeUnknown );
+        Assert.Equal( GradeBand.Adults, both.Band );
+    }
+
+    [Fact]
+    public void A_no_grade_18_year_old_is_judged_on_the_school_year_day_when_the_option_has_no_event_date()
+    {
+        // No event date: judged June 2, 2027, the start of the school year after registration opens.
+        var option = Dated( new OptionLimits( GradeBand.HighSchool, default, MinAge: 18 ), null, February16 );
+        Assert.Equal( new DateTime( 2027, 6, 2 ), option.AsOf );
+
+        Assert.True( _svc.Check( NoGrade( new DateTime( 2009, 6, 2 ), isChild: true ), option, June1 ).IsEligible );
+        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( NoGrade( new DateTime( 2009, 6, 3 ), isChild: true ), option, June1 ).Problem );
+    }
+
+    [Fact]
+    public void A_senior_with_a_grade_on_file_is_checked_by_it_not_taken_unchecked()
+    {
+        // The class of 2027 at its last camp, 18 years old: High School by the senior exception.
+        var graduate = _svc.Check( Student( 2027, new DateTime( 2009, 1, 15 ) ), Students18AndOver, June1 );
+        Assert.True( graduate.IsEligible );
+        Assert.False( graduate.IsGradeUnknown );
+        Assert.Equal( 12, graduate.Grade );
+
+        // The class of 2026 graduated the year before: an adult, whatever their age.
+        var earlier = _svc.Check( Student( 2026, new DateTime( 2008, 9, 1 ) ), Students18AndOver, June1 );
+        Assert.Equal( EligibilityProblem.Band, earlier.Problem );
+        Assert.False( earlier.IsGradeUnknown );
+    }
+
+    [Fact]
+    public void Answers_that_change_nothing_leave_the_standing_as_it_is()
+    {
+        var kidsCamp = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
+        var fourthGrader = Student( 2036, new DateTime( 2017, 3, 3 ) );
+        Assert.Equal( fourthGrader, fourthGrader.With( new AnsweredFacts() ) );
+        Assert.Equal( fourthGrader, fourthGrader.With( new AnsweredFacts( fourthGrader.BirthDate, fourthGrader.GraduationYear ) ) );
+        Assert.Equal( _svc.Check( fourthGrader, kidsCamp, June1 ), _svc.Check( fourthGrader.With( new AnsweredFacts() ), kidsCamp, June1 ) );
+    }
+
+    [Fact]
+    public void A_typed_birthday_that_makes_the_camper_18_at_camp_is_refused_for_an_under_18_option()
+    {
+        var under18 = new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 );
+
+        // On file: going into 12th grade, 17 at camp. Eligible when added.
+        var onFile = Student( 2028, new DateTime( 2009, 8, 1 ) );
+        Assert.True( _svc.Check( onFile, under18, June1 ).IsEligible );
+
+        // The form says a month earlier: 18 at camp. Saving it would leave a record the option refuses.
+        var asAnswered = _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 7, 1 ) ) ), under18, June1 );
+        Assert.Equal( EligibilityProblem.TooOld, asAnswered.Problem );
+        Assert.Equal( 18, asAnswered.Age );
+
+        // A different birthday that still leaves them 17 at camp is fine.
+        Assert.True( _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 7, 13 ) ) ), under18, June1 ).IsEligible );
+    }
+
+    [Fact]
+    public void A_typed_birthday_that_makes_the_camper_17_at_camp_is_refused_for_an_18_and_over_option()
+    {
+        var onFile = Student( 2028, new DateTime( 2009, 7, 1 ) );
+        Assert.True( _svc.Check( onFile, Students18AndOver, June1 ).IsEligible );
+        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 8, 1 ) ) ), Students18AndOver, June1 ).Problem );
+    }
+
+    [Fact]
+    public void A_typed_birthday_cannot_let_in_a_camper_their_record_keeps_out()
+    {
+        // On file 18 at camp; the form says 17. Both must pass, and the record does not.
+        var under18 = new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 );
+        var onFile = Student( 2028, new DateTime( 2009, 7, 1 ) );
+        Assert.Equal( EligibilityProblem.TooOld, _svc.Check( onFile, under18, June1 ).Problem );
+        Assert.True( _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 8, 1 ) ) ), under18, June1 ).IsEligible );
+    }
+
+    [Fact]
+    public void A_typed_birthday_cannot_make_a_parent_a_student()
+    {
+        // On file: no grade, 18 at camp, so taken for a student of the 18 and over option.
+        var onFile = NoGrade( new DateTime( 2009, 5, 20 ), isChild: true );
+        Assert.True( _svc.Check( onFile, Students18AndOver, June1 ).IsEligible );
+
+        // The form gives a parent's birthday: an adult, refused.
+        var asAnswered = _svc.Check( onFile.With( new AnsweredFacts( BirthDate: Parent.BirthDate ) ), Students18AndOver, June1 );
+        Assert.Equal( EligibilityProblem.Band, asAnswered.Problem );
+        Assert.Equal( GradeBand.Adults, asAnswered.Band );
+
+        // A child with no grade and no birth date on file, whose form gives an adult's birthday.
+        var noBirthDate = NoGrade( null, isChild: true );
+        var kidsCamp = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
+        Assert.True( _svc.Check( noBirthDate, kidsCamp, June1 ).IsEligible );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( noBirthDate.With( new AnsweredFacts( BirthDate: Parent.BirthDate ) ), kidsCamp, June1 ).Problem );
+    }
+
+    [Fact]
+    public void A_typed_grade_outside_the_option_is_refused()
+    {
+        var thirdToFifth = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
+
+        // No grade on file: the family picked this camp by hand, unchecked.
+        Assert.True( _svc.Check( NoGradeChild, thirdToFifth, June1 ).IsGradeUnknown );
+
+        // Rock reads the grade picked as the grade the child is in today (February): 5th now
+        // is the class of 2034, in 6th grade (Middle School) by camp.
+        var fifthNow = _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2034 ) ), thirdToFifth, June1 );
+        Assert.Equal( EligibilityProblem.Band, fifthNow.Problem );
+        Assert.Equal( GradeBand.MiddleSchool, fifthNow.Band );
+        Assert.Equal( 6, fifthNow.Grade );
+        Assert.False( fifthNow.IsGradeUnknown );
+
+        // 2nd now, 3rd by camp: too high for the 1st-2nd camp.
+        var firstToSecond = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 1, MaxGrade: 2 );
+        Assert.Equal( EligibilityProblem.GradeTooHigh, _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2037 ) ), firstToSecond, June1 ).Problem );
+
+        // 1st grade now, 2nd by camp: too low.
+        Assert.Equal( EligibilityProblem.GradeTooLow, _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2038 ) ), thirdToFifth, June1 ).Problem );
+
+        // 4th now, 5th by camp: the answer fits, and they are now checked by it.
+        var fourthNow = _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2035 ) ), thirdToFifth, June1 );
+        Assert.True( fourthNow.IsEligible );
+        Assert.Equal( 5, fourthNow.Grade );
+        Assert.False( fourthNow.IsGradeUnknown );
+
+        // A grade in another band, for an option with no grades in its name.
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2031 ) ), new OptionLimits( GradeBand.Elementary, Camp ), June1 ).Problem );
+    }
+
+    [Fact]
+    public void A_typed_grade_cannot_let_in_a_camper_their_record_keeps_out()
+    {
+        // On file going into 6th grade; the form says a grade that would fit. The record does not pass.
+        var thirdToFifth = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
+        var onFile = Student( 2034 );
+        Assert.False( _svc.Check( onFile, thirdToFifth, June1 ).IsEligible );
+        Assert.True( _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2035 ) ), thirdToFifth, June1 ).IsEligible );
+    }
+
+    [Fact]
+    public void A_typed_grade_follows_the_senior_exception()
+    {
+        var onFile = NoGrade( new DateTime( 2009, 5, 20 ), isChild: true );
+
+        // The form says 12th grade now (class of 2027): High School for one last camp.
+        var senior = _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2027 ) ), Students18AndOver, June1 );
+        Assert.True( senior.IsEligible );
+        Assert.Equal( GradeBand.HighSchool, senior.Band );
+        Assert.Equal( 12, senior.Grade );
+        Assert.False( senior.IsGradeUnknown );
+
+        // 11th now, 12th at camp.
+        Assert.Equal( 12, _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2028 ) ), Students18AndOver, June1 ).Grade );
+
+        // The class of 2026 finished high school the year before: an adult, refused.
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2026 ) ), Students18AndOver, June1 ).Problem );
+
+        // 8th grade now is 9th at camp: High School, but 18 and over still holds them by age.
+        var young = NoGrade( new DateTime( 2012, 5, 20 ), isChild: true );
+        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( young.With( new AnsweredFacts( GraduationYear: 2031 ) ), Students18AndOver, June1 ).Problem );
+    }
+
     [Fact]
     public void EligibleAddOns_gates_items_by_band()
     {

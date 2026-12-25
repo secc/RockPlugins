@@ -516,6 +516,53 @@ namespace org.secc.RegistrationCart.Services
             }
         }
 
+        /// <summary>
+        /// What checkout will change on the person's record, of the things that decide who may
+        /// register: the birthday and the grade the forms give, read exactly as checkout writes
+        /// them (<see cref="ApplyToPerson"/>) and left out where it would not write them (a locked
+        /// field, no answer, a birthday with no year). A grade asked as a registrant attribute is
+        /// not one of them: it stays on the registration and never reaches the person.
+        /// </summary>
+        public Domain.Pricing.AnsweredFacts AnsweredFacts( RegistrationTemplate template, Person person, Dictionary<Guid, object> answers )
+        {
+            DateTime? birthDate = null;
+            int? graduationYear = null;
+            foreach ( var field in template.Forms.SelectMany( f => f.Fields ).Where( f => f.FieldSource == RegistrationFieldSource.PersonField ) )
+            {
+                var answer = answers?.GetValueOrNull( field.Guid );
+                if ( answer == null || IsLocked( field, person, null ) )
+                {
+                    continue;
+                }
+
+                if ( field.PersonFieldType == RegistrationPersonFieldType.Birthdate )
+                {
+                    birthDate = AnsweredBirthDate( answer.ToStringSafe() ) ?? birthDate;
+                }
+                else if ( field.PersonFieldType == RegistrationPersonFieldType.Grade )
+                {
+                    graduationYear = AnsweredGraduationYear( answer.ToStringSafe() ) ?? graduationYear;
+                }
+            }
+
+            return new Domain.Pricing.AnsweredFacts( birthDate, graduationYear );
+        }
+
+        /// <summary>The birthday a Birthdate answer gives; none unless it is a whole date.</summary>
+        private static DateTime? AnsweredBirthDate( string answer ) =>
+            answer.FromJsonOrNull<BirthdayPickerBag>()?.ToDateTime();
+
+        /// <summary>
+        /// The graduation year a Grade answer gives. As in Rock, the grade picked is the grade
+        /// the person is in today, not the one they are going into.
+        /// </summary>
+        private static int? AnsweredGraduationYear( string answer )
+        {
+            var gradeGuid = answer.AsGuidOrNull();
+            var gradeOffset = gradeGuid.HasValue ? DefinedValueCache.Get( gradeGuid.Value )?.Value.AsIntegerOrNull() : null;
+            return Person.GraduationYearFromGradeOffset( gradeOffset );
+        }
+
         /// <summary>The person's membership in the instance's group, when they already have one.</summary>
         public GroupMember GroupMemberFor( Person person, int? groupId ) =>
             groupId.HasValue && person != null
@@ -999,7 +1046,7 @@ namespace org.secc.RegistrationCart.Services
                     case RegistrationPersonFieldType.Birthdate:
                         if ( !IsLocked( field, person, null ) )
                         {
-                            var birthDate = text.FromJsonOrNull<BirthdayPickerBag>()?.ToDateTime();
+                            var birthDate = AnsweredBirthDate( text );
                             if ( birthDate.HasValue )
                             {
                                 History.EvaluateChange( changes, "Birth Date", person.BirthDate, birthDate );
@@ -1032,9 +1079,7 @@ namespace org.secc.RegistrationCart.Services
                     case RegistrationPersonFieldType.Grade:
                         if ( !IsLocked( field, person, null ) )
                         {
-                            var gradeGuid = text.AsGuidOrNull();
-                            var gradeOffset = gradeGuid.HasValue ? DefinedValueCache.Get( gradeGuid.Value )?.Value.AsIntegerOrNull() : null;
-                            var graduationYear = Person.GraduationYearFromGradeOffset( gradeOffset );
+                            var graduationYear = AnsweredGraduationYear( text );
 
                             // Don't wipe out a past graduation year when a blank grade is picked.
                             if ( graduationYear.HasValue || ( person.GradeOffset.HasValue && person.GradeOffset >= 0 ) )

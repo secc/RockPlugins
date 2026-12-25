@@ -57,6 +57,15 @@ namespace org.secc.RegistrationCart.Services
             Eligibility.Check( Facts( person ), option, Transition() );
 
         /// <summary>
+        /// Where the person will stand for an option once checkout has saved their form's answers
+        /// to their record: the same check as <see cref="Standing(Person, OptionLimits)"/>, on the
+        /// birthday and grade the form gives. Both must pass, so an answer can neither let in a
+        /// person their record keeps out nor leave a record the option would then refuse.
+        /// </summary>
+        public static CamperStanding Standing( Person person, OptionLimits option, AnsweredFacts answered ) =>
+            Eligibility.Check( Facts( person ).With( answered ), option, Transition() );
+
+        /// <summary>
         /// Rock's own reading of the Grade Transition Date global attribute; only its month and
         /// day are used.
         /// </summary>
@@ -92,6 +101,33 @@ namespace org.secc.RegistrationCart.Services
                         : $"{person.FullName} ({Friendly( standing.Band )}{( ( standing.Band & GradeBand.All ) != 0 ? when : "" )}) is not eligible for {optionName}.";
             }
         }
+
+        /// <summary>
+        /// Why the answers on the person's form stop them being registered for the option, in
+        /// words for the family: what the form says that their record does not, then what that
+        /// makes them for the option. The caller adds what to do about it.
+        /// </summary>
+        /// <param name="standing">Where they stand as answered (<see cref="Standing(Person, OptionLimits, AnsweredFacts)"/>).</param>
+        public static string AnswerRefusal( Person person, string optionName, OptionLimits option, CamperStanding standing, AnsweredFacts answered )
+        {
+            var refusal = Refusal( person, optionName, option, standing );
+            var said = new System.Collections.Generic.List<string>();
+            if ( answered.BirthDate.HasValue && answered.BirthDate != person.BirthDate )
+            {
+                said.Add( $"was born on {answered.BirthDate:MMMM d, yyyy}" );
+            }
+
+            if ( answered.GraduationYear.HasValue && answered.GraduationYear != person.GraduationYear )
+            {
+                var gradeToday = 12 - ( answered.GraduationYear.Value - Transition().GraduationYearOn( RockDateTime.Today ) );
+                said.Add( $"is in {GradeName( gradeToday )} now" );
+            }
+
+            return refusal == null || !said.Any() ? refusal : $"The form says {person.FullName} {string.Join( " and ", said )}. {refusal}";
+        }
+
+        /// <summary>What a family can do when the answers on a form don't fit the option it is for.</summary>
+        public const string AnswerRefusalAdvice = "If the form is wrong, correct it. If it is right, choose the camp for their age and the grade they are going into instead.";
 
         private static string GradeName( int grade ) =>
             grade <= 0 ? "Kindergarten"

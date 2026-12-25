@@ -60,7 +60,20 @@ public record GradeTransition( int Month, int Day )
 /// <param name="GraduationYear">Rock's graduation year (null = no grade on file).</param>
 /// <param name="IsChild">Rock's age classification is Child. Only used without a birth date (see <see cref="EligibilityService.IsChildOn"/>).</param>
 /// <param name="IsLockedAsChild">Rock's "lock as child" flag: staff keep this person a child whatever their age.</param>
-public record CamperFacts( int? GraduationYear, DateTime? BirthDate, bool IsChild, bool IsLockedAsChild = false );
+public record CamperFacts( int? GraduationYear, DateTime? BirthDate, bool IsChild, bool IsLockedAsChild = false )
+{
+    /// <summary>The person as their record will be once checkout has saved a form's answers to it.</summary>
+    public CamperFacts With( AnsweredFacts answered ) =>
+        this with { GraduationYear = answered.GraduationYear ?? GraduationYear, BirthDate = answered.BirthDate ?? BirthDate };
+}
+
+/// <summary>
+/// What the answers on a registration form will change on the camper's record when checkout
+/// saves them, of the things that decide who may register (null = the form leaves it alone).
+/// </summary>
+/// <param name="BirthDate">The birthday the form gives.</param>
+/// <param name="GraduationYear">The graduation year of the grade the form gives.</param>
+public record AnsweredFacts( DateTime? BirthDate = null, int? GraduationYear = null );
 
 /// <summary>Why an option is judged on the day it is (<see cref="EligibilityService.JudgedOn"/>).</summary>
 public enum EligibilityBasis
@@ -99,13 +112,14 @@ public enum EligibilityProblem
 }
 
 /// <summary>Where a person stands for one option, on the day it is judged on.</summary>
-/// <param name="Band">Their band that day. For a child with no grade on file: the student bands the option is open to, as they are taken for one of its students.</param>
+/// <param name="Band">Their band that day. For a person whose grade is unknown: the student bands the option is open to, as they are taken for one of its students.</param>
 /// <param name="Grade">Their school grade that day (0 = Kindergarten, 12 for the class that has just graduated), if they are a student with a grade on file.</param>
 /// <param name="Age">Their age that day, when a birth date is on file.</param>
 /// <param name="IsGradeUnknown">
-/// A child with no grade on file. A student option takes them unchecked (the family picks the
-/// camp for the grade they are going into), so being eligible does not mean the option fits
-/// them: nothing may be chosen or suggested for them on the strength of it.
+/// A child with no grade on file, or a person of 18 or 19 with none for a student option for
+/// 18 and over. A student option takes them unchecked (the family picks the camp for the grade
+/// they are going into), so being eligible does not mean the option fits them: nothing may be
+/// chosen or suggested for them on the strength of it.
 /// </param>
 public record CamperStanding( GradeBand Band, int? Grade, int? Age, EligibilityProblem Problem, bool IsGradeUnknown = false )
 {

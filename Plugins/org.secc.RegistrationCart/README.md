@@ -427,7 +427,14 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   High School Camp; one who is 18 counts as an adult for an option only adults may take (an
   adult leader's). Child or adult goes by age that day when Rock has a birth date (under 18 is
   a child; Rock's "lock as child" wins), and by Rock's age classification only without one. An
-  adult with no grade on file is in the Adults band. **A child with no grade on file can be
+  adult with no grade on file is in the Adults band, with one exception: **a person with no
+  grade on file who is 18 or 19 on the day the option is judged on can be registered for a
+  student option whose name asks for 18 and over** (`STUDENT 18 AND OVER`, `18+`; not one that
+  is also ticked for Adults, which takes them as an adult anyway). That is a senior or new
+  graduate whose grade nobody entered; from 20 up a person with no grade is a parent and is
+  still refused (`EligibilityService.OldestStudentAgeWithoutGrade`), as is one with no birth
+  year on file whom Rock classifies an adult. Like a child with no grade, they are never
+  chosen or suggested by the page. **A child with no grade on file can be
   registered for any option open to students:** their band and the grades in a camp's name
   can't be checked, so only an age in the name holds them, and an option for Adults alone
   still refuses them (the registration form asks the grade they are going into). They count
@@ -474,6 +481,20 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   The server checks the answers too, when a line is added or changed and before checkout
   charges: required fields for where the camper is placed (fields with visibility rules are left
   to the browser, as in Rock), and email, middle name, phone and address against Rock's rules.
+  **The birthday and grade on the form must fit the option as well.** Checkout saves Rock's
+  Birthdate and Grade person fields to the camper's record, so the same eligibility check runs
+  a second time on the record as those answers will leave it (`RegistrationForms.AnsweredFacts`,
+  `GradeBands.Standing`), when the line is saved and again at checkout, before any payment.
+  The record as it stands and the record as answered must both pass: an answer can't let in a
+  camper their record keeps out, and can't leave a record the option would refuse. The refusal
+  names the camper, says what the form says and why that does not fit, and tells the family to
+  correct the form or choose the camp for their age and the grade they are going into; nothing
+  is saved to the person. Not checked: a locked field (the value on file is kept), a birthday
+  with no year (checkout does not save it), and **a grade asked as a registrant attribute**,
+  which is how the camp templates ask it. That answer stays on the registration and never
+  changes the person, and the cart can't tell which question is the grade question or which
+  school year it means, so only its own list of choices limits it. Rock's Grade person field
+  reads the grade picked as the grade the camper is in today, not the one they are going into.
   "Lock if values exist" fields with a value on file are shown disabled, and the value on file
   is what the cart keeps. Answers are stored on the cart line and written at checkout the way
   Rock writes them: registrant attributes with the registration; person fields (name excepted;

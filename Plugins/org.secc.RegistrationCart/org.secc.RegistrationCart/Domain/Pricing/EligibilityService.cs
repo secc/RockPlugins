@@ -47,6 +47,8 @@ public class EligibilityService
     /// to students: one ticked for adults alone (a camp's volunteers) is not for its campers.
     /// A child with no grade on file may take any option open to students: their band and grade
     /// can't be checked, so only its age limit holds them (<see cref="CamperStanding.IsGradeUnknown"/>).
+    /// So may a person of 18 or 19 with none, for a student option whose name asks for 18 and
+    /// over (<see cref="OldestStudentAgeWithoutGrade"/>).
     /// </summary>
     public CamperStanding Check( CamperFacts camper, OptionLimits option, GradeTransition transition )
     {
@@ -59,10 +61,17 @@ public class EligibilityService
         }
 
         var band = BandOn( camper, option.AsOf, transition );
+        var age = AgeOn( camper.BirthDate, option.AsOf );
 
         // A child with no grade on file is taken for a student of whatever student option the
-        // family picks, which also decides the extras they are offered.
-        var isGradeUnknown = camper.GraduationYear == null && band == GradeBand.None;
+        // family picks, which also decides the extras they are offered. So is a person with
+        // none who is just old enough to be an adult, for a student option for 18 and over:
+        // that is a student whose grade was never entered, where anyone older is a parent.
+        var isOlderStudentOption = ( option.Bands & GradeBand.All ) != 0 && ( option.Bands & GradeBand.Adults ) == 0
+            && option.MinAge >= AdultAge;
+        var isGradeUnknown = camper.GraduationYear == null
+            && ( band == GradeBand.None
+                || ( band == GradeBand.Adults && isOlderStudentOption && age <= OldestStudentAgeWithoutGrade ) );
         if ( isGradeUnknown )
         {
             band = option.Bands & GradeBand.All;
@@ -77,7 +86,6 @@ public class EligibilityService
             band = GradeBand.Adults;
         }
 
-        var age = AgeOn( camper.BirthDate, option.AsOf );
         int? grade = !isGradeUnknown && ( band & GradeBand.All ) != 0
             ? Math.Min( 12, 12 - ( camper.GraduationYear!.Value - transition.GraduationYearOn( option.AsOf ) ) )
             : null;
@@ -125,6 +133,14 @@ public class EligibilityService
 
     /// <summary>The age Rock counts as an adult.</summary>
     public const int AdultAge = 18;
+
+    /// <summary>
+    /// The oldest a person with no grade on file may be, on the day an option is judged on, to
+    /// be taken for one of its students when its name asks for 18 and over ("STUDENT 18 AND
+    /// OVER"). Seniors and the class that has just graduated are 18 or 19 at camp; without a
+    /// ceiling every parent with no grade on file could register as a student.
+    /// </summary>
+    public const int OldestStudentAgeWithoutGrade = 19;
 
     /// <summary>
     /// Whether a person is a child on a day. The birth date decides when there is one, because

@@ -249,6 +249,20 @@ namespace org.secc.RegistrationCart.Services
                     continue;
                 }
 
+                // And by the birthday and grade on their form, which are saved to their record
+                // once the registration is paid for.
+                var answers = RegistrationForms.FromJson( line.FieldValuesJson );
+                if ( person != null )
+                {
+                    var answered = forms.AnsweredFacts( instance.RegistrationTemplate, person, answers );
+                    var answeredStanding = GradeBands.Standing( person, limits[instance.Id], answered );
+                    if ( !answeredStanding.IsEligible )
+                    {
+                        problems.Add( new CheckoutProblem( $"{GradeBands.AnswerRefusal( person, instance.Name, limits[instance.Id], answeredStanding, answered )} Please edit the registration. {GradeBands.AnswerRefusalAdvice}", new[] { line.Id } ) );
+                        continue;
+                    }
+                }
+
                 // Their band that day also decides their extras, as when the line was added.
                 foreach ( var addOn in line.AddOns.Where( a => standing != null && offeredFeeItemIds.Contains( a.RegistrationTemplateFeeItemId ) ) )
                 {
@@ -274,7 +288,6 @@ namespace org.secc.RegistrationCart.Services
                     continue;
                 }
 
-                var answers = RegistrationForms.FromJson( line.FieldValuesJson );
                 var answerProblems = forms.CheckAnswers( instance.RegistrationTemplate, person, catalog.GetLinkedGroupId( instance.Id ), answers, line.IsWaitList );
                 if ( answerProblems.Any() )
                 {

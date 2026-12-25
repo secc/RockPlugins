@@ -456,6 +456,16 @@ namespace org.secc.RegistrationCart.Services
             var forms = new RegistrationForms( _rockContext );
             var groupId = catalog.GetLinkedGroupId( option.Instance.Id );
             var answers = forms.Normalize( template.Template, registrantPerson, groupId, RegistrationForms.TemplateAnswers( template.Template, fieldValues ) );
+
+            // Checkout saves the birthday and grade on the form to the camper's record, so the
+            // camper has to fit the option by those as well: the same check, before any payment.
+            var answered = forms.AnsweredFacts( template.Template, registrantPerson, answers );
+            var answeredStanding = GradeBands.Standing( registrantPerson, option.Limits, answered );
+            if ( !answeredStanding.IsEligible )
+            {
+                return Refuse( result, $"{GradeBands.AnswerRefusal( registrantPerson, option.Instance.Name, option.Limits, answeredStanding, answered )} {GradeBands.AnswerRefusalAdvice}" );
+            }
+
             var addOns = new List<CartLineItemAddOn>();
             var requested = new HashSet<int>( feeItemIds ?? Enumerable.Empty<int>() );
 
