@@ -392,7 +392,7 @@ namespace org.secc.RegistrationCart.Services
                 // are read now, so a minimum staff raised since the page loaded is honoured.
                 var payments = new CartPayments( _rockContext ).Lines( cart, priced );
                 amount = amountToPay.HasValue ? PaymentRules.Cents( amountToPay.Value ) : priced.Total;
-                if ( !PaymentRules.IsAllowed( amount, payments ) )
+                if ( !PaymentRules.IsAllowed( amount, payments, priced.Total ) )
                 {
                     result.CartChanged = true;
                     var minimumDue = PaymentRules.MinimumDue( payments );

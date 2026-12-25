@@ -98,6 +98,21 @@ public class PaymentRulesTests
     }
 
     [Fact]
+    public void Amount_over_the_total_the_family_was_shown_is_refused()
+    {
+        // A line that nets below zero takes 20 off the total the page shows (80), but owes nothing here.
+        var lines = new[] { new LinePayment(1, 100m, 25m, null), new LinePayment(2, -20m, null, null) };
+
+        Assert.Equal(100m, PaymentRules.Total(lines));
+        Assert.True(PaymentRules.IsAllowed(100m, lines));
+        Assert.False(PaymentRules.IsAllowed(100m, lines, 80m));
+        Assert.False(PaymentRules.IsAllowed(80.01m, lines, 80m));
+        Assert.True(PaymentRules.IsAllowed(80m, lines, 80m));
+        Assert.True(PaymentRules.IsAllowed(25m, lines, 80m));
+        Assert.False(PaymentRules.IsAllowed(24.99m, lines, 80m));
+    }
+
+    [Fact]
     public void Free_cart_is_paid_with_nothing()
     {
         var lines = new[] { new LinePayment(1, 0m, 100m, 100m) };
@@ -154,11 +169,18 @@ public class PaymentRulesTests
     {
         var lines = new[] { new LinePayment(8, 200m, 50m, 50m), new LinePayment(7, 200m, 50m, 50m), new LinePayment(9, 200m, 50m, 50m) };
 
-        var paid = PaymentRules.Allocate(150.02m, lines);
+        // One cent over: only the line added first (the lowest id, not the first in the list) gets it.
+        var one = PaymentRules.Allocate(150.01m, lines);
 
-        Assert.Equal(50.01m, paid[7]);
-        Assert.Equal(50.01m, paid[8]);
-        Assert.Equal(50m, paid[9]);
+        Assert.Equal(50.01m, one[7]);
+        Assert.Equal(50m, one[8]);
+        Assert.Equal(50m, one[9]);
+
+        var two = PaymentRules.Allocate(150.02m, lines);
+
+        Assert.Equal(50.01m, two[7]);
+        Assert.Equal(50.01m, two[8]);
+        Assert.Equal(50m, two[9]);
     }
 
     [Theory]

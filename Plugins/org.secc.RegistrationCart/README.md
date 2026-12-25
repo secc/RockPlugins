@@ -310,7 +310,7 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   checkout leaves the cart; what a gateway's answer means; unconfirmed checkouts and when one
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
   them; fee item limits), `PaymentRulesTests` (deposits: each line's minimum and default,
-  the cart's minimum, which amounts are allowed, and the split across lines adding up to the
+  the cart's minimum, which amounts are allowed (never more than the total shown), and the split across lines adding up to the
   charge with the extra shared evenly, changed splits, and nothing charged only when nothing
   is owed), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
@@ -337,7 +337,7 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
-- **Deposits (2026-12-24, ROCK-9578):** 203 unit tests, and a browser run on a private copy of
+- **Deposits (2026-12-24, ROCK-9578):** 204 unit tests, and a browser run on a private copy of
   a local Rock 1.16.12 site and database with the Test Gateway: a two-line cart with a 50%
   code and a discountable extra (deposit, in full and another amount; an amount under the
   minimum refused; the split per line), the loading indicator from the press to the answer
@@ -463,7 +463,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   was changed in Rock after checkout, or when the code's *Maximum Registrants* is 0 (nothing
   is taken off on either page, but Rock then saves the code's value on the registration,
   which lowers the total it shows afterward). Rock does the same to registrations made on its
-  own page. Staff can correct the discount on the registration in Rock.
+  own page. It prices extras the same way, from the template's price now and not the price
+  the cart charged, so an extra whose price was changed in Rock after checkout changes the
+  balance. Staff can correct the discount or the extra on the registration in Rock.
 - **Fee item limits:** Rock's fee item *Maximum Usage* (per instance) is enforced: sold-out items
   show "(none remaining)", can't be added, and a required fee whose items are all sold out stops
   being required, as in Rock.
@@ -562,4 +564,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25

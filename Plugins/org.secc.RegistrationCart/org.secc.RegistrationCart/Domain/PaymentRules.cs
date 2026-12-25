@@ -86,11 +86,18 @@ public static class PaymentRules
     /// Whether <paramref name="amount"/> may be paid now: no less than the cart's minimum and no
     /// more than its total. Compared in cents, as the amount comes from the browser.
     /// </summary>
-    public static bool IsAllowed(decimal amount, IEnumerable<LinePayment> lines)
+    /// <param name="shownTotal">The cart total the family is shown, when it is known. A line that
+    /// nets below zero (a negative extra larger than its price) lowers that total but owes
+    /// nothing here, so the lines can add up to more: the charge is never more than was shown.</param>
+    public static bool IsAllowed(decimal amount, IEnumerable<LinePayment> lines, decimal? shownTotal = null)
     {
         var list = lines.ToList();
         var cents = Cents(amount);
-        return cents >= MinimumDue(list) && cents <= Total(list);
+        var most = Total(list);
+        if (shownTotal.HasValue)
+            most = Math.Min(most, Cents(shownTotal.Value));
+
+        return cents >= MinimumDue(list) && cents <= most;
     }
 
     /// <summary>
