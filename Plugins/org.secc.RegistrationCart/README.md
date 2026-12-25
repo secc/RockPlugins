@@ -382,20 +382,22 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   from a camp part such as `3RD-5TH` or `K-2ND`.
 - **Who can register:** an instance is for the bands ticked on the settings page, and its
   template's name can narrow that: an age (`UNDER 18`, `18 AND OVER`) and, for campers, the
-  camp's grades (`3RD-5TH`; leaders and ops teams are not held to them). All of it is judged on
+  camp's grades (`3RD-5TH`; leaders and ops teams are not held to them, nor is an option ticked
+  for Adults alone). All of it is judged on
   **the day the instance's event starts** (the dates on the settings page, else its linked
   calendar event; today when it has none or has already started), because camps go by the grade
   a child is going into: a 2nd grader in December is a 3rd grader at a July camp. Rock's Grade
   Transition Date decides when the school year turns. The class graduating in the event's
   calendar year still counts as High School until that year ends, so new graduates can go to
-  High School Camp. Child or adult goes by age that day when Rock has a birth date (under 18 is
+  High School Camp; one who is 18 counts as an adult for an option only adults may take (an
+  adult leader's). Child or adult goes by age that day when Rock has a birth date (under 18 is
   a child; Rock's "lock as child" wins), and by Rock's age classification only without one. An
   adult with no grade on file is in the Adults band; a child with none is in no band and can't
   be registered until the office adds their grade. An age limit can't be checked without a
   birth date, so it lets the person through. The server decides (`EligibilityService.Check`,
   `GradeBands.Standing`): the pages show only what it sent, adding or changing a line checks
   again, and so does checkout (a camper who no longer fits is a problem on the cart until the
-  line is removed). Ticking **Adults** next to a student band lets any adult in the family
+  line is removed, and an extra their band no longer allows until the line is edited). Ticking **Adults** next to a student band lets any adult in the family
   register, a parent included, so the settings page warns about it; a `STUDENT 18 AND OVER`
   option needs only High School.
 - **Seats go to whoever pays first:** open carts hold no seats; the catalog's "spots

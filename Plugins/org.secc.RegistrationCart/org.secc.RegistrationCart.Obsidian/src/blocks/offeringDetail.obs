@@ -556,7 +556,7 @@
             request: {
                 personAliasId: selectedPerson.value.personAliasId,
                 registrationInstanceId: selectedVariant.value.id,
-                feeItemIds: Object.values(selections.value).flat(),
+                feeItemIds: chosenItems.value.map(i => i.id),
                 fieldValues: fieldValues.value,
                 discountCode: typedDiscountCode.value
             }
@@ -669,7 +669,7 @@
                     lineItemId: editLine.lineItemId,
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,
@@ -712,7 +712,7 @@
                 request: {
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,

@@ -215,6 +215,10 @@ namespace org.secc.RegistrationCart.Services
             var personAliasService = new PersonAliasService( _rockContext );
             var camperOptions = new HashSet<string>();
             var limits = catalog.GetLimits( instances.Values );
+            var feeItemBands = new FeeItemSettingService( _rockContext ).Queryable().AsNoTracking()
+                .Where( s => feeItemIds.Contains( s.RegistrationTemplateFeeItemId ) )
+                .ToList()
+                .ToDictionary( s => s.RegistrationTemplateFeeItemId, s => s.EligibleGradeBands );
 
             // Who the payer may register now (themselves and their family), as when a line is
             // added: a camper who has left the family since can't be registered by them.
@@ -243,6 +247,16 @@ namespace org.secc.RegistrationCart.Services
                 {
                     problems.Add( new CheckoutProblem( $"{GradeBands.Refusal( person, instance.Name, limits[instance.Id], standing )} Please remove the registration.", new[] { line.Id } ) );
                     continue;
+                }
+
+                // Their band that day also decides their extras, as when the line was added.
+                foreach ( var addOn in line.AddOns.Where( a => standing != null && offeredFeeItemIds.Contains( a.RegistrationTemplateFeeItemId ) ) )
+                {
+                    var bands = feeItemBands.TryGetValue( addOn.RegistrationTemplateFeeItemId, out var set ) ? set : CartSettings.DefaultGradeBands;
+                    if ( ( bands & standing.Band ) == 0 )
+                    {
+                        problems.Add( new CheckoutProblem( $"\"{addOn.SnapshotName}\" is not available for {line.CartRegistrant.DisplayName}. Please edit the registration.", new[] { line.Id } ) );
+                    }
                 }
 
                 var duplicate = person != null ? CartManager.DuplicateRegistration( _rockContext, person.Id, instance.Id, instance.Name, line.CartRegistrant.DisplayName, cart.Id ) : null;

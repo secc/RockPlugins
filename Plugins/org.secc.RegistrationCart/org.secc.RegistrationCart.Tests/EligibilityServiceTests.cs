@@ -231,6 +231,59 @@ public class EligibilityServiceTests
     }
 
     [Fact]
+    public void Check_does_not_hold_an_adults_only_option_to_the_camps_grades()
+    {
+        // A grade-range camp's volunteers, under a role name that doesn't say "leader": ticked
+        // for adults alone, so it is not for the camp's campers.
+        var volunteers = new OptionLimits( GradeBand.Adults, Camp, MinGrade: 3, MaxGrade: 5 );
+
+        Assert.True( _svc.Check( Parent, volunteers, June1 ).IsEligible );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( Student( 2036 ), volunteers, June1 ).Problem );
+    }
+
+    [Fact]
+    public void Check_takes_a_new_graduate_who_is_18_as_an_adult_where_only_adults_may_register()
+    {
+        var adultLeaders = new OptionLimits( GradeBand.Adults, Camp, MinAge: 18 );
+        var highSchoolCamp = new OptionLimits( GradeBand.HighSchool, Camp );
+        var both = new OptionLimits( GradeBand.HighSchool | GradeBand.Adults, Camp );
+        var graduate18 = Student( 2027, new DateTime( 2009, 3, 1 ) );
+        var graduate17 = Student( 2027, new DateTime( 2009, 9, 1 ) );
+
+        // Graduated in May, camp in July: an adult for the leaders' option...
+        var leading = _svc.Check( graduate18, adultLeaders, June1 );
+        Assert.True( leading.IsEligible );
+        Assert.Equal( GradeBand.Adults, leading.Band );
+
+        // ...and still High School wherever High School may register.
+        Assert.Equal( GradeBand.HighSchool, _svc.Check( graduate18, highSchoolCamp, June1 ).Band );
+        Assert.Equal( GradeBand.HighSchool, _svc.Check( graduate18, both, June1 ).Band );
+        Assert.Equal( GradeBand.HighSchool, _svc.Check( graduate18, new OptionLimits( GradeBand.Elementary, Camp ), June1 ).Band );
+
+        // A graduate who is still 17 is not an adult, and neither is a senior before the
+        // class graduates.
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( graduate17, adultLeaders, June1 ).Problem );
+        var beforeGraduation = new OptionLimits( GradeBand.Adults, new DateTime( 2027, 5, 1 ) );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( graduate18, beforeGraduation, June1 ).Problem );
+    }
+
+    [Fact]
+    public void Check_says_no_grade_on_file_only_when_there_is_none()
+    {
+        var kidsCamp = new OptionLimits( GradeBand.Elementary, Camp );
+
+        // Not in school yet at camp (kindergarten starts the year after).
+        var preschooler = Student( 2041, new DateTime( 2022, 9, 1 ) );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( preschooler, kidsCamp, June1 ).Problem );
+
+        // Graduated early, in an earlier year, and still 17.
+        var earlyGraduate = Student( 2026, new DateTime( 2009, 9, 1 ) );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( earlyGraduate, new OptionLimits( GradeBand.HighSchool, Camp ), June1 ).Problem );
+
+        Assert.Equal( EligibilityProblem.NoGrade, _svc.Check( new CamperFacts( null, new DateTime( 2018, 1, 1 ), IsChild: true ), kidsCamp, June1 ).Problem );
+    }
+
+    [Fact]
     public void Check_splits_high_school_students_by_their_age_at_camp()
     {
         var under18 = new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 );

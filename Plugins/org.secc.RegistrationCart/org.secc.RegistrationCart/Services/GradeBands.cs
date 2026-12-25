@@ -79,7 +79,9 @@ namespace org.secc.RegistrationCart.Services
                 case EligibilityProblem.TooOld:
                     return $"{person.FullName} {( isLater ? "will be" : "is" )} {standing.Age}{when}. {optionName} is for ages {option.MaxAge} and under.";
                 default:
-                    return $"{person.FullName} ({Friendly( standing.Band )}{( ( standing.Band & GradeBand.All ) != 0 ? when : "" )}) is not eligible for {optionName}.";
+                    return standing.Band == GradeBand.None
+                        ? $"{person.FullName} is not eligible for {optionName}."
+                        : $"{person.FullName} ({Friendly( standing.Band )}{( ( standing.Band & GradeBand.All ) != 0 ? when : "" )}) is not eligible for {optionName}.";
             }
         }
 

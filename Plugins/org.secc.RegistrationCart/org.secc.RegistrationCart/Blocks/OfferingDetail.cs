@@ -412,7 +412,8 @@ namespace org.secc.RegistrationCart.Blocks
         /// <summary>
         /// The family, each with the offering's options they may register for. That is decided
         /// here (and again when a line is added), for the day each option starts; the page only
-        /// shows the answer.
+        /// shows the answer. Someone none of its options take is told why when the reason is the
+        /// same for all of them.
         /// </summary>
         private List<RegistrantOptionBag> BuildPeople( CartManager manager, Model.Cart cart, CatalogService.CatalogTemplate offering )
         {
@@ -443,8 +444,8 @@ namespace org.secc.RegistrationCart.Blocks
                         IsSelf = p.Id == self?.Id,
                         IsInCart = inCart.Contains( p.Id ),
                         EligibleInstanceBands = eligible.ToDictionary( s => s.Option.Instance.Id, s => ( int ) s.Standing.Band ),
-                        NotEligibleText = eligible.Any() || !standings.Any() ? null
-                            : GradeBands.Refusal( p, standings[0].Option.Instance.Name, standings[0].Option.Limits, standings[0].Standing )
+                        NotEligibleText = eligible.Any() || standings.Select( s => s.Standing ).Distinct().Count() != 1 ? null
+                            : GradeBands.Refusal( p, offering.Template.Name, standings[0].Option.Limits, standings[0].Standing )
                     };
                 } )
                 .ToList();
