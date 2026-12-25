@@ -170,7 +170,12 @@ namespace org.secc.RegistrationCart.Services
         /// <summary>The cart of the person viewing, so spots remaining are what's left for their next camper.</summary>
         public Model.Cart ViewerCart { get; set; }
 
-        /// <summary>Templates with at least one open, visible instance — what shoppers see.</summary>
+        /// <summary>
+        /// Templates with at least one open, visible instance — what shoppers see — each with
+        /// all its fees and fee items. That makes it by far the largest read here, and no page
+        /// calls it now: a page that lists the catalog uses <see cref="GetCatalogSummary"/>, and
+        /// one that needs a template's fees uses <see cref="GetTemplate"/>.
+        /// </summary>
         public List<CatalogTemplate> GetCatalog()
         {
             return Build( includeClosed: false, includeHidden: false, templateId: null );
@@ -192,17 +197,7 @@ namespace org.secc.RegistrationCart.Services
         {
             var now = RockDateTime.Now;
             var rows = InCatalogOrder( OpenInstances( new RegistrationInstanceService( _rockContext ).Queryable().AsNoTracking(), includeClosed: false, includeHidden: false, templateId: null, now: now ) )
-                .Select( i => new SummaryRow
-                {
-                    Instance = i,
-                    TemplateName = i.RegistrationTemplate.Name,
-                    TemplateDescription = i.RegistrationTemplate.Description,
-                    CategoryId = i.RegistrationTemplate.CategoryId,
-                    CategoryName = i.RegistrationTemplate.Category.Name,
-                    Cost = i.RegistrationTemplate.Cost,
-                    SetCostOnInstance = i.RegistrationTemplate.SetCostOnInstance,
-                    WaitListEnabled = i.RegistrationTemplate.WaitListEnabled
-                } )
+                .Select( ToSummaryRow )
                 .ToList();
             if ( !rows.Any() )
             {
@@ -223,6 +218,24 @@ namespace org.secc.RegistrationCart.Services
                 CampusName = CampusName
             } );
         }
+
+        /// <summary>
+        /// What <see cref="GetCatalogSummary"/> reads of an instance: the instance, and the
+        /// columns of its template that a page listing the catalog shows. A column left out here
+        /// is blank on the template's stand-in (<see cref="Summary"/>). A template with no
+        /// category reads a null category name.
+        /// </summary>
+        internal static readonly System.Linq.Expressions.Expression<Func<RegistrationInstance, SummaryRow>> ToSummaryRow = i => new SummaryRow
+        {
+            Instance = i,
+            TemplateName = i.RegistrationTemplate.Name,
+            TemplateDescription = i.RegistrationTemplate.Description,
+            CategoryId = i.RegistrationTemplate.CategoryId,
+            CategoryName = i.RegistrationTemplate.Category.Name,
+            Cost = i.RegistrationTemplate.Cost,
+            SetCostOnInstance = i.RegistrationTemplate.SetCostOnInstance,
+            WaitListEnabled = i.RegistrationTemplate.WaitListEnabled
+        };
 
         /// <summary>
         /// The catalog those rows make, shaped and arranged as the full catalog is

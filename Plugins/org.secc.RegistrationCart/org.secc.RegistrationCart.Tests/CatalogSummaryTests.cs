@@ -30,9 +30,11 @@ namespace org.secc.RegistrationCart.Tests;
 /// catalog does with the records it read and through what the lighter read does with its rows,
 /// and hold the two to everything the page shows: the same templates and instances in the same
 /// order, with the same price, dates, campus, image and seats. The rules both share (price,
-/// event dates, image) are checked on their own. The database reads themselves are not run
-/// here, and every template and instance has a settings row (the defaults for a missing one
-/// come from Rock's settings).
+/// event dates, image) are checked on their own. The lighter read's rows are made here by its
+/// own choice of columns (<see cref="CatalogService.ToSummaryRow"/>), run in memory over the
+/// records. The SQL itself is not run here: not which instances are open, nor the order the
+/// database gives them. Every template and instance has a settings row (the defaults for a
+/// missing one come from Rock's settings).
 /// </summary>
 public class CatalogSummaryTests
 {
@@ -111,6 +113,18 @@ public class CatalogSummaryTests
         CampusName = id => id == 1 ? "Blankenbaker" : id == 6 ? "La Grange" : null!
     };
 
+    private static RegistrationTemplate TemplateRecord( Tpl t ) => new RegistrationTemplate
+    {
+        Id = t.Id,
+        Name = t.Name,
+        Description = t.Description,
+        CategoryId = t.CategoryId,
+        Category = t.Category == null ? null : new Category { Id = t.CategoryId!.Value, Name = t.Category },
+        Cost = t.Cost,
+        SetCostOnInstance = t.CostOnInstance,
+        WaitListEnabled = t.WaitList
+    };
+
     /// <summary>
     /// What the catalog makes of the season before its fees: each template record with its
     /// instances, as its read loads them. Not arranged yet.
@@ -120,44 +134,30 @@ public class CatalogSummaryTests
         var lookups = Lookups( viewerCart );
         return Templates.Select( t =>
         {
-            var template = new RegistrationTemplate
-            {
-                Id = t.Id,
-                Name = t.Name,
-                Description = t.Description,
-                CategoryId = t.CategoryId,
-                Category = t.Category == null ? null : new Category { Id = t.CategoryId!.Value, Name = t.Category },
-                Cost = t.Cost,
-                SetCostOnInstance = t.CostOnInstance,
-                WaitListEnabled = t.WaitList
-            };
+            var template = TemplateRecord( t );
             return CatalogService.ShownTemplate( template, Instances.Where( i => i.TemplateId == t.Id ).Select( i => Record( i, template ) ).ToList(), SettingOf( t ), lookups );
         } ).ToList();
     }
 
+    /// <summary>The lighter read's own choice of columns, run in memory.</summary>
+    private static readonly Func<RegistrationInstance, CatalogService.SummaryRow> ReadRow = CatalogService.ToSummaryRow.Compile();
+
     /// <summary>
-    /// What the lighter read makes of the season: each instance with a few columns of its
-    /// template beside it, and no template record.
+    /// The rows the lighter read gets for the season: each instance with the columns it reads
+    /// of its template. A template without a category is given an empty one to read the name
+    /// from, as the database gives a null name where memory would stop.
     /// </summary>
+    private static List<CatalogService.SummaryRow> Rows() =>
+        Instances.Select( i =>
+        {
+            var template = TemplateRecord( Templates.Single( t => t.Id == i.TemplateId ) );
+            template.Category = template.Category ?? new Category();
+            return ReadRow( Record( i, template ) );
+        } ).ToList();
+
+    /// <summary>What the lighter read makes of the season.</summary>
     private static List<CatalogService.CatalogTemplate> Light( Cart? viewerCart = null ) =>
-        CatalogService.Summary(
-            Instances.Select( i =>
-            {
-                var t = Templates.Single( x => x.Id == i.TemplateId );
-                return new CatalogService.SummaryRow
-                {
-                    Instance = Record( i, null ),
-                    TemplateName = t.Name,
-                    TemplateDescription = t.Description,
-                    CategoryId = t.CategoryId,
-                    CategoryName = t.Category,
-                    Cost = t.Cost,
-                    SetCostOnInstance = t.CostOnInstance,
-                    WaitListEnabled = t.WaitList
-                };
-            } ),
-            Templates.ToDictionary( t => t.Id, SettingOf ),
-            Lookups( viewerCart ) );
+        CatalogService.Summary( Rows(), Templates.ToDictionary( t => t.Id, SettingOf ), Lookups( viewerCart ) );
 
     /// <summary>Everything the camps page reads from a catalog, a line for each template and instance.</summary>
     private static List<string> Shown( IEnumerable<CatalogService.CatalogTemplate> catalog )
