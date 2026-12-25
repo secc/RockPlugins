@@ -84,7 +84,7 @@ namespace org.secc.RegistrationCart.Services
             public int Order => Setting?.Order ?? 0;
 
             private OptionLimits _limits;
-            /// <summary>Who the instance is for, judged on the day its event starts (<see cref="CatalogService.Limits"/>).</summary>
+            /// <summary>Who the instance is for, and the day that is judged on (<see cref="CatalogService.Limits"/>).</summary>
             public OptionLimits Limits => _limits ??= CatalogService.Limits( Instance, Bands, EventStart );
         }
 
@@ -156,13 +156,16 @@ namespace org.secc.RegistrationCart.Services
 
         /// <summary>
         /// Who an instance is for: the bands staff ticked, the age and grade limits its names give
-        /// (<see cref="CampNames"/>), and the day all of that is judged on, which is the day its
-        /// event starts (today when it has no dates yet, or has already started).
+        /// (<see cref="CampNames"/>), and the day all of that is judged on: the day its event
+        /// starts, or with no event date the start of the school year after its registration
+        /// opens (<see cref="EligibilityService.JudgedOn"/>).
         /// </summary>
         public static OptionLimits Limits( RegistrationInstance instance, GradeBand bands, DateTime? eventStart )
         {
             var name = CampNames.Parse( instance.RegistrationTemplate?.Name, instance.Name, Array.Empty<CampusName>() );
-            return new OptionLimits( bands, EligibilityService.EligibilityDate( RockDateTime.Today, eventStart ), name?.MinAge, name?.MaxAge, name?.MinGrade, name?.MaxGrade );
+            // Registration opens on the instance's start date; one with none is open from the day it was made.
+            var judged = EligibilityService.JudgedOn( RockDateTime.Today, eventStart, instance.StartDateTime ?? instance.CreatedDateTime, GradeBands.Transition() );
+            return new OptionLimits( bands, judged.Date, name?.MinAge, name?.MaxAge, name?.MinGrade, name?.MaxGrade, judged.Basis );
         }
 
         /// <summary>

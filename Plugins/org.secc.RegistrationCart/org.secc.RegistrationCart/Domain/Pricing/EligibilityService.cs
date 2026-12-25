@@ -39,8 +39,8 @@ public class EligibilityService
         && (addOn.EligibleGradeBands & registrantBand) != 0;
 
     /// <summary>
-    /// Whether a person may register for an option, judged on the day it starts rather than
-    /// today: camps are for the grade a camper is going into, and an age limit ("UNDER 18") is
+    /// Whether a person may register for an option, judged on the option's day
+    /// (<see cref="JudgedOn"/>) rather than today: camps are for the grade a camper is going into, and an age limit ("UNDER 18") is
     /// about how old they are at camp. They must be in a band the option is open to, in a grade
     /// its name gives (when it gives any), and of an age its name gives. An age limit only
     /// counts when a birth date is on file, and a grade range only for an option that is open
@@ -148,22 +148,58 @@ public class EligibilityService
     }
 
     /// <summary>
-    /// The day an option's eligibility is judged on: the day it starts, or today when that is
-    /// unknown or already past (nobody is younger at camp than they are now).
+    /// The day an option's eligibility is judged on. With an event start date, that day (today
+    /// once it has started: nobody is younger at camp than they are now). With none, the first
+    /// day of the school year that follows the day its registration opens, because families
+    /// register in the grade a child is leaving for the camp of the grade they are going into;
+    /// today once that day has passed, and from today when no opening day is known either.
+    /// Ages are judged on the same day.
     /// </summary>
-    public static DateTime EligibilityDate( DateTime today, DateTime? eventStart ) =>
-        eventStart.HasValue && eventStart.Value.Date > today.Date ? eventStart.Value.Date : today.Date;
+    /// <param name="registrationOpens">The day the option's registration opens; only used without an event start date.</param>
+    public static EligibilityDay JudgedOn( DateTime today, DateTime? eventStart, DateTime? registrationOpens, GradeTransition transition )
+    {
+        var day = eventStart?.Date ?? transition.NextSchoolYearStart( ( registrationOpens ?? today ).Date );
+        return day > today.Date
+            ? new EligibilityDay( day, eventStart.HasValue ? EligibilityBasis.EventStart : EligibilityBasis.SchoolYear )
+            : new EligibilityDay( today.Date, EligibilityBasis.Today );
+    }
 
     /// <summary>
-    /// Whether an option is missing the date its eligibility hangs on. With no event start date
-    /// it is judged as of today (<see cref="EligibilityDate"/>), which is wrong wherever the day
-    /// matters: an option open to students (they move up a grade before a summer camp, so the
-    /// child a camp is for is refused and the one who has outgrown it is let in), or one whose
-    /// name gives an age. An option for adults with no age in its name reads the same any day.
+    /// Whether who may register for an option depends on the day it is judged on: it is open
+    /// to students (they move up a grade and come of age), or its name gives an age. An option
+    /// for adults with no age in its name reads the same any day.
     /// </summary>
-    public static bool NeedsEventDate( OptionLimits option, DateTime? eventStart ) =>
-        eventStart == null
-        && ( ( option.Bands & GradeBand.All ) != 0 || option.MinAge.HasValue || option.MaxAge.HasValue );
+    public static bool DependsOnDay( OptionLimits option ) =>
+        ( option.Bands & GradeBand.All ) != 0 || option.MinAge.HasValue || option.MaxAge.HasValue;
+
+    /// <summary>
+    /// For staff: the day an option is judged on and why, or null when the day makes no
+    /// difference to it (<see cref="DependsOnDay"/>).
+    /// </summary>
+    /// <param name="hasEventDate">The option has an event start date (the cart setting or a linked calendar event).</param>
+    public static string? DescribeDay(OptionLimits option, bool hasEventDate )
+    {
+        if ( !DependsOnDay( option ) )
+        {
+            return null;
+        }
+
+        var hasAgeLimit = option.MinAge.HasValue || option.MaxAge.HasValue;
+        var what = ( option.Bands & GradeBand.All ) != 0 ? "Grades and ages" : "Ages";
+        var day = option.AsOf.ToString( "MMM d, yyyy" );
+        switch ( option.Basis )
+        {
+            case EligibilityBasis.EventStart:
+                return $"{what} judged as of {day}, the day it starts.";
+            case EligibilityBasis.SchoolYear:
+                return $"{what} judged as of {day}: the start of the school year after registration opens. For an event held before then, enter its start date."
+                    + ( hasAgeLimit ? " The age in its name is checked on that day too, not the day the event starts." : "" );
+            default:
+                return hasEventDate
+                    ? $"{what} judged as of today: the event has started."
+                    : $"{what} judged as of today: it has no event date, and the school year after its registration opened has begun.";
+        }
+    }
 
     /// <summary>The variants of an offering a registrant may register for.</summary>
     public IEnumerable<OfferingVariant> EligibleVariants(Offering offering, GradeBand registrantBand) =>

@@ -30,8 +30,20 @@ public record GradeTransition( int Month, int Day )
     /// </summary>
     public int GraduationYearOn( DateTime date )
     {
-        var transition = new DateTime( date.Year, Month, Math.Min( Day, DateTime.DaysInMonth( date.Year, Month ) ) );
-        return transition < date.Date ? date.Year + 1 : date.Year;
+        return In( date.Year ) < date.Date ? date.Year + 1 : date.Year;
+    }
+
+    /// <summary>The transition date in a year.</summary>
+    public DateTime In( int year ) => new DateTime( year, Month, Math.Min( Day, DateTime.DaysInMonth( year, Month ) ) );
+
+    /// <summary>
+    /// The first day of the school year that follows <paramref name="date"/>: the day after the
+    /// first transition date on or after it.
+    /// </summary>
+    public DateTime NextSchoolYearStart( DateTime date )
+    {
+        var transition = In( date.Year );
+        return ( transition < date.Date ? In( date.Year + 1 ) : transition ).AddDays( 1 );
     }
 }
 
@@ -41,14 +53,29 @@ public record GradeTransition( int Month, int Day )
 /// <param name="IsLockedAsChild">Rock's "lock as child" flag: staff keep this person a child whatever their age.</param>
 public record CamperFacts( int? GraduationYear, DateTime? BirthDate, bool IsChild, bool IsLockedAsChild = false );
 
+/// <summary>Why an option is judged on the day it is (<see cref="EligibilityService.JudgedOn"/>).</summary>
+public enum EligibilityBasis
+{
+    /// <summary>The day its event starts.</summary>
+    EventStart = 0,
+    /// <summary>Today: its event has started, or it has no event date and the school year after its registration opened has begun.</summary>
+    Today = 1,
+    /// <summary>No event date: the first day of the school year that follows the day its registration opens.</summary>
+    SchoolYear = 2
+}
+
+/// <summary>The day an option is judged on, and why that day.</summary>
+public record EligibilityDay( DateTime Date, EligibilityBasis Basis );
+
 /// <summary>Who an option is for, and the day that is judged on.</summary>
 /// <param name="Bands">The bands staff ticked on the cart's settings page.</param>
-/// <param name="AsOf">The day the option starts (today when that is unknown or already past).</param>
+/// <param name="AsOf">The day the option is judged on (<see cref="EligibilityService.JudgedOn"/>).</param>
 /// <param name="MinAge">Youngest age the option's name gives ("18 AND OVER"), if any.</param>
 /// <param name="MaxAge">Oldest age the option's name gives ("UNDER 18"), if any.</param>
 /// <param name="MinGrade">Lowest grade the option's name gives ("3RD-5TH"; 0 = Kindergarten), if any.</param>
 /// <param name="MaxGrade">Highest grade the option's name gives, if any.</param>
-public record OptionLimits( GradeBand Bands, DateTime AsOf, int? MinAge = null, int? MaxAge = null, int? MinGrade = null, int? MaxGrade = null );
+/// <param name="Basis">Why <paramref name="AsOf"/> is the day it is. Only the wording goes by it.</param>
+public record OptionLimits( GradeBand Bands, DateTime AsOf, int? MinAge = null, int? MaxAge = null, int? MinGrade = null, int? MaxGrade = null, EligibilityBasis Basis = EligibilityBasis.EventStart );
 
 /// <summary>Why a person may not register for an option.</summary>
 public enum EligibilityProblem
@@ -64,7 +91,7 @@ public enum EligibilityProblem
     TooOld = 6
 }
 
-/// <summary>Where a person stands for one option, on the day it starts.</summary>
+/// <summary>Where a person stands for one option, on the day it is judged on.</summary>
 /// <param name="Band">Their band that day.</param>
 /// <param name="Grade">Their school grade that day (0 = Kindergarten, 12 for the class that has just graduated), if they are a student.</param>
 /// <param name="Age">Their age that day, when a birth date is on file.</param>

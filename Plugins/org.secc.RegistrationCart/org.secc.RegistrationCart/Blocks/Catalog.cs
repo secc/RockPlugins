@@ -231,7 +231,7 @@ namespace org.secc.RegistrationCart.Blocks
                             Registrations = registered.TryGetValue( p.Id, out var list ) ? list : new List<CampRegistrationBag>(),
                             InCartInstanceIds = inCart?.Where( l => l.PersonAliasId == p.PrimaryAliasId.Value ).Select( l => l.RegistrationInstanceId ).Distinct().ToList() ?? new List<int>(),
                             // Who each option is for is decided here (and again when a line is
-                            // added), on the day it starts; the page only shows the answer.
+                            // added), for the day it is judged on; the page only shows the answer.
                             EligibleInstanceIds = options.Where( i => GradeBands.Standing( p, i.Limits ).IsEligible ).Select( i => i.Instance.Id ).ToList()
                         };
                     } )

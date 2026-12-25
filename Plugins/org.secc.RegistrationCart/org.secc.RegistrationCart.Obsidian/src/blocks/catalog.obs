@@ -228,7 +228,7 @@
 
     /**
      * May this person register for the option, whatever its campus? The server decides (their
-     * grade and age on the day it starts) and checks again when they are added to the cart.
+     * grade and age on the day the option is judged on) and checks again when they are added to the cart.
      */
     function isFor(o: CampOptionBag, p: CampPersonBag): boolean {
         return (p.eligibleInstanceIds ?? []).includes(o.instanceId);
@@ -286,7 +286,7 @@
 
     const noMatchText = computed<string>(() => {
         const name = firstName(selectedPerson.value?.fullName);
-        if (!personOptions.value.length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${selectedPerson.value?.gradeText ?? "grade not set"}). Who can register goes by grade and age on the day it starts.`;
+        if (!personOptions.value.length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${selectedPerson.value?.gradeText ?? "grade not set"}). Who can register goes by the grade they will be in, and their age, when it is held.`;
         const campus = campCampuses.value.find(c => c.id === selectedCampusId.value)?.name ?? "that campus";
         return `Nothing is open for ${name} at ${campus}. It is open at:`;
     });

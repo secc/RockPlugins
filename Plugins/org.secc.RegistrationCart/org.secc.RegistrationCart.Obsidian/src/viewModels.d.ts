@@ -42,6 +42,8 @@ export type AdminTemplateBag = {
 export type AdminInstanceBag = {
     campusName?: string | null;
 
+    eligibilityDayText?: string | null;
+
     eligibleGradeBands: number;
 
     eventDateSource?: string | null;
@@ -56,6 +58,8 @@ export type AdminInstanceBag = {
 
     id: number;
 
+    isJudgedWithoutEventDate: boolean;
+
     isOpen: boolean;
 
     isVisible: boolean;
@@ -63,8 +67,6 @@ export type AdminInstanceBag = {
     maxAttendees?: number | null;
 
     name?: string | null;
-
-    needsEventDate: boolean;
 
     order: number;
 

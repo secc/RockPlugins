@@ -24,7 +24,8 @@ namespace org.secc.RegistrationCart.Services
     /// Maps Rock's grade offset (years until high-school graduation, 0 = senior) to the
     /// cart's coarse bands. Adults get their own band so non-camp offerings (retreats,
     /// classes, events) can sell to grown-ups; a child with no grade on file is None.
-    /// Who may register for an option is judged on the day it starts (<see cref="Standing"/>).
+    /// Who may register for an option is judged on the day it starts, or with no event date at
+    /// the start of the coming school year (<see cref="Standing"/>).
     /// </summary>
     public static class GradeBands
     {
@@ -48,23 +49,32 @@ namespace org.secc.RegistrationCart.Services
             new CamperFacts( person.GraduationYear, person.BirthDate, person.AgeClassification == AgeClassification.Child, person.IsLockedAsChild );
 
         /// <summary>
-        /// Where the person stands for an option on the day it starts: their band, grade and age
-        /// that day, and whether they may register (see <see cref="EligibilityService.Check"/>).
+        /// Where the person stands for an option on the day it is judged on: their band, grade
+        /// and age that day, and whether they may register (see <see cref="EligibilityService.Check"/>).
         /// Grades move up on Rock's Grade Transition Date.
         /// </summary>
-        public static CamperStanding Standing( Person person, OptionLimits option )
+        public static CamperStanding Standing( Person person, OptionLimits option ) =>
+            Eligibility.Check( Facts( person ), option, Transition() );
+
+        /// <summary>
+        /// Rock's own reading of the Grade Transition Date global attribute; only its month and
+        /// day are used.
+        /// </summary>
+        public static GradeTransition Transition()
         {
-            // Rock's own reading of the Grade Transition Date global attribute; only its month
-            // and day are used.
             var transition = PersonService.GetCurrentGraduationDate();
-            return Eligibility.Check( Facts( person ), option, new GradeTransition( transition.Month, transition.Day ) );
+            return new GradeTransition( transition.Month, transition.Day );
         }
 
         /// <summary>Why the person can't be registered for the option, in words for the family.</summary>
         public static string Refusal( Person person, string optionName, OptionLimits option, CamperStanding standing )
         {
+            // An option with no event date is judged at the start of the coming school year, so
+            // there is no "when it starts" to give; an age is then given with the day it is for.
             var isLater = option.AsOf.Date > RockDateTime.Today;
-            var when = isLater ? " when it starts" : "";
+            var isSchoolYear = isLater && option.Basis == EligibilityBasis.SchoolYear;
+            var when = isSchoolYear ? " this coming school year" : isLater ? " when it starts" : "";
+            var ageWhen = isSchoolYear ? $" on {option.AsOf:MMMM d, yyyy}" : when;
             switch ( standing.Problem )
             {
                 case EligibilityProblem.None:
@@ -75,9 +85,9 @@ namespace org.secc.RegistrationCart.Services
                 case EligibilityProblem.GradeTooHigh:
                     return $"{person.FullName} {( isLater ? "will be" : "is" )} in {GradeName( standing.Grade.Value )}{when}, so they are not eligible for {optionName}.";
                 case EligibilityProblem.TooYoung:
-                    return $"{person.FullName} {( isLater ? "will be" : "is" )} {standing.Age}{when}. {optionName} is for ages {option.MinAge} and over.";
+                    return $"{person.FullName} {( isLater ? "will be" : "is" )} {standing.Age}{ageWhen}. {optionName} is for ages {option.MinAge} and over.";
                 case EligibilityProblem.TooOld:
-                    return $"{person.FullName} {( isLater ? "will be" : "is" )} {standing.Age}{when}. {optionName} is for ages {option.MaxAge} and under.";
+                    return $"{person.FullName} {( isLater ? "will be" : "is" )} {standing.Age}{ageWhen}. {optionName} is for ages {option.MaxAge} and under.";
                 default:
                     return standing.Band == GradeBand.None
                         ? $"{person.FullName} is not eligible for {optionName}."
