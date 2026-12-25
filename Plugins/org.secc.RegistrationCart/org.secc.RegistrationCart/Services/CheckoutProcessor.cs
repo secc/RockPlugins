@@ -226,6 +226,7 @@ namespace org.secc.RegistrationCart.Services
             var familyPersonIds = payerPersonId.HasValue
                 ? new HashSet<int>( new PersonService( _rockContext ).GetFamilyMembers( payerPersonId.Value, true ).Select( m => m.PersonId ) )
                 : new HashSet<int>();
+            var asAnswered = new Dictionary<int, Person>();
             foreach ( var line in cart.LineItems.OrderBy( l => l.Id ) )
             {
                 if ( !instances.TryGetValue( line.RegistrationInstanceId, out var instance ) || line.CartRegistrant == null )
@@ -249,16 +250,23 @@ namespace org.secc.RegistrationCart.Services
                     continue;
                 }
 
-                // And by the birthday and grade on their form, which are saved to their record
-                // once the registration is paid for.
+                // And as their record will be once the birthday and grade on their forms are
+                // saved to it: by every registration of theirs in the cart, in the order
+                // checkout writes them, so one form can't leave a record another option refuses.
                 var answers = RegistrationForms.FromJson( line.FieldValuesJson );
                 if ( person != null )
                 {
-                    var answered = forms.AnsweredFacts( instance.RegistrationTemplate, person, answers );
-                    var answeredStanding = GradeBands.Standing( person, limits[instance.Id], answered );
+                    if ( !asAnswered.TryGetValue( line.CartRegistrantId, out var answeredPerson ) )
+                    {
+                        answeredPerson = asAnswered[line.CartRegistrantId] = forms.AsAnswered( person, cart.LineItems
+                            .Where( l => l.CartRegistrantId == line.CartRegistrantId && instances.ContainsKey( l.RegistrationInstanceId ) )
+                            .Select( l => (instances[l.RegistrationInstanceId].RegistrationTemplate, RegistrationForms.FromJson( l.FieldValuesJson )) ) );
+                    }
+
+                    var answeredStanding = GradeBands.Standing( answeredPerson, limits[instance.Id] );
                     if ( !answeredStanding.IsEligible )
                     {
-                        problems.Add( new CheckoutProblem( $"{GradeBands.AnswerRefusal( person, instance.Name, limits[instance.Id], answeredStanding, answered )} Please edit the registration. {GradeBands.AnswerRefusalAdvice}", new[] { line.Id } ) );
+                        problems.Add( new CheckoutProblem( $"{GradeBands.AnswerRefusal( person, answeredPerson, instance.Name, limits[instance.Id], answeredStanding )} If that is wrong, edit the registration and correct the form. If it is right, remove this registration and add the camp for their age and the grade they are going into.", new[] { line.Id } ) );
                         continue;
                     }
                 }

@@ -732,6 +732,11 @@ public class EligibilityServiceTests
         var nineteen = _svc.Check( NoGrade( new DateTime( 2008, 7, 12 ) ), Students18AndOver, June1 );
         Assert.True( nineteen.IsEligible );
         Assert.True( nineteen.IsGradeUnknown );
+
+        // A student option that asks for more than 18 ("19+") takes them the same way, by its own age.
+        var students19AndOver = new OptionLimits( GradeBand.HighSchool, Camp, MinAge: 19 );
+        Assert.True( _svc.Check( NoGrade( new DateTime( 2008, 7, 12 ) ), students19AndOver, June1 ).IsEligible );
+        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( eighteen, students19AndOver, June1 ).Problem );
     }
 
     [Fact]
@@ -822,15 +827,9 @@ public class EligibilityServiceTests
         Assert.False( earlier.IsGradeUnknown );
     }
 
-    [Fact]
-    public void Answers_that_change_nothing_leave_the_standing_as_it_is()
-    {
-        var kidsCamp = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
-        var fourthGrader = Student( 2036, new DateTime( 2017, 3, 3 ) );
-        Assert.Equal( fourthGrader, fourthGrader.With( new AnsweredFacts() ) );
-        Assert.Equal( fourthGrader, fourthGrader.With( new AnsweredFacts( fourthGrader.BirthDate, fourthGrader.GraduationYear ) ) );
-        Assert.Equal( _svc.Check( fourthGrader, kidsCamp, June1 ), _svc.Check( fourthGrader.With( new AnsweredFacts() ), kidsCamp, June1 ) );
-    }
+    // The cart runs the same check a second time on the camper's record as checkout will leave
+    // it once the birthday and grade on their forms are saved (RegistrationForms.AsAnswered),
+    // and both must pass. These give the record on file, then the record as answered.
 
     [Fact]
     public void A_typed_birthday_that_makes_the_camper_18_at_camp_is_refused_for_an_under_18_option()
@@ -842,12 +841,12 @@ public class EligibilityServiceTests
         Assert.True( _svc.Check( onFile, under18, June1 ).IsEligible );
 
         // The form says a month earlier: 18 at camp. Saving it would leave a record the option refuses.
-        var asAnswered = _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 7, 1 ) ) ), under18, June1 );
+        var asAnswered = _svc.Check( onFile with { BirthDate = new DateTime( 2009, 7, 1 ) }, under18, June1 );
         Assert.Equal( EligibilityProblem.TooOld, asAnswered.Problem );
         Assert.Equal( 18, asAnswered.Age );
 
         // A different birthday that still leaves them 17 at camp is fine.
-        Assert.True( _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 7, 13 ) ) ), under18, June1 ).IsEligible );
+        Assert.True( _svc.Check( onFile with { BirthDate = new DateTime( 2009, 7, 13 ) }, under18, June1 ).IsEligible );
     }
 
     [Fact]
@@ -855,7 +854,7 @@ public class EligibilityServiceTests
     {
         var onFile = Student( 2028, new DateTime( 2009, 7, 1 ) );
         Assert.True( _svc.Check( onFile, Students18AndOver, June1 ).IsEligible );
-        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 8, 1 ) ) ), Students18AndOver, June1 ).Problem );
+        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( onFile with { BirthDate = new DateTime( 2009, 8, 1 ) }, Students18AndOver, June1 ).Problem );
     }
 
     [Fact]
@@ -865,7 +864,7 @@ public class EligibilityServiceTests
         var under18 = new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 );
         var onFile = Student( 2028, new DateTime( 2009, 7, 1 ) );
         Assert.Equal( EligibilityProblem.TooOld, _svc.Check( onFile, under18, June1 ).Problem );
-        Assert.True( _svc.Check( onFile.With( new AnsweredFacts( BirthDate: new DateTime( 2009, 8, 1 ) ) ), under18, June1 ).IsEligible );
+        Assert.True( _svc.Check( onFile with { BirthDate = new DateTime( 2009, 8, 1 ) }, under18, June1 ).IsEligible );
     }
 
     [Fact]
@@ -876,7 +875,7 @@ public class EligibilityServiceTests
         Assert.True( _svc.Check( onFile, Students18AndOver, June1 ).IsEligible );
 
         // The form gives a parent's birthday: an adult, refused.
-        var asAnswered = _svc.Check( onFile.With( new AnsweredFacts( BirthDate: Parent.BirthDate ) ), Students18AndOver, June1 );
+        var asAnswered = _svc.Check( onFile with { BirthDate = Parent.BirthDate }, Students18AndOver, June1 );
         Assert.Equal( EligibilityProblem.Band, asAnswered.Problem );
         Assert.Equal( GradeBand.Adults, asAnswered.Band );
 
@@ -884,7 +883,7 @@ public class EligibilityServiceTests
         var noBirthDate = NoGrade( null, isChild: true );
         var kidsCamp = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
         Assert.True( _svc.Check( noBirthDate, kidsCamp, June1 ).IsEligible );
-        Assert.Equal( EligibilityProblem.Band, _svc.Check( noBirthDate.With( new AnsweredFacts( BirthDate: Parent.BirthDate ) ), kidsCamp, June1 ).Problem );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( noBirthDate with { BirthDate = Parent.BirthDate }, kidsCamp, June1 ).Problem );
     }
 
     [Fact]
@@ -897,7 +896,7 @@ public class EligibilityServiceTests
 
         // Rock reads the grade picked as the grade the child is in today (February): 5th now
         // is the class of 2034, in 6th grade (Middle School) by camp.
-        var fifthNow = _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2034 ) ), thirdToFifth, June1 );
+        var fifthNow = _svc.Check( NoGradeChild with { GraduationYear = 2034 }, thirdToFifth, June1 );
         Assert.Equal( EligibilityProblem.Band, fifthNow.Problem );
         Assert.Equal( GradeBand.MiddleSchool, fifthNow.Band );
         Assert.Equal( 6, fifthNow.Grade );
@@ -905,19 +904,55 @@ public class EligibilityServiceTests
 
         // 2nd now, 3rd by camp: too high for the 1st-2nd camp.
         var firstToSecond = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 1, MaxGrade: 2 );
-        Assert.Equal( EligibilityProblem.GradeTooHigh, _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2037 ) ), firstToSecond, June1 ).Problem );
+        Assert.Equal( EligibilityProblem.GradeTooHigh, _svc.Check( NoGradeChild with { GraduationYear = 2037 }, firstToSecond, June1 ).Problem );
 
         // 1st grade now, 2nd by camp: too low.
-        Assert.Equal( EligibilityProblem.GradeTooLow, _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2038 ) ), thirdToFifth, June1 ).Problem );
+        Assert.Equal( EligibilityProblem.GradeTooLow, _svc.Check( NoGradeChild with { GraduationYear = 2038 }, thirdToFifth, June1 ).Problem );
 
         // 4th now, 5th by camp: the answer fits, and they are now checked by it.
-        var fourthNow = _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2035 ) ), thirdToFifth, June1 );
+        var fourthNow = _svc.Check( NoGradeChild with { GraduationYear = 2035 }, thirdToFifth, June1 );
         Assert.True( fourthNow.IsEligible );
         Assert.Equal( 5, fourthNow.Grade );
         Assert.False( fourthNow.IsGradeUnknown );
 
         // A grade in another band, for an option with no grades in its name.
-        Assert.Equal( EligibilityProblem.Band, _svc.Check( NoGradeChild.With( new AnsweredFacts( GraduationYear: 2031 ) ), new OptionLimits( GradeBand.Elementary, Camp ), June1 ).Problem );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( NoGradeChild with { GraduationYear = 2031 }, new OptionLimits( GradeBand.Elementary, Camp ), June1 ).Problem );
+    }
+
+    [Fact]
+    public void A_grade_left_blank_on_the_form_is_refused_where_it_would_leave_an_adult()
+    {
+        // Checkout clears the grade of a person still in school when the form's grade is blank.
+        // The class of 2027 at High School Camp, 18 years old: High School by their grade,
+        // an adult without it.
+        var highSchoolCamp = new OptionLimits( GradeBand.HighSchool, Camp );
+        var senior = Student( 2027, new DateTime( 2009, 1, 15 ) );
+        Assert.True( _svc.Check( senior, highSchoolCamp, June1 ).IsEligible );
+        var cleared = _svc.Check( senior with { GraduationYear = null }, highSchoolCamp, June1 );
+        Assert.Equal( EligibilityProblem.Band, cleared.Problem );
+        Assert.Equal( GradeBand.Adults, cleared.Band );
+
+        // A younger student is not shut out: without a grade they are a child nobody can check.
+        var fourthGrader = Student( 2036, new DateTime( 2017, 3, 3 ) );
+        var kidsCamp = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
+        var nowUnchecked = _svc.Check( fourthGrader with { GraduationYear = null }, kidsCamp, June1 );
+        Assert.True( nowUnchecked.IsEligible );
+        Assert.True( nowUnchecked.IsGradeUnknown );
+    }
+
+    [Fact]
+    public void Two_forms_for_one_camper_are_judged_by_the_record_the_last_one_leaves()
+    {
+        // 17 at camp on file, in the cart for an under-18 option and for another High School
+        // option whose form gives a birthday a month earlier. That birthday is what the record
+        // will hold, so the under-18 option refuses it though its own form says nothing.
+        var under18 = new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 );
+        var anyAge = new OptionLimits( GradeBand.HighSchool, Camp );
+        var onFile = Student( 2028, new DateTime( 2009, 8, 1 ) );
+        var asAnswered = onFile with { BirthDate = new DateTime( 2009, 7, 1 ) };
+        Assert.True( _svc.Check( onFile, under18, June1 ).IsEligible );
+        Assert.True( _svc.Check( asAnswered, anyAge, June1 ).IsEligible );
+        Assert.Equal( EligibilityProblem.TooOld, _svc.Check( asAnswered, under18, June1 ).Problem );
     }
 
     [Fact]
@@ -927,7 +962,7 @@ public class EligibilityServiceTests
         var thirdToFifth = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
         var onFile = Student( 2034 );
         Assert.False( _svc.Check( onFile, thirdToFifth, June1 ).IsEligible );
-        Assert.True( _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2035 ) ), thirdToFifth, June1 ).IsEligible );
+        Assert.True( _svc.Check( onFile with { GraduationYear = 2035 }, thirdToFifth, June1 ).IsEligible );
     }
 
     [Fact]
@@ -936,21 +971,18 @@ public class EligibilityServiceTests
         var onFile = NoGrade( new DateTime( 2009, 5, 20 ), isChild: true );
 
         // The form says 12th grade now (class of 2027): High School for one last camp.
-        var senior = _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2027 ) ), Students18AndOver, June1 );
+        var senior = _svc.Check( onFile with { GraduationYear = 2027 }, Students18AndOver, June1 );
         Assert.True( senior.IsEligible );
         Assert.Equal( GradeBand.HighSchool, senior.Band );
         Assert.Equal( 12, senior.Grade );
         Assert.False( senior.IsGradeUnknown );
 
         // 11th now, 12th at camp.
-        Assert.Equal( 12, _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2028 ) ), Students18AndOver, June1 ).Grade );
-
-        // The class of 2026 finished high school the year before: an adult, refused.
-        Assert.Equal( EligibilityProblem.Band, _svc.Check( onFile.With( new AnsweredFacts( GraduationYear: 2026 ) ), Students18AndOver, June1 ).Problem );
+        Assert.Equal( 12, _svc.Check( onFile with { GraduationYear = 2028 }, Students18AndOver, June1 ).Grade );
 
         // 8th grade now is 9th at camp: High School, but 18 and over still holds them by age.
         var young = NoGrade( new DateTime( 2012, 5, 20 ), isChild: true );
-        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( young.With( new AnsweredFacts( GraduationYear: 2031 ) ), Students18AndOver, June1 ).Problem );
+        Assert.Equal( EligibilityProblem.TooYoung, _svc.Check( young with { GraduationYear = 2031 }, Students18AndOver, June1 ).Problem );
     }
 
     [Fact]

@@ -60,20 +60,7 @@ public record GradeTransition( int Month, int Day )
 /// <param name="GraduationYear">Rock's graduation year (null = no grade on file).</param>
 /// <param name="IsChild">Rock's age classification is Child. Only used without a birth date (see <see cref="EligibilityService.IsChildOn"/>).</param>
 /// <param name="IsLockedAsChild">Rock's "lock as child" flag: staff keep this person a child whatever their age.</param>
-public record CamperFacts( int? GraduationYear, DateTime? BirthDate, bool IsChild, bool IsLockedAsChild = false )
-{
-    /// <summary>The person as their record will be once checkout has saved a form's answers to it.</summary>
-    public CamperFacts With( AnsweredFacts answered ) =>
-        this with { GraduationYear = answered.GraduationYear ?? GraduationYear, BirthDate = answered.BirthDate ?? BirthDate };
-}
-
-/// <summary>
-/// What the answers on a registration form will change on the camper's record when checkout
-/// saves them, of the things that decide who may register (null = the form leaves it alone).
-/// </summary>
-/// <param name="BirthDate">The birthday the form gives.</param>
-/// <param name="GraduationYear">The graduation year of the grade the form gives.</param>
-public record AnsweredFacts( DateTime? BirthDate = null, int? GraduationYear = null );
+public record CamperFacts( int? GraduationYear, DateTime? BirthDate, bool IsChild, bool IsLockedAsChild = false );
 
 /// <summary>Why an option is judged on the day it is (<see cref="EligibilityService.JudgedOn"/>).</summary>
 public enum EligibilityBasis

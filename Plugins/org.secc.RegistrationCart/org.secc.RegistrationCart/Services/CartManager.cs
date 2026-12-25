@@ -458,12 +458,13 @@ namespace org.secc.RegistrationCart.Services
             var answers = forms.Normalize( template.Template, registrantPerson, groupId, RegistrationForms.TemplateAnswers( template.Template, fieldValues ) );
 
             // Checkout saves the birthday and grade on the form to the camper's record, so the
-            // camper has to fit the option by those as well: the same check, before any payment.
-            var answered = forms.AnsweredFacts( template.Template, registrantPerson, answers );
-            var answeredStanding = GradeBands.Standing( registrantPerson, option.Limits, answered );
+            // camper has to fit the option as that will leave them too: the same check, before
+            // any payment. Checkout looks again, across all their registrations in the cart.
+            var asAnswered = forms.AsAnswered( registrantPerson, new[] { (template.Template, answers) } );
+            var answeredStanding = GradeBands.Standing( asAnswered, option.Limits );
             if ( !answeredStanding.IsEligible )
             {
-                return Refuse( result, $"{GradeBands.AnswerRefusal( registrantPerson, option.Instance.Name, option.Limits, answeredStanding, answered )} {GradeBands.AnswerRefusalAdvice}" );
+                return Refuse( result, $"{GradeBands.AnswerRefusal( registrantPerson, asAnswered, option.Instance.Name, option.Limits, answeredStanding )} If that is wrong, correct it on the form. If it is right, this is not the camp for them: register them for the camp for their age and the grade they are going into instead." );
             }
 
             var addOns = new List<CartLineItemAddOn>();

@@ -517,50 +517,37 @@ namespace org.secc.RegistrationCart.Services
         }
 
         /// <summary>
-        /// What checkout will change on the person's record, of the things that decide who may
-        /// register: the birthday and the grade the forms give, read exactly as checkout writes
-        /// them (<see cref="ApplyToPerson"/>) and left out where it would not write them (a locked
-        /// field, no answer, a birthday with no year). A grade asked as a registrant attribute is
-        /// not one of them: it stays on the registration and never reaches the person.
+        /// The person as checkout will leave them, in what decides who may register: a copy, never
+        /// saved, with the Birthdate and Grade answers of their registrations written to it in
+        /// turn by the code checkout writes them with (<see cref="ApplyToPerson"/>). So it follows
+        /// whatever checkout does: a locked field keeps the value on file, a birthday with no year
+        /// is not saved, a blank grade clears the grade of a person still in school, and the last
+        /// registration to give an answer wins. A grade asked as a registrant attribute is not one
+        /// of them: it stays on the registration and never reaches the person.
         /// </summary>
-        public Domain.Pricing.AnsweredFacts AnsweredFacts( RegistrationTemplate template, Person person, Dictionary<Guid, object> answers )
+        /// <param name="registrations">Each registration's template and answers, in the order checkout writes them.</param>
+        public Person AsAnswered( Person person, IEnumerable<(RegistrationTemplate Template, Dictionary<Guid, object> Answers)> registrations )
         {
-            DateTime? birthDate = null;
-            int? graduationYear = null;
-            foreach ( var field in template.Forms.SelectMany( f => f.Fields ).Where( f => f.FieldSource == RegistrationFieldSource.PersonField ) )
+            var copy = new Person
             {
-                var answer = answers?.GetValueOrNull( field.Guid );
-                if ( answer == null || IsLocked( field, person, null ) )
-                {
-                    continue;
-                }
+                BirthDay = person.BirthDay,
+                BirthMonth = person.BirthMonth,
+                BirthYear = person.BirthYear,
+                GraduationYear = person.GraduationYear,
+                AgeClassification = person.AgeClassification,
+                IsLockedAsChild = person.IsLockedAsChild
+            };
 
-                if ( field.PersonFieldType == RegistrationPersonFieldType.Birthdate )
-                {
-                    birthDate = AnsweredBirthDate( answer.ToStringSafe() ) ?? birthDate;
-                }
-                else if ( field.PersonFieldType == RegistrationPersonFieldType.Grade )
-                {
-                    graduationYear = AnsweredGraduationYear( answer.ToStringSafe() ) ?? graduationYear;
-                }
+            foreach ( var registration in registrations )
+            {
+                var fields = registration.Template.Forms.SelectMany( f => f.Fields )
+                    .Where( f => f.FieldSource == RegistrationFieldSource.PersonField
+                        && ( f.PersonFieldType == RegistrationPersonFieldType.Birthdate || f.PersonFieldType == RegistrationPersonFieldType.Grade ) )
+                    .ToList();
+                ApplyPersonFields( fields, copy, registration.Answers ?? new Dictionary<Guid, object>(), new History.HistoryChangeList() );
             }
 
-            return new Domain.Pricing.AnsweredFacts( birthDate, graduationYear );
-        }
-
-        /// <summary>The birthday a Birthdate answer gives; none unless it is a whole date.</summary>
-        private static DateTime? AnsweredBirthDate( string answer ) =>
-            answer.FromJsonOrNull<BirthdayPickerBag>()?.ToDateTime();
-
-        /// <summary>
-        /// The graduation year a Grade answer gives. As in Rock, the grade picked is the grade
-        /// the person is in today, not the one they are going into.
-        /// </summary>
-        private static int? AnsweredGraduationYear( string answer )
-        {
-            var gradeGuid = answer.AsGuidOrNull();
-            var gradeOffset = gradeGuid.HasValue ? DefinedValueCache.Get( gradeGuid.Value )?.Value.AsIntegerOrNull() : null;
-            return Person.GraduationYearFromGradeOffset( gradeOffset );
+            return copy;
         }
 
         /// <summary>The person's membership in the instance's group, when they already have one.</summary>
@@ -681,6 +668,10 @@ namespace org.secc.RegistrationCart.Services
                     }
 
                     return LocationService.ValidateLocationAddressRequirements( location, out var addressError ) ? null : addressError;
+
+                case RegistrationPersonFieldType.Birthdate:
+                    // Checkout would save it, and no age can be told from a birthday still to come.
+                    return answer.FromJsonOrNull<BirthdayPickerBag>()?.ToDateTime() > RockDateTime.Today ? "must not be in the future." : null;
 
                 default:
                     return null;
@@ -1046,7 +1037,7 @@ namespace org.secc.RegistrationCart.Services
                     case RegistrationPersonFieldType.Birthdate:
                         if ( !IsLocked( field, person, null ) )
                         {
-                            var birthDate = AnsweredBirthDate( text );
+                            var birthDate = text.FromJsonOrNull<BirthdayPickerBag>()?.ToDateTime();
                             if ( birthDate.HasValue )
                             {
                                 History.EvaluateChange( changes, "Birth Date", person.BirthDate, birthDate );
@@ -1079,7 +1070,9 @@ namespace org.secc.RegistrationCart.Services
                     case RegistrationPersonFieldType.Grade:
                         if ( !IsLocked( field, person, null ) )
                         {
-                            var graduationYear = AnsweredGraduationYear( text );
+                            var gradeGuid = text.AsGuidOrNull();
+                            var gradeOffset = gradeGuid.HasValue ? DefinedValueCache.Get( gradeGuid.Value )?.Value.AsIntegerOrNull() : null;
+                            var graduationYear = Person.GraduationYearFromGradeOffset( gradeOffset );
 
                             // Don't wipe out a past graduation year when a blank grade is picked.
                             if ( graduationYear.HasValue || ( person.GradeOffset.HasValue && person.GradeOffset >= 0 ) )

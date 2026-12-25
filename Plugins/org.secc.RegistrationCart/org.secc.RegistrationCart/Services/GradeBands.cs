@@ -57,15 +57,6 @@ namespace org.secc.RegistrationCart.Services
             Eligibility.Check( Facts( person ), option, Transition() );
 
         /// <summary>
-        /// Where the person will stand for an option once checkout has saved their form's answers
-        /// to their record: the same check as <see cref="Standing(Person, OptionLimits)"/>, on the
-        /// birthday and grade the form gives. Both must pass, so an answer can neither let in a
-        /// person their record keeps out nor leave a record the option would then refuse.
-        /// </summary>
-        public static CamperStanding Standing( Person person, OptionLimits option, AnsweredFacts answered ) =>
-            Eligibility.Check( Facts( person ).With( answered ), option, Transition() );
-
-        /// <summary>
         /// Rock's own reading of the Grade Transition Date global attribute; only its month and
         /// day are used.
         /// </summary>
@@ -103,31 +94,28 @@ namespace org.secc.RegistrationCart.Services
         }
 
         /// <summary>
-        /// Why the answers on the person's form stop them being registered for the option, in
-        /// words for the family: what the form says that their record does not, then what that
-        /// makes them for the option. The caller adds what to do about it.
+        /// Why the answers on the person's registration forms stop them being registered for the
+        /// option, in words for the family: what the forms say that their record does not, then
+        /// what that makes them for the option. The caller adds what to do about it.
         /// </summary>
-        /// <param name="standing">Where they stand as answered (<see cref="Standing(Person, OptionLimits, AnsweredFacts)"/>).</param>
-        public static string AnswerRefusal( Person person, string optionName, OptionLimits option, CamperStanding standing, AnsweredFacts answered )
+        /// <param name="asAnswered">The person as checkout will leave them (<see cref="RegistrationForms.AsAnswered"/>).</param>
+        /// <param name="standing">Where <paramref name="asAnswered"/> stands for the option.</param>
+        public static string AnswerRefusal( Person person, Person asAnswered, string optionName, OptionLimits option, CamperStanding standing )
         {
             var refusal = Refusal( person, optionName, option, standing );
             var said = new System.Collections.Generic.List<string>();
-            if ( answered.BirthDate.HasValue && answered.BirthDate != person.BirthDate )
+            if ( asAnswered.BirthDate != person.BirthDate )
             {
-                said.Add( $"was born on {answered.BirthDate:MMMM d, yyyy}" );
+                said.Add( $"were born on {asAnswered.BirthDate:MMMM d, yyyy}" );
             }
 
-            if ( answered.GraduationYear.HasValue && answered.GraduationYear != person.GraduationYear )
+            if ( asAnswered.GraduationYear != person.GraduationYear )
             {
-                var gradeToday = 12 - ( answered.GraduationYear.Value - Transition().GraduationYearOn( RockDateTime.Today ) );
-                said.Add( $"is in {GradeName( gradeToday )} now" );
+                said.Add( asAnswered.GradeOffset is int offset ? $"are in {GradeName( 12 - offset )} now" : "have no grade" );
             }
 
-            return refusal == null || !said.Any() ? refusal : $"The form says {person.FullName} {string.Join( " and ", said )}. {refusal}";
+            return refusal == null || !said.Any() ? refusal : $"A registration form for {person.FullName} says they {string.Join( " and ", said )}. {refusal}";
         }
-
-        /// <summary>What a family can do when the answers on a form don't fit the option it is for.</summary>
-        public const string AnswerRefusalAdvice = "If the form is wrong, correct it. If it is right, choose the camp for their age and the grade they are going into instead.";
 
         private static string GradeName( int grade ) =>
             grade <= 0 ? "Kindergarten"

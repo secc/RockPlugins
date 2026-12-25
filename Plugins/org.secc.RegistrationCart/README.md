@@ -481,20 +481,25 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   The server checks the answers too, when a line is added or changed and before checkout
   charges: required fields for where the camper is placed (fields with visibility rules are left
   to the browser, as in Rock), and email, middle name, phone and address against Rock's rules.
+  A birthday in the future is refused.
   **The birthday and grade on the form must fit the option as well.** Checkout saves Rock's
   Birthdate and Grade person fields to the camper's record, so the same eligibility check runs
-  a second time on the record as those answers will leave it (`RegistrationForms.AnsweredFacts`,
-  `GradeBands.Standing`), when the line is saved and again at checkout, before any payment.
-  The record as it stands and the record as answered must both pass: an answer can't let in a
-  camper their record keeps out, and can't leave a record the option would refuse. The refusal
-  names the camper, says what the form says and why that does not fit, and tells the family to
-  correct the form or choose the camp for their age and the grade they are going into; nothing
-  is saved to the person. Not checked: a locked field (the value on file is kept), a birthday
-  with no year (checkout does not save it), and **a grade asked as a registrant attribute**,
-  which is how the camp templates ask it. That answer stays on the registration and never
-  changes the person, and the cart can't tell which question is the grade question or which
-  school year it means, so only its own list of choices limits it. Rock's Grade person field
-  reads the grade picked as the grade the camper is in today, not the one they are going into.
+  a second time on the record as those answers will leave it, when the line is saved and again
+  at checkout, before any payment. That record is worked out by the code checkout writes with,
+  on a copy that is never saved (`RegistrationForms.AsAnswered`), so it follows whatever
+  checkout does: a locked field keeps the value on file, a birthday with no year is not saved,
+  and a blank Grade clears the grade of a camper still in school. Checkout applies every
+  registration the camper has in the cart, in the order it writes them, so one form can't
+  leave a record another of their options refuses. The record as it stands and the record as
+  answered must both pass: an answer can't let in a camper their record keeps out, and can't
+  leave a record the option would refuse. The refusal names the camper, says what the form says
+  and why that does not fit, and tells the family to correct the form or register for the camp
+  for their age and the grade they are going into; nothing is saved to the person. Not
+  checked: **a grade asked as a registrant attribute**, which is how the camp templates ask it.
+  That answer stays on the registration and never changes the person, and the cart can't tell
+  which question is the grade question or which school year it means, so only its own list of
+  choices limits it. Rock's Grade person field reads the grade picked as the grade the camper
+  is in today, not the one they are going into. Extras still go by the band on the record.
   "Lock if values exist" fields with a value on file are shown disabled, and the value on file
   is what the cart keeps. Answers are stored on the cart line and written at checkout the way
   Rock writes them: registrant attributes with the registration; person fields (name excepted;

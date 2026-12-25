@@ -198,8 +198,8 @@
         selectedCampusId.value = campuses.some(c => c.id === config.familyCampusId) ? (config.familyCampusId ?? null)
             : campuses.length === 1 ? campuses[0].id : null;
         // The one family member the camp is for (right grade and age, not yet registered or in
-        // the cart) is chosen already; with several, the family picks. A child with no grade
-        // on file is never chosen for them: nothing says this is their camp.
+        // the cart) is chosen already; with several, the family picks. A person whose grade
+        // can't be checked (none on file) is never chosen for them: nothing says this is their camp.
         const ready = campPeople.value.filter(p => p.fits && !p.statusText);
         selectedPersonAliasId.value = ready.length === 1 ? ready[0].personAliasId : null;
     }
@@ -240,8 +240,9 @@
     }
 
     /**
-     * Is the option open to the person only because their grade can't be checked (a child with
-     * no grade on file)? They may be registered for it, but the page doesn't treat it as theirs.
+     * Is the option open to the person only because their grade can't be checked (none on file:
+     * a child, or an 18 or 19 year old for a student option for 18 and over)? They may be
+     * registered for it, but the page doesn't treat it as theirs.
      */
     function isUnchecked(o: CampOptionBag, p: CampPersonBag): boolean {
         return isFor(o, p) && (p.gradeUnknownInstanceIds ?? []).includes(o.instanceId);
