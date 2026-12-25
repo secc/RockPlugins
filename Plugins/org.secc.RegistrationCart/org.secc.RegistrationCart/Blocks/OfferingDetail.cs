@@ -167,7 +167,7 @@ namespace org.secc.RegistrationCart.Blocks
                 ErrorMessage = saved.Line != null ? null : saved.ErrorMessage ?? "That item could not be added.",
                 IsWaitList = saved.IsWaitList,
                 DiscountNotice = saved.DiscountNotice,
-                NextUrl = saved.Line != null ? NextUrl( cart ) : null
+                NextUrl = saved.Line != null ? NextUrl( cart, request.PersonAliasId ) : null
             } );
         }
 
@@ -177,12 +177,22 @@ namespace org.secc.RegistrationCart.Blocks
         /// (<see cref="RegistrationQueue"/>). This is the offering page for the first of them who
         /// isn't in the cart for that option yet, carrying the rest; null when no one is left.
         /// </summary>
-        private string NextUrl( Model.Cart cart )
+        /// <param name="addedPersonAliasId">
+        /// The person just added. When the family added someone other than this page's camper,
+        /// that camper goes back to the front of the list so their turn isn't lost.
+        /// </param>
+        private string NextUrl( Model.Cart cart, int? addedPersonAliasId = null )
         {
             var queue = RegistrationQueue.Parse( PageParameter( NextParameter ) );
             if ( !queue.Any() )
             {
                 return null;
+            }
+
+            var linked = RegistrationQueue.Parse( $"{PageParameter( PersonParameter )}.{PageParameter( OptionParameter )}" );
+            if ( addedPersonAliasId.HasValue && linked.Any() && linked[0].PersonAliasId != addedPersonAliasId.Value )
+            {
+                queue = linked.Concat( queue.Where( q => q != linked[0] ) ).ToList();
             }
 
             // By person: a cart line keeps the alias it was added with, which a merge can retire.
@@ -193,9 +203,14 @@ namespace org.secc.RegistrationCart.Blocks
                 .Select( a => new { a.Id, a.PersonId } )
                 .ToList()
                 .ToDictionary( a => a.Id, a => a.PersonId );
+            // An option that has closed since the family chose it is skipped: its page would only say so.
+            var now = RockDateTime.Now;
             var instanceIds = queue.Select( q => q.InstanceId ).Distinct().ToList();
             var templateIds = new RegistrationInstanceService( RockContext ).Queryable()
-                .Where( i => instanceIds.Contains( i.Id ) )
+                .Where( i => instanceIds.Contains( i.Id )
+                    && i.IsActive && i.RegistrationTemplate.IsActive
+                    && ( i.StartDateTime == null || i.StartDateTime <= now )
+                    && ( i.EndDateTime == null || i.EndDateTime >= now ) )
                 .Select( i => new { i.Id, i.RegistrationTemplateId } )
                 .ToList()
                 .ToDictionary( i => i.Id, i => i.RegistrationTemplateId );

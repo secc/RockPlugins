@@ -83,15 +83,16 @@ namespace org.secc.RegistrationCart.Services
                 }
             }
 
+            var personIds = family.Select( p => p.Id ).ToList();
             var having = InCart( cart, catalog, campuses, out var cartCampusIds );
-            foreach ( var registered in Registered( family.Select( p => p.Id ).ToList(), catalog, campuses ) )
+            foreach ( var held in Pending( personIds, cart?.Id ?? 0, campuses ).Concat( Registered( personIds, catalog, campuses ) ) )
             {
-                if ( !having.TryGetValue( registered.Key, out var camps ) )
+                if ( !having.TryGetValue( held.Key, out var camps ) )
                 {
-                    having[registered.Key] = camps = new List<FamilyCampBag>();
+                    having[held.Key] = camps = new List<FamilyCampBag>();
                 }
 
-                camps.AddRange( registered.Value );
+                camps.AddRange( held.Value );
             }
 
             // The campus the family is registering at: the cart's, else their own.
@@ -110,6 +111,7 @@ namespace org.secc.RegistrationCart.Services
                 };
 
                 var band = GradeBands.ForPerson( person );
+                member.HasNoGrade = band == GradeBand.None;
                 if ( !member.Camps.Any() )
                 {
                     foreach ( var suggestion in FamilyCamps.Suggest( options.Select( o => o.Choice ), band, person.Age, campusIds ) )
@@ -128,7 +130,9 @@ namespace org.secc.RegistrationCart.Services
                             Title = options.First( o => o.Choice.CampKey == suggestion.CampKey ).Title,
                             DetailText = option != null
                                 ? new[] { CampusText( option.Choice.CampusIds ) ?? "All campuses", option.RoleText }.Where( t => t.IsNotNullOrWhiteSpace() ).JoinStrings( " · " )
-                                : suggestion.CampusId.HasValue ? $"{CampusCache.Get( suggestion.CampusId.Value )?.Name}: choose an option" : "Choose a campus",
+                                : suggestion.CampusId.HasValue ? $"{CampusCache.Get( suggestion.CampusId.Value )?.Name}: choose an option"
+                                : options.Where( o => o.Choice.CampKey == suggestion.CampKey ).SelectMany( o => o.Choice.CampusIds ).Distinct().Count() > 1 ? "Choose a campus"
+                                : "Choose an option",
                             Url = url,
                             IsWaitList = option?.IsFull ?? false
                         } );
@@ -202,31 +206,90 @@ namespace org.secc.RegistrationCart.Services
         }
 
         /// <summary>
-        /// What the family is already registered for (wait list included) among the catalog's
-        /// templates, by person id; every instance counts, closed ones too, as on the catalog page.
+        /// Family members on an earlier checkout whose payment hasn't been confirmed, by person
+        /// id: they can't be registered for that option again until the office settles it
+        /// (<see cref="CartManager.DuplicateRegistration"/>), so they aren't offered a camp.
         /// </summary>
-        private Dictionary<int, List<FamilyCampBag>> Registered( List<int> personIds, List<CatalogService.CatalogTemplate> catalog, List<CampusName> campuses )
+        private Dictionary<int, List<FamilyCampBag>> Pending( List<int> personIds, int cartId, List<CampusName> campuses )
         {
-            var templateIds = catalog.Select( t => t.Template.Id ).ToList();
-            if ( !personIds.Any() || !templateIds.Any() )
+            if ( !personIds.Any() )
             {
                 return new Dictionary<int, List<FamilyCampBag>>();
             }
 
-            return new RegistrationRegistrantService( _rockContext ).Queryable().AsNoTracking()
+            return new Model.CartLineItemService( _rockContext ).Queryable().AsNoTracking()
+                .Where( l => l.CartId != cartId
+                    && personIds.Contains( l.CartRegistrant.PersonAlias.PersonId )
+                    && ( l.Cart.Status == CartStatus.Processing
+                        || ( l.Cart.Status == CartStatus.CheckedOut && l.Cart.ResolvedDateTime == null && l.Cart.LastCheckoutError != null ) ) )
+                .Select( l => new
+                {
+                    l.CartRegistrant.PersonAlias.PersonId,
+                    l.Cart.Status,
+                    l.Cart.LastCheckoutError,
+                    InstanceName = l.RegistrationInstance.Name,
+                    TemplateName = l.RegistrationTemplate.Name
+                } )
+                .ToList()
+                .Where( l => CheckoutRules.IsPendingCheckout( l.Status, l.LastCheckoutError, isResolved: false ) )
+                .GroupBy( l => l.PersonId )
+                .ToDictionary( g => g.Key, g => g
+                    .Select( l =>
+                    {
+                        var name = CampNames.Parse( l.TemplateName, l.InstanceName, campuses );
+                        return new FamilyCampBag
+                        {
+                            Title = name?.Title ?? l.TemplateName,
+                            CampusName = name != null ? CampusText( name.CampusIds ) : null,
+                            IsPaymentPending = true
+                        };
+                    } )
+                    .ToList() );
+        }
+
+        /// <summary>
+        /// What the family is already registered for (wait list included), by person id: every
+        /// instance of the templates on the catalog now, as on the catalog page, and the camps of
+        /// the seasons it offers whose own registration has since closed
+        /// (<see cref="FamilyCamps.IsCurrent"/>).
+        /// </summary>
+        private Dictionary<int, List<FamilyCampBag>> Registered( List<int> personIds, List<CatalogService.CatalogTemplate> catalog, List<CampusName> campuses )
+        {
+            if ( !personIds.Any() || !catalog.Any() )
+            {
+                return new Dictionary<int, List<FamilyCampBag>>();
+            }
+
+            // The templates the catalog shows, whether or not one is open for registration now.
+            var settings = new Model.TemplateSettingService( _rockContext ).Queryable();
+            var registrants = new RegistrationRegistrantService( _rockContext ).Queryable().AsNoTracking()
                 .Where( r => !r.Registration.IsTemporary
                     && r.PersonAliasId.HasValue
                     && personIds.Contains( r.PersonAlias.PersonId )
-                    && templateIds.Contains( r.Registration.RegistrationInstance.RegistrationTemplateId ) )
+                    && r.Registration.RegistrationInstance.RegistrationTemplate.IsActive );
+            registrants = CartSettings.DefaultVisibility
+                ? registrants.Where( r => !settings.Any( s => s.RegistrationTemplateId == r.Registration.RegistrationInstance.RegistrationTemplateId && !s.IsVisible ) )
+                : registrants.Where( r => settings.Any( s => s.RegistrationTemplateId == r.Registration.RegistrationInstance.RegistrationTemplateId && s.IsVisible ) );
+
+            var openTemplateIds = new HashSet<int>( catalog.Select( t => t.Template.Id ) );
+            var openYears = catalog
+                .Select( t => CampNames.Parse( t.Template.Name, null, campuses )?.Year )
+                .Where( y => !string.IsNullOrEmpty( y ) )
+                .Distinct()
+                .ToList();
+
+            return registrants
                 .Select( r => new
                 {
                     r.PersonAlias.PersonId,
                     InstanceId = r.Registration.RegistrationInstanceId,
                     InstanceName = r.Registration.RegistrationInstance.Name,
+                    TemplateId = r.Registration.RegistrationInstance.RegistrationTemplateId,
                     TemplateName = r.Registration.RegistrationInstance.RegistrationTemplate.Name,
                     r.OnWaitList
                 } )
                 .ToList()
+                .Where( r => FamilyCamps.IsCurrent( openTemplateIds.Contains( r.TemplateId ), CampNames.Parse( r.TemplateName, r.InstanceName, campuses )?.Year, openYears ) )
                 .GroupBy( r => r.PersonId )
                 .ToDictionary( g => g.Key, g => g
                     .GroupBy( r => r.InstanceId )

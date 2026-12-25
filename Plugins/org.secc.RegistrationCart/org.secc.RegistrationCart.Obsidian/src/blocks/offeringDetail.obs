@@ -151,7 +151,7 @@
                         </button>
                     </template>
                     <p v-else class="rc-muted rc-small">Pick an option to see the price.</p>
-                    <p v-if="nextUrl && !savedNotice" class="rc-small" role="status">After this you'll go on to {{ nextLabel }}. <a :href="nextUrl">Skip ahead</a></p>
+                    <p v-if="nextUrl && !savedNotice && isLinkedPerson" class="rc-small">After this you'll go on to {{ nextLabel }}. <a :href="nextUrl" :aria-label="`Skip ahead to ${nextLabel}`">Skip ahead</a></p>
                     <p class="rc-muted rc-small" v-else-if="otherPeople.length && !editLine">You can add {{ otherPeople.join(" and ") }} next, then pay for everyone at once.</p>
                 </aside>
             </div>
@@ -248,6 +248,9 @@
         const person = people.value.find(p => p.personAliasId === personAliasId);
         return person ? `${possessive(firstName(person.fullName))} registration` : "the next registration";
     });
+    // The hint names who is next only while the person this page was opened for is the one
+    // chosen: when the family adds someone else here, the server sends them back to that person.
+    const isLinkedPerson = computed<boolean>(() => selectedPerson.value?.personAliasId === linkedPersonAliasId);
     const continueUrl = computed<string>(() => nextUrl.value || (navigation.value.cartUrl ?? ""));
     const continueText = computed<string>(() => nextUrl.value ? `Continue to ${nextLabel.value}` : "Go to your cart");
 

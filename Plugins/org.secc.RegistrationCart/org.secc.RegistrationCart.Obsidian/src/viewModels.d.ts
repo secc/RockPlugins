@@ -576,6 +576,8 @@ export type FamilyMemberBag = {
 
     fullName?: string | null;
 
+    hasNoGrade: boolean;
+
     personAliasId: number;
 
     suggestions?: FamilySuggestionBag[] | null;
@@ -585,6 +587,8 @@ export type FamilyCampBag = {
     campusName?: string | null;
 
     isInCart: boolean;
+
+    isPaymentPending: boolean;
 
     isWaitList: boolean;
 

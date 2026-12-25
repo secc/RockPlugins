@@ -151,6 +151,30 @@ public class FamilyCampsTests
     }
 
     [Theory]
+    // On the catalog now: counts, camp or not.
+    [InlineData( true, "2026", true )]
+    [InlineData( true, "", true )]
+    [InlineData( true, null, true )]
+    // A camp of a season on offer whose own window has closed: the child is still going.
+    [InlineData( false, "2026", true )]
+    [InlineData( false, "2027", true )]
+    // Last season's camp, and a closed registration that isn't a camp.
+    [InlineData( false, "2025", false )]
+    [InlineData( false, "", false )]
+    [InlineData( false, null, false )]
+    public void EarlierRegistration_CountsWhileItsSeasonIsOnOffer( bool templateIsOpen, string? year, bool expected )
+    {
+        Assert.Equal( expected, FamilyCamps.IsCurrent( templateIsOpen, year, new[] { "2026", "2027" } ) );
+    }
+
+    [Fact]
+    public void EarlierRegistration_WithNoSeasonOnOffer_CountsOnlyOnTheCatalog()
+    {
+        Assert.False( FamilyCamps.IsCurrent( false, "2026", new string[0] ) );
+        Assert.True( FamilyCamps.IsCurrent( true, "2026", new string[0] ) );
+    }
+
+    [Theory]
     [InlineData( "12.345,13.346", "12.345,13.346" )]
     [InlineData( " 12.345 , 13.346 ", "12.345,13.346" )]
     [InlineData( "12.345,12.345", "12.345" )]

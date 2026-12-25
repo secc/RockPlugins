@@ -60,7 +60,8 @@
                             <b>{{ member.fullName }}</b>
                             <div v-for="(camp, index) in (member.camps ?? [])" :key="index" class="rc-small rc-muted">{{ campText(camp) }}</div>
                             <div v-if="!member.camps?.length" class="rc-small rc-muted">
-                                {{ member.suggestions?.length ? "Not registered yet" : "Not registered. Nothing is open for " + firstName(member.fullName) + " right now." }}
+                                Not registered yet<template v-if="!member.suggestions?.length">. {{ noSuggestionText(member) }}
+                                    <a v-if="navigation.catalogUrl" :href="navigation.catalogUrl">See all registrations</a></template>
                             </div>
                         </div>
                         <div v-if="member.suggestions?.length" class="rc-line-side">
@@ -150,8 +151,15 @@
 
     const firstName = (fullName?: string | null): string => (fullName ?? "").split(" ")[0] || "them";
 
+    // Why someone has no camp to go to from here. Only camper camps are suggested, so it does
+    // not say that nothing is open to them.
+    const noSuggestionText = (member: FamilyMemberBag): string => member.hasNoGrade
+        ? `${firstName(member.fullName)} has no grade on file, so no camp can be suggested.`
+        : `No camp to suggest for ${firstName(member.fullName)}.`;
+
     function campText(camp: FamilyCampBag): string {
         const status = camp.isInCart ? (camp.isWaitList ? "In your cart (wait list)" : "In your cart")
+            : camp.isPaymentPending ? "Payment not confirmed"
             : camp.isWaitList ? "On wait list" : "Registered";
         return `${status}: ${[camp.title, camp.campusName].filter(t => !!t).join(" · ")}`;
     }

@@ -76,6 +76,16 @@ public static class FamilyCamps
 
         return suggestions;
     }
+
+    /// <summary>
+    /// Whether a registration the family made earlier is one they still have: its template is
+    /// on the catalog now, or it is a camp of a season the catalog is offering. A camp whose
+    /// registration window has closed leaves the catalog, but the child is still going to it.
+    /// </summary>
+    /// <param name="year">The season in the registration's camp name (empty when it isn't a camp).</param>
+    /// <param name="openYears">The seasons of the camps on the catalog now.</param>
+    public static bool IsCurrent( bool templateIsOpen, string? year, IReadOnlyCollection<string> openYears ) =>
+        templateIsOpen || ( !string.IsNullOrEmpty( year ) && openYears.Contains( year ) );
 }
 
 /// <summary>

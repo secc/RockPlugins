@@ -442,6 +442,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public List<FamilyCampBag> Camps { get; set; } = new List<FamilyCampBag>();
         /// <summary>For someone with nothing yet: the camps they could be registered for, each with its link.</summary>
         public List<FamilySuggestionBag> Suggestions { get; set; } = new List<FamilySuggestionBag>();
+        /// <summary>A child with no grade on file, which is why no camp can be suggested for them.</summary>
+        public bool HasNoGrade { get; set; }
     }
 
     /// <summary>A registration a family member has: a line in the cart, or one already made.</summary>
@@ -452,6 +454,8 @@ namespace org.secc.RegistrationCart.ViewModels
         /// <summary>In the cart, not paid for yet (else registered).</summary>
         public bool IsInCart { get; set; }
         public bool IsWaitList { get; set; }
+        /// <summary>On an earlier checkout whose payment hasn't been confirmed.</summary>
+        public bool IsPaymentPending { get; set; }
     }
 
     /// <summary>A camp a family member could be registered for.</summary>

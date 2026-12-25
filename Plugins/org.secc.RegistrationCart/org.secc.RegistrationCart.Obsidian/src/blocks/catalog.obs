@@ -51,8 +51,8 @@
                 <p v-if="navigation.isSignedIn && config.canAddFamilyMembers" class="rc-small rc-muted">Don't see your child? Use Add a child and they'll appear here.</p>
             </section>
 
-            <section v-for="person in selectedPeople" :key="person.personAliasId" class="rc-step">
-                <div class="rc-step-title"><span class="rc-step-num">{{ stepNumber("option") }}</span><h2>{{ firstName(person.fullName) }}'s registration</h2></div>
+            <section v-for="(person, index) in selectedPeople" :key="person.personAliasId" class="rc-step">
+                <div class="rc-step-title"><span class="rc-step-num">{{ stepNumber("option") + index }}</span><h2>{{ firstName(person.fullName) }}'s registration</h2></div>
 
                 <div v-if="registeredText(person)" class="rc-notice" style="margin-bottom: 4px;">
                     <svg class="rc-ico" style="margin-top: 3px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
@@ -326,10 +326,22 @@
     // The chosen people who each have one registration to make here (the one option at this
     // campus, open to them): the family can go through their forms one after another.
     type Chosen = { person: CampPerson; option: CampOptionBag };
-    const together = computed<Chosen[]>(() => selectedPeople.value
-        .filter(p => !needsCampus(p) && matches(p).length === 1)
-        .map(p => ({ person: p, option: matches(p)[0] }))
-        .filter(c => !optionStatus(c.option, c.person) && canRegister(c.option)));
+    // Someone already going to this camp (at another campus, say) is left to their own row, and
+    // an option without a wait list takes only as many of them as it has spots left.
+    const together = computed<Chosen[]>(() => {
+        const taken = new Map<number, number>();
+        return selectedPeople.value
+            .filter(p => !needsCampus(p) && !campRegistrations(p).length && matches(p).length === 1)
+            .map(p => ({ person: p, option: matches(p)[0] }))
+            .filter(c => !optionStatus(c.option, c.person) && canRegister(c.option))
+            .filter(c => {
+                const count = (taken.get(c.option.instanceId) ?? 0) + 1;
+                const spots = c.option.spotsRemaining;
+                if (!c.option.waitListEnabled && spots !== null && spots !== undefined && count > spots) return false;
+                taken.set(c.option.instanceId, count);
+                return true;
+            });
+    });
     const togetherNames = computed<string>(() => {
         const names = together.value.map(c => firstName(c.person.fullName));
         return names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and ");

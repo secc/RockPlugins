@@ -304,8 +304,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   them; fee item limits), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages), `FamilyCampsTests` (which camp
-  and option a remaining family member is linked to, by grade, age and campus; the list of
-  people chosen together). `PricingEngineTests` covers one code
+  and option a remaining family member is linked to, by grade, age and campus; which earlier
+  registrations still count; the list of people chosen together). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
   *Discount Applies*, caps, wait list, and postings adding up to the charge over 500 random
   carts. No RockContext. The test project targets net472; on a Mac without Mono, compile the
@@ -328,15 +328,19 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
-- **Registering several children (ROCK-9592, 2026-12-24):** built, unit-tested (175 tests) and
+- **Registering several children (ROCK-9592, 2026-12-24):** built, unit-tested (184 tests) and
   type-checked, then run in a browser on a private copy of the site with a throwaway copy of a
   local Rock 1.16.12 database: two children chosen on a camp's page, the first one's form, then
   straight on to the second's, then the cart with *Your family* (in the cart, on a wait list
   from an existing registration, not registered with a link, nothing open); the link to a
   sibling's camp with the person and option chosen; the link to a camp's page when the camp has
   no option at the cart's campus; `?Camp=&Campus=&Person=` on the catalog; removing a line
-  (the panel follows without a reload); a child added with no grade. Not run: checkout, a
-  signature document or a discount notice in the middle of a list of people.
+  (the panel follows without a reload); a child added with no grade; a registration whose
+  camp has since closed (still shown); another child added on a page opened for someone in a
+  list (the page goes back to that person); a listed option that closed (skipped); one spot
+  left with no wait list, and a child registered at another campus (neither is offered
+  "together"). Not run: checkout, a signature document or a discount notice in the middle of a
+  list of people, a family member on an unconfirmed checkout.
 
 ## Observations
 
@@ -490,11 +494,22 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
     the next person's page instead of the cart, and the cart follows the last. The page says
     who is next and has *Skip ahead*; anyone skipped or left out shows on the cart as not
     registered. A person with several options to choose from, or none, isn't in the list:
-    they use their own Register button or the cart's link.
+    they use their own Register button or the cart's link. Neither is someone already
+    registered for the camp (at another campus, say), nor more people than an option without a
+    wait list has spots for. If the family adds someone else on a page opened for one of the
+    list, that person's page comes next so their turn isn't lost, and an option that has
+    closed since it was chosen is skipped. The campus is one choice for the page, so changing
+    it changes every chosen person's row.
   - *Your family (cart page):* once something is in the cart, the cart lists the payer's family
-    (`Services/FamilyOverview`): each person's lines in the cart and registrations (wait list
-    included) among the catalog's templates, and for a person with neither, each camp they could
-    be registered for (`Domain/FamilyCamps`) with a link. Camps here are the camper
+    (`Services/FamilyOverview`): each person's lines in the cart, any line on an earlier
+    checkout whose payment hasn't been confirmed, and their registrations (wait list included),
+    and for a person with none of these, each camp they could be registered for
+    (`Domain/FamilyCamps`) with a link. Registrations counted are those of the templates on the
+    catalog now (every instance, as on the catalog page) and of camps of the seasons it offers
+    whose own registration has closed; a template that isn't a camp and has left the catalog
+    isn't counted, and one that is reused each year counts its earlier instances too. A person
+    with no camp to link to gets a link to the catalog instead, and a child with no grade on
+    file is told that is why. Camps here are the camper
     registrations named in SECC's form; leader and ops-team registrations and templates that
     aren't camps are left to the catalog. Who a camp is for is the option's grade band, and the
     age its name gives when the person's age is on file, as on the catalog page. Adults with
