@@ -54,6 +54,9 @@
     --rc-forest: var(--charcoal);
     /* Not in the guide, which has no error colour. */
     --rc-danger: #B3261E;
+    /* Not in the guide either: the site theme's $Linen (Themes/SECC2024/Styles/_lib/_init.scss). The
+       fill of a field inside a form's white card. */
+    --rc-form-field-fill: #FEF0E4;
     --rc-serif: "Ivy Journal", "IvyJournal", Georgia, "Times New Roman", serif;
     --rc-sans: "Inter", "Helvetica Neue", Arial, sans-serif;
 
@@ -259,6 +262,10 @@
 .regcart .ant-select.form-control.ant-select-focused:not(.ant-select-disabled) { border-color: var(--charcoal); box-shadow: none; }
 .regcart .ant-select.form-control.ant-select-disabled { color: var(--light-gray); background-color: var(--page-bg); }
 .regcart .input-group-addon { color: var(--mid-gray); background: var(--page-bg); border-color: var(--hairline); }
+/* Inside a form's white card a white field had only its hairline border to mark it. The fields
+   there take the theme's linen instead. A locked field keeps the page background. */
+.regcart .rc-form-section .form-control { background-color: var(--rc-form-field-fill); }
+.regcart .rc-form-section .form-control[disabled] { background-color: var(--page-bg); }
 /* Signing: the document on its own, in a reading-width column. */
 .regcart .rc-sign { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s3); scroll-margin-top: 110px; }
 .regcart .rc-sign h2 { margin: 0; }
