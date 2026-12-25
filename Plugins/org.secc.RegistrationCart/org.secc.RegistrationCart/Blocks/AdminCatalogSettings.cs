@@ -22,6 +22,7 @@ using Rock;
 using Rock.Attribute;
 using Rock.Blocks;
 using org.secc.RegistrationCart.Domain;
+using org.secc.RegistrationCart.Domain.Pricing;
 
 namespace org.secc.RegistrationCart.Blocks
 {
@@ -53,7 +54,7 @@ namespace org.secc.RegistrationCart.Blocks
                 Templates = new CatalogService( RockContext ).GetAdminCatalog().Select( ToBag ).ToList(),
                 DefaultsText = $"A template shows in the catalog only once it is turned on here{( CartSettings.DefaultVisibility ? " (new templates currently show by default)" : "" )}. "
                     + $"Instances and extras not saved here are open to {GradeBands.Describe( CartSettings.DefaultGradeBands )}. "
-                    + "Who may register is judged on the day an instance's event starts: students by the grade they will be in then, and an age in its name (\"Under 18\") by their age that day. Grades in a camp's name (\"3rd-5th\") limit its students to those grades. "
+                    + "Who may register is judged on the day an instance's event starts: students by the grade they will be in then, and an age in its name (\"Under 18\") by their age that day. Grades in a camp's name (\"3rd-5th\") limit its students to those grades. An instance with no event date is judged as of today. "
                     + "The defaults are the \"Registration Cart:\" global attributes.",
                 // Payer names, payments and gateway errors: only for those who can act on them.
                 PendingCheckouts = CanEdit ? GetPendingCheckouts() : new List<PendingCheckoutBag>()
@@ -202,7 +203,8 @@ namespace org.secc.RegistrationCart.Blocks
                     EventStartDate = DateString( i.Setting?.EventStartDate ),
                     EventEndDate = DateString( i.Setting?.EventEndDate ),
                     EventDateText = CatalogService.DateRangeText( i.EventStart, i.EventEnd ),
-                    EventDateSource = i.EventDateSource
+                    EventDateSource = i.EventDateSource,
+                    NeedsEventDate = EligibilityService.NeedsEventDate( i.Limits, i.EventStart )
                 } ).ToList(),
                 Fees = t.Fees.Select( f => new AdminFeeBag
                 {

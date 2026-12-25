@@ -270,9 +270,16 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    linkage when present.
 4. **Catalog settings:** Admin Tools › Installed Plugins › Registration Cart.
    Turn on each template that should be sold through the cart, and set who each instance and
-   extra is for. Who may register is judged on the day the instance's event starts, so give
-   each camp its dates (see *Who can register* under Observations). Link the catalog page from
-   the site's navigation when it's ready.
+   extra is for. **Enter an event start date on every instance that is open to students or
+   has an age in its name** (every camper option of a summer camp). Who may register is
+   judged on that day; an instance with no start date is judged as of today, so during
+   winter and spring registration a 2nd grader is refused for the 3rd-5th camp they are going
+   into and offered the 1st-2nd camp they have outgrown. The page counts the instances shown
+   in the cart that still need a date, marks each one, and can fill one pair of dates into
+   every instance of a template that has none entered (it fills the form; Save stores them).
+   A calendar link only supplies the date when it names an event occurrence with a schedule;
+   SECC's camp linkages name a group only, so the date has to be entered here. Link the
+   catalog page from the site's navigation when it's ready.
 5. **Discount codes:** set them up on each Rock registration template's Discounts, as before.
    **Financial assistance:** set the Offering block's *Discount Code Workflow* to WF 725
    (`fd55a10c-e44a-4a02-b347-37cb9f67be66`), as block 4171 had it for the fork. Leave the
@@ -387,7 +394,12 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   **the day the instance's event starts** (the dates on the settings page, else its linked
   calendar event; today when it has none or has already started), because camps go by the grade
   a child is going into: a 2nd grader in December is a 3rd grader at a July camp. Rock's Grade
-  Transition Date decides when the school year turns. The class graduating in the event's
+  Transition Date decides when the school year turns: as in Rock, grades move up the day after
+  it, so with a June 1 transition a camp that starts on June 1 is still judged in the grade
+  being left and one that starts on June 2 in the new one. **An instance open to students, or
+  with an age in its name, needs an event start date** (`EligibilityService.NeedsEventDate`;
+  the settings page warns and counts those without one): with none it is judged as of today,
+  which during spring registration is the grade the child is leaving. The class graduating in the event's
   calendar year still counts as High School until that year ends, so new graduates can go to
   High School Camp; one who is 18 counts as an adult for an option only adults may take (an
   adult leader's). Child or adult goes by age that day when Rock has a birth date (under 18 is

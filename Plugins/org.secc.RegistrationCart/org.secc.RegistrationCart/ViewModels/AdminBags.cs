@@ -94,6 +94,11 @@ namespace org.secc.RegistrationCart.ViewModels
         /// <summary>What the cart currently shows for this instance's dates, and where it came from.</summary>
         public string EventDateText { get; set; }
         public string EventDateSource { get; set; }
+        /// <summary>
+        /// Who may register depends on the day the event starts (a student band, or an age in
+        /// its name) and it has no start date from either source, so it is judged as of today.
+        /// </summary>
+        public bool NeedsEventDate { get; set; }
     }
 
     public class AdminFeeBag

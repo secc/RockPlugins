@@ -154,6 +154,17 @@ public class EligibilityService
     public static DateTime EligibilityDate( DateTime today, DateTime? eventStart ) =>
         eventStart.HasValue && eventStart.Value.Date > today.Date ? eventStart.Value.Date : today.Date;
 
+    /// <summary>
+    /// Whether an option is missing the date its eligibility hangs on. With no event start date
+    /// it is judged as of today (<see cref="EligibilityDate"/>), which is wrong wherever the day
+    /// matters: an option open to students (they move up a grade before a summer camp, so the
+    /// child a camp is for is refused and the one who has outgrown it is let in), or one whose
+    /// name gives an age. An option for adults with no age in its name reads the same any day.
+    /// </summary>
+    public static bool NeedsEventDate( OptionLimits option, DateTime? eventStart ) =>
+        eventStart == null
+        && ( ( option.Bands & GradeBand.All ) != 0 || option.MinAge.HasValue || option.MaxAge.HasValue );
+
     /// <summary>The variants of an offering a registrant may register for.</summary>
     public IEnumerable<OfferingVariant> EligibleVariants(Offering offering, GradeBand registrantBand) =>
         offering.Variants.Where(v => IsVariantEligible(v, registrantBand));

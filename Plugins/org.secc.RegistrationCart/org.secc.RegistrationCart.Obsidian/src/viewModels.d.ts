@@ -64,6 +64,8 @@ export type AdminInstanceBag = {
 
     name?: string | null;
 
+    needsEventDate: boolean;
+
     order: number;
 
     price: number;

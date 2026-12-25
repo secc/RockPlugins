@@ -223,6 +223,81 @@ public class EligibilityServiceTests
         Assert.True( _svc.Check( secondGrader, thirdToFifth, June1 ).IsEligible );
     }
 
+    // Registration for summer camp is open in the winter and spring, while a camper is still in
+    // the grade they are leaving. February 16, 2027: a 2nd grader (class of 2037). Grades move
+    // up on June 1.
+    private static readonly DateTime February16 = new( 2027, 2, 16 );
+    private static readonly CamperFacts SecondGrader = Student( 2037 );
+
+    private static OptionLimits KidsCamp( int minGrade, int maxGrade, DateTime? eventStart ) =>
+        new( GradeBand.Elementary, EligibilityService.EligibilityDate( February16, eventStart ), MinGrade: minGrade, MaxGrade: maxGrade );
+
+    [Fact]
+    public void A_second_grader_registering_in_February_goes_to_the_3rd_5th_camp_that_starts_June_8()
+    {
+        var june8 = new DateTime( 2027, 6, 8 );
+
+        var thirdToFifth = _svc.Check( SecondGrader, KidsCamp( 3, 5, june8 ), June1 );
+        Assert.True( thirdToFifth.IsEligible );
+        Assert.Equal( 3, thirdToFifth.Grade );
+
+        Assert.Equal( EligibilityProblem.GradeTooHigh, _svc.Check( SecondGrader, KidsCamp( 1, 2, june8 ), June1 ).Problem );
+    }
+
+    [Fact]
+    public void Without_an_event_date_the_same_second_grader_is_judged_as_of_today()
+    {
+        // The fallback: no date, so February's grade. The camp they are going into refuses
+        // them and the one they have outgrown takes them, which is why NeedsEventDate exists.
+        var thirdToFifth = _svc.Check( SecondGrader, KidsCamp( 3, 5, null ), June1 );
+        Assert.Equal( EligibilityProblem.GradeTooLow, thirdToFifth.Problem );
+        Assert.Equal( 2, thirdToFifth.Grade );
+
+        Assert.True( _svc.Check( SecondGrader, KidsCamp( 1, 2, null ), June1 ).IsEligible );
+    }
+
+    [Fact]
+    public void A_camp_that_starts_on_the_transition_day_itself_is_still_in_the_old_grade()
+    {
+        // As in Rock, grades move up the day after the Grade Transition Date: a camp that
+        // starts on June 1 is judged in the grade being left, one that starts June 2 in the new.
+        var june1 = new DateTime( 2027, 6, 1 );
+        Assert.Equal( EligibilityProblem.GradeTooLow, _svc.Check( SecondGrader, KidsCamp( 3, 5, june1 ), June1 ).Problem );
+        Assert.True( _svc.Check( SecondGrader, KidsCamp( 1, 2, june1 ), June1 ).IsEligible );
+
+        var june2 = new DateTime( 2027, 6, 2 );
+        Assert.True( _svc.Check( SecondGrader, KidsCamp( 3, 5, june2 ), June1 ).IsEligible );
+        Assert.Equal( EligibilityProblem.GradeTooHigh, _svc.Check( SecondGrader, KidsCamp( 1, 2, june2 ), June1 ).Problem );
+    }
+
+    [Theory]
+    [InlineData( GradeBand.Elementary, null, null, true )]                           // students move up a grade
+    [InlineData( GradeBand.All, null, null, true )]
+    [InlineData( GradeBand.HighSchool | GradeBand.Adults, 18, null, true )]
+    [InlineData( GradeBand.Adults, 18, null, true )]                                // "18 AND OVER": an age on a day
+    [InlineData( GradeBand.Adults, null, 17, true )]
+    [InlineData( GradeBand.Adults, null, null, false )]                             // adults, no age in the name: the same any day
+    [InlineData( GradeBand.None, null, null, false )]
+    public void NeedsEventDate_is_for_options_whose_eligibility_hangs_on_the_day( GradeBand bands, int? minAge, int? maxAge, bool expected )
+    {
+        var option = new OptionLimits( bands, February16, minAge, maxAge );
+        Assert.Equal( expected, EligibilityService.NeedsEventDate( option, eventStart: null ) );
+    }
+
+    [Fact]
+    public void NeedsEventDate_is_satisfied_by_any_start_date_and_ignores_a_grade_range_nobody_is_held_to()
+    {
+        var kidsCamp = new OptionLimits( GradeBand.Elementary, February16, MinGrade: 3, MaxGrade: 5 );
+        Assert.True( EligibilityService.NeedsEventDate( kidsCamp, null ) );
+        Assert.False( EligibilityService.NeedsEventDate( kidsCamp, new DateTime( 2027, 6, 8 ) ) );
+        // A date already past still counts as entered: the option is then judged as of today on purpose.
+        Assert.False( EligibilityService.NeedsEventDate( kidsCamp, new DateTime( 2026, 6, 8 ) ) );
+
+        // Adults alone on a grade-range camp (its volunteers): the grades aren't applied to them.
+        var volunteers = new OptionLimits( GradeBand.Adults, February16, MinGrade: 3, MaxGrade: 5 );
+        Assert.False( EligibilityService.NeedsEventDate( volunteers, null ) );
+    }
+
     [Fact]
     public void Check_keeps_adults_out_of_a_grade_range_even_when_adults_are_ticked()
     {
