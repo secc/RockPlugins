@@ -569,8 +569,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   family panel and the offering page's link to the next person. `GetTemplate` and
   `GetOpenInstance` read one template with its fees. `GetAdminCatalog` (the settings page)
   reads every active template that has an active instance, with all its fees: by far the
-  largest read. `GetCatalog` is the same size for the open, visible ones; no page calls it
-  now, so don't use it for a list. The rules are shared, not repeated: which instances are
+  largest read. Nothing reads the whole open catalog with its fees (the old `GetCatalog` is
+  gone); don't add one for a list. The rules are shared, not repeated: which instances are
   open (`OpenInstances`), what is hidden and the order (`Arrange`), and an option's grade
   bands, campus and seats left (`ShownInstance`) are used by every read; price, event dates,
   campus name, registration window and image (`ShownTemplate`) by the reads that return

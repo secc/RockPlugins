@@ -171,22 +171,13 @@ namespace org.secc.RegistrationCart.Services
         public Model.Cart ViewerCart { get; set; }
 
         /// <summary>
-        /// Templates with at least one open, visible instance — what shoppers see — each with
-        /// all its fees and fee items. That makes it by far the largest read here, and no page
-        /// calls it now: a page that lists the catalog uses <see cref="GetCatalogSummary"/>, and
-        /// one that needs a template's fees uses <see cref="GetTemplate"/>.
-        /// </summary>
-        public List<CatalogTemplate> GetCatalog()
-        {
-            return Build( includeClosed: false, includeHidden: false, templateId: null );
-        }
-
-        /// <summary>
-        /// <see cref="GetCatalog"/> for a page that lists the catalog and shows no fees (the camps
-        /// page): the same templates and instances in the same order, with the same price, event
-        /// dates, campus, image, grade bands and seats left. It reads the instances with a few
-        /// columns of their template and no fees, where the catalog's read returns a row for
-        /// every fee item of every instance, each carrying the whole template.
+        /// Templates with at least one open, visible instance — what shoppers see — for a page
+        /// that lists the catalog and shows no fees (the camps page): each instance with its
+        /// price, event dates, campus, grade bands and seats left, and each template with its
+        /// image. It reads the instances with a few columns of their template and no fees, where
+        /// a read with fees (<see cref="Build"/>) returns a row for every fee item of every
+        /// instance, each carrying the whole template. There is no read of the whole open catalog
+        /// with its fees: a page that needs a template's fees uses <see cref="GetTemplate"/>.
         /// <para>
         /// Each template here is a stand-in for the record. It has only its id, name,
         /// description, category name, cost and wait-list setting, and no fees, so nothing may be
@@ -280,7 +271,7 @@ namespace org.secc.RegistrationCart.Services
         }
 
         /// <summary>
-        /// The options <see cref="GetCatalog"/> lists (those of <paramref name="ofTemplateIds"/>
+        /// The options <see cref="GetCatalogSummary"/> lists (those of <paramref name="ofTemplateIds"/>
         /// when given), in the same order and with the same campus, grade bands and seats left,
         /// for a page that says who can go where and prices nothing. It reads the instances with
         /// their template's name alone, and no fees: the catalog's read returns a row for every
