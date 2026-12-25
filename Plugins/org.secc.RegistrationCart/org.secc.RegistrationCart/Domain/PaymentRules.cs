@@ -25,14 +25,18 @@ namespace org.secc.RegistrationCart.Domain;
 /// <param name="LineItemId">The cart line.</param>
 /// <param name="AmountDue">The line's price after its discount code; zero on a wait-listed line.</param>
 /// <param name="MinimumInitialPayment">Rock's Minimum Initial Payment for the registration (null = pay in full).</param>
-/// <param name="DefaultPayment">Rock's Default Payment for the registration (null = the full amount).</param>
+/// <param name="DefaultPayment">Rock's Default Payment for the registration (null or zero = the full amount).</param>
 public readonly record struct LinePayment(int LineItemId, decimal AmountDue, decimal? MinimumInitialPayment, decimal? DefaultPayment)
 {
     /// <summary>The least that must be paid for this line now: Rock's minimum, never more than the line owes.</summary>
     public decimal MinimumDue => PaymentRules.Cents(Math.Min(Owed, Math.Max(0m, MinimumInitialPayment ?? Owed)));
 
-    /// <summary>The amount offered first for this line: Rock's default payment, kept between the minimum and what the line owes.</summary>
-    public decimal DefaultDue => PaymentRules.Cents(Math.Min(Owed, Math.Max(MinimumDue, DefaultPayment ?? Owed)));
+    /// <summary>
+    /// The amount offered first for this line: Rock's default payment, kept between the minimum and
+    /// what the line owes. A default of zero counts as none, as on Rock's registration page, so
+    /// the full amount is offered.
+    /// </summary>
+    public decimal DefaultDue => PaymentRules.Cents(Math.Min(Owed, Math.Max(MinimumDue, DefaultPayment > 0m ? DefaultPayment.Value : Owed)));
 
     /// <summary>What the line owes, never below zero.</summary>
     public decimal Owed => PaymentRules.Cents(Math.Max(0m, AmountDue));

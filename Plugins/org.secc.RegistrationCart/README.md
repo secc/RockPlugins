@@ -274,8 +274,10 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    (free events can do without). Price is the instance cost when the template sets cost on
    instance, else the template cost. **Minimum Initial Payment** and **Default Payment** are
    read the same way (instance when the template sets cost on instance, else template) and
-   decide whether a family may pay a deposit. Campus and event dates come from the instance's event
-   linkage when present.
+   decide whether a family may pay a deposit. A template that allows a deposit also needs its
+   own **Financial Gateway** set in Rock: the balance is paid on Rock's registration page,
+   which charges the template's gateway, not the Checkout block's. Campus and event dates come
+   from the instance's event linkage when present.
 4. **Catalog settings:** Admin Tools › Installed Plugins › Registration Cart.
    Turn on each template that should be sold through the cart, and set who each instance and
    extra is for. Link the catalog page from the site's navigation when it's ready.
@@ -334,6 +336,15 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
+- **Deposits (2026-12-24, ROCK-9578):** 195 unit tests, and a browser run on a private copy of
+  a local Rock 1.16.12 site and database with the Test Gateway: a two-line cart with a 50%
+  code and a discountable extra (deposit, in full and another amount; an amount under the
+  minimum refused; the split per line), the loading indicator from the press to the answer
+  with one request sent after three presses, payment details per registration, the balance
+  paid on Rock's Registration Entry page from the confirmation link, a card form that reports
+  nothing invalid and sends no token, a minimum raised in Rock behind an open page, and a
+  zero-minimum cart finished with *Pay later*. Not covered: a real My Well charge, and the
+  balance page on a site that uses My Well.
 
 ## Observations
 
@@ -412,8 +423,11 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   line's minimum is that amount or what the line owes after its discount code, whichever is
   less; with no minimum set the line must be paid in full. The cart's minimum is the sum of its
   lines' minimums, and the page offers *Pay the deposit*, *Pay in full* or another amount in
-  between, starting on the sum of the default payments (as Rock's registration does). When
-  every line must be paid in full the page shows no choice. What is paid is split so every line
+  between, starting on the sum of the default payments (as Rock's registration does; a default
+  of zero counts as none, so that line starts on what it owes). When
+  every line must be paid in full the page shows no choice. If the cart comes back changed
+  (a camper moved onto the wait list, a minimum changed in Rock), the family's choice stands at
+  the new amounts: a deposit stays a deposit. What is paid is split so every line
   gets its minimum first; anything more is **shared evenly** between the lines that still owe
   something (a line never gets more than it owes: the rest of its share goes to the others;
   odd cents go to the lines added first). The checkout page
@@ -426,7 +440,21 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   (`Registration?RegistrationId=…` under the *Public Application Root* global attribute).
   Wait-listed lines owe nothing now and get nothing. Scheduled payment plans are not part of this.
   The checkout page waits up to one minute for the card form to return a token. This timeout
-  ends when the token arrives and never interrupts a charge in progress.
+  ends when the token arrives and never interrupts a charge in progress. When the card form
+  reports nothing invalid and then sends no token (the My Well control does this when it
+  rejects a field it can't name, such as the billing address), the wait is ten seconds and the
+  card details stay on the page.
+  **Paying the balance** happens on Rock's page, with Rock's rules. Only the person who checked
+  out can open the registration there (they are its registrar), and the template must have a
+  Financial Gateway (see *Configuration*). Rock prices the registration again from the
+  template's discount code and saves the code's percentage or amount over what the cart
+  stored. The balance is the same for a percentage code and for an amount code no larger than
+  what it applies to. It can differ when an amount code is larger than the cost and
+  discountable extras of a line that also has non-discountable extras, when the code's value
+  was changed in Rock after checkout, or when the code's *Maximum Registrants* is 0 (nothing
+  is taken off on either page, but Rock then saves the code's value on the registration,
+  which lowers the total it shows afterward). Rock does the same to registrations made on its
+  own page. Staff can correct the discount on the registration in Rock.
 - **Fee item limits:** Rock's fee item *Maximum Usage* (per instance) is enforced: sold-out items
   show "(none remaining)", can't be added, and a required fee whose items are all sold out stops
   being required, as in Rock.
@@ -525,4 +553,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24

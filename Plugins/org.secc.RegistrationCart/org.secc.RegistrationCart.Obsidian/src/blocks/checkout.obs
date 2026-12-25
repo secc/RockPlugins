@@ -17,6 +17,7 @@
             <h1>You're all set.</h1>
             <p v-if="completed.alreadyProcessed" class="rc-small rc-muted">This checkout was already completed in another window.</p>
             <p v-if="completed.total > 0" class="rc-lead">Your payment of <b>{{ money(completed.total) }}</b> went through.</p>
+            <p v-else-if="completed.balanceDue > 0" class="rc-lead">Nothing was charged today.</p>
             <p v-else class="rc-lead">No payment was needed.</p>
             <p v-if="completed.transactionId" class="rc-small rc-muted">Transaction #{{ completed.transactionId }}</p>
             <p v-if="completed.balanceDue > 0" class="rc-lead">Balance still due: <b>{{ money(completed.balanceDue) }}</b>.</p>
@@ -230,8 +231,13 @@
     }
 
     offerDefaultPayment();
-    // The cart can come back changed (a camper moved onto the wait list): offer again for the new amounts.
-    watch([() => cart.value.total, () => cart.value.minimumDue, () => cart.value.defaultPayment], offerDefaultPayment);
+    // The cart can come back changed (a camper moved onto the wait list). What the family chose
+    // stands, at the new amounts: a deposit must not turn into a payment in full on the next
+    // press. Another amount that no longer fits shows its error until they choose again. Only a
+    // cart that no longer takes a deposit goes back to paying in full.
+    watch([() => cart.value.total, () => cart.value.minimumDue, () => cart.value.defaultPayment], () => {
+        if (!allowsDeposit.value) offerDefaultPayment();
+    });
 
     const otherAmountValue = computed<number>(() => {
         // Validate grouping before stripping it so "10,50" cannot turn into a $1,050 charge.
@@ -308,6 +314,8 @@
     // for a token. Once the block action starts, it may already have charged the card.
     const cardFormVersion = ref(0);
     let tokenTimeout: number | undefined;
+    /** How long to wait for a token after the card form reports nothing invalid (milliseconds). */
+    const emptyValidationWait = 10000;
     onBeforeUnmount(() => window.clearTimeout(tokenTimeout));
 
     function placeOrder(): void {
@@ -354,6 +362,15 @@
         if (invalidFields.length) {
             window.clearTimeout(tokenTimeout);
             stage.value = "idle";
+        }
+        else if (stage.value === "tokenizing") {
+            // Nothing invalid, yet no token either. A control can clear its errors this way just
+            // before its token arrives (Rock's NMI control, when a corrected field loses focus),
+            // so the wait goes on. But My Well's control also sends this, and nothing after it,
+            // when the tokenizer rejects a field it has no name for (a billing address field).
+            // Wait a little, not the full minute, and hand the form back as the family filled it.
+            window.clearTimeout(tokenTimeout);
+            tokenTimeout = window.setTimeout(() => onGatewayError("The payment form could not accept those details. Please check your card and billing details and try again."), emptyValidationWait);
         }
     }
 

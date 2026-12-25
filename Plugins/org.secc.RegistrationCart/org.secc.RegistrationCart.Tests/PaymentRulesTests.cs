@@ -55,6 +55,8 @@ public class PaymentRulesTests
     [InlineData(305, 100, 50, 100)]    // a default under the minimum is raised to it
     [InlineData(305, 100, 500, 305)]   // and one over the total is the total
     [InlineData(305, 100, null, 305)]  // no default: pay in full
+    [InlineData(305, 100, 0, 305)]     // a default of zero is no default, as on Rock's page
+    [InlineData(305, 0, 0, 305)]       // also when nothing has to be paid now
     [InlineData(305, null, 100, 305)]  // no minimum: nothing less than the total can be paid
     public void Line_default_stays_between_its_minimum_and_what_it_owes(decimal owed, int? minimum, int? defaultPayment, decimal expected)
     {
