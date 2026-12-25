@@ -47,6 +47,8 @@
     --rc-muted: var(--mid-gray);
     --rc-line: var(--hairline);
     --rc-line-soft: var(--hairline);
+    /* The rule between a template's forms. The lightest neutral that reaches 3:1 on --page-bg (3.22:1). */
+    --rc-divider: var(--mid-gray);
     --rc-accent: var(--charcoal);
     --rc-accent-dark: var(--dark-gray);
     --rc-forest: var(--charcoal);
@@ -128,6 +130,11 @@
 .regcart .rc-form-html .row:not(:has(*:not(.row):not([class*="col-"]))) { display: none; }
 .regcart .rc-form-html [class*="col-"]:empty { display: none; }
 .regcart .rc-form-field { clear: both; }
+/* Each of the template's forms was a page of its own in Rock's registration. Here a rule ends one
+   and starts the next; left to the theme's hr it is 1px #EEE, 1.06:1 on the page background. The
+   space each side of it (the last question's own margin collapses into it) is wider than the gap
+   between two questions, so a form's questions read as a group. */
+.regcart .rc-form-divider { clear: both; height: 0; margin: var(--s7) 0; border: 0; border-top: 1px solid var(--rc-divider); }
 
 /* Rock's own theme.css, which places an Obsidian modal over the page, is not loaded on the
    public site, so without these the modal renders below the footer behind its backdrop.
