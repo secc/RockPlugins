@@ -23,9 +23,17 @@
 
   <ItemGroup>
     <!-- CopyToRockWeb above is this project's own property and does not reach the plugin when
-         it builds as a dependency. Pass it on the reference so a test build never copies the
-         plugin DLL into RockWeb\Bin. -->
-    <ProjectReference Include="..\org.secc.RegistrationCart\org.secc.RegistrationCart.csproj" AdditionalProperties="CopyToRockWeb=false" />
+         it builds as a dependency. Pass it on the reference, so building or testing this project
+         on its own (msbuild, dotnet build, dotnet test) does not copy the plugin DLL into
+         RockWeb\Bin.
+         Not in a command-line solution build (BuildingSolutionFile): there the plugin is also a
+         project of the solution, and a second request with a different global property makes
+         MSBuild build it twice, in parallel, into the same obj\ and bin\ (file-lock errors). In
+         a solution, command line or Visual Studio, the plugin builds as its own project and copies
+         as usual. -->
+    <ProjectReference Include="..\org.secc.RegistrationCart\org.secc.RegistrationCart.csproj">
+      <AdditionalProperties Condition="'$(BuildingSolutionFile)' != 'true'">CopyToRockWeb=false</AdditionalProperties>
+    </ProjectReference>
   </ItemGroup>
 
 </Project>

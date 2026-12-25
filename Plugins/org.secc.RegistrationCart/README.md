@@ -135,8 +135,10 @@ assembly. It has **not** been installed on rockalpha or production yet.
 - **Target framework:** .NET Framework 4.7.2 (SDK-style csproj, `LangVersion latest`;
   `RockRMS.Rock` / `RockRMS.Rock.Blocks` NuGet packages `1.16.9-rc.1`)
 - **Deploys to:** `RockWeb/Bin/org.secc.RegistrationCart.dll` (custom `CopyPluginToRockWebBin`
-  target; a build with `/p:CopyToRockWeb=false` skips it, and so does a build of the test
-  project) and `RockWeb/Plugins/org_secc/RegistrationCart/blocks/*.obs.js` (`npm run deploy`;
+  target; a build with `/p:CopyToRockWeb=false` skips it, and so does building or testing the
+  test project on its own. In a solution build, command line or Visual Studio, the plugin builds
+  as its own project and copies) and
+  `RockWeb/Plugins/org_secc/RegistrationCart/blocks/*.obs.js` (`npm run deploy`;
   a solution rebuild does **not** copy the JS)
 - **Packaging:** `plugin.json` + `BuildPlugin.ps1` (invoked by the pipeline's existing
   BuildPlugin hook; the agent needs Node/npm)
@@ -494,4 +496,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
