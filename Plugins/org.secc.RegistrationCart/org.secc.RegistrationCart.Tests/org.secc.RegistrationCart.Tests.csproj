@@ -22,7 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\org.secc.RegistrationCart\org.secc.RegistrationCart.csproj" />
+    <!-- CopyToRockWeb above is this project's own property and does not reach the plugin when
+         it builds as a dependency. Pass it on the reference so a test build never copies the
+         plugin DLL into RockWeb\Bin. -->
+    <ProjectReference Include="..\org.secc.RegistrationCart\org.secc.RegistrationCart.csproj" AdditionalProperties="CopyToRockWeb=false" />
   </ItemGroup>
 
 </Project>

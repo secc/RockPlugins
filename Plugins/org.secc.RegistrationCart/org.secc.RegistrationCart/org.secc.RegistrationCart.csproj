@@ -12,6 +12,9 @@
   <PropertyGroup>
     <RockWebPath Condition="'$(RockWebPath)' == '' And Exists('$(SolutionDir)RockWeb\Bin')">$(SolutionDir)RockWeb</RockWebPath>
     <AdditionalAssembliesToCopy></AdditionalAssembliesToCopy>
+    <!-- Keep this: SparkDevNetwork.Rock.Build.Tasks' props default CopyToRockWeb to False, which
+         would turn off CopyPluginToRockWebBin below. A build that passes
+         /p:CopyToRockWeb=false still wins, because a command-line property overrides this one. -->
     <CopyToRockWeb>true</CopyToRockWeb>
   </PropertyGroup>
 
@@ -37,8 +40,10 @@
 
   <!-- SparkDevNetwork.Rock.Build.Tasks' CopyAssemblyToRockWeb no-ops without a
        rock-dev-tool environment.json, which this repo doesn't use, so copy the plugin
-       assembly (+ pdb) into RockWeb\Bin ourselves (same as org.secc.LinkList). -->
-  <Target Name="CopyPluginToRockWebBin" AfterTargets="Build" Condition="'$(RockWebPath)' != ''">
+       assembly (+ pdb) into RockWeb\Bin ourselves. Like the shared CopyRockPluginToRockWeb
+       target (Directory.Build.targets), this is skipped when CopyToRockWeb is false:
+       Tools\build-plugin.ps1 always passes that and does its own copy unless -NoCopy. -->
+  <Target Name="CopyPluginToRockWebBin" AfterTargets="Build" Condition="'$(RockWebPath)' != '' And '$(CopyToRockWeb)' != 'false'">
     <ItemGroup>
       <PluginOutput Include="$(TargetPath)" />
       <PluginOutput Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
