@@ -89,6 +89,7 @@
                     <!-- Fees, under the template's Fee Term -->
                     <section v-if="selectedVariant" class="rc-step">
                         <div class="rc-step-title"><span class="rc-step-num">{{ feesStep }}</span><h2>{{ offering.feeTerm || "Extras" }}</h2></div>
+                        <p v-if="addOnCount" class="rc-small" :class="showAddOnCountProblem && addOnCountProblem ? 'rc-error' : 'rc-muted'" role="status">{{ addOnCountText }}</p>
                         <p v-if="!visibleGroups.length" class="rc-muted">No {{ (offering.feeTerm || "extras").toLowerCase() }} for this option.</p>
                         <div v-else class="rc-addons">
                             <div v-for="g in visibleGroups" :key="g.group.id" class="rc-addon-group">
@@ -142,6 +143,7 @@
                             </template>
                         </div>
                         <p v-if="joiningWaitList" class="rc-small">This option is full, so {{ firstName(selectedPerson.fullName) }} will go on the wait list. Nothing is due now; you'll be contacted if a spot opens.</p>
+                        <p v-if="showAddOnCountProblem && addOnCountProblem" class="rc-error" role="alert">{{ addOnCountProblem }}</p>
                         <p v-if="cartError" class="rc-error" role="alert">{{ cartError }}</p>
                         <div v-if="savedNotice" class="rc-notice" role="status">
                             <span>{{ savedNotice }} <a v-if="navigation.cartUrl" :href="navigation.cartUrl">Go to your cart</a></span>
@@ -344,8 +346,51 @@
             .every(g => (selections.value[g.group.id] ?? []).length > 0 || g.items.every(isSoldOut));
     });
 
+    /**
+     * The template's required number of extras (Southeast Kids camps: exactly 3 track times):
+     * that number, or every one still open to this camper when fewer are left. Extras that are
+     * always included don't count. Null when the template has no rule. The server checks again.
+     */
+    const addOnCount = computed<{ required: number; chosen: number; isReduced: boolean } | null>(() => {
+        const wanted = offering.value?.requiredAddOnCount ?? 0;
+        if (wanted <= 0 || !selectedVariant.value) return null;
+        let choosable = 0;
+        let chosen = 0;
+        for (const g of visibleGroups.value.filter(v => !v.group.isLocked)) {
+            const open = g.items.filter(i => !isSoldOut(i) || isSelected(g.group.id, i.id)).length;
+            choosable += g.group.selectionMode === SelectionMode.Single ? Math.min(1, open) : open;
+            chosen += g.items.filter(i => isSelected(g.group.id, i.id)).length;
+        }
+        const required = Math.min(wanted, choosable);
+        return { required, chosen, isReduced: required < wanted };
+    });
+
+    /** "Choose 3 · 2 chosen so far", beside the extras. */
+    const addOnCountText = computed<string>(() => {
+        const count = addOnCount.value;
+        if (!count) return "";
+        const rule = count.isReduced ? `Choose ${count.required} (only ${count.required} still available)` : `Choose ${count.required}`;
+        return `${rule} · ${count.chosen} chosen so far`;
+    });
+
+    /** Why the line can't be added with the extras chosen now (the server's wording), or "". */
+    const addOnCountProblem = computed<string>(() => {
+        const count = addOnCount.value;
+        if (!count || count.chosen === count.required) return "";
+        const term = offering.value?.feeTerm || "Extras";
+        if (count.required === 0) return `${term}: none are still available. Please remove the ones chosen.`;
+        return count.isReduced
+            ? `${term}: only ${count.required} still available, so please choose exactly ${count.required}. You have chosen ${count.chosen}.`
+            : `${term}: please choose exactly ${count.required}. You have chosen ${count.chosen}.`;
+    });
+
+    // Shown once the family tries to continue with the wrong number, then until it is right.
+    const showAddOnCountProblem = ref(false);
+
     /** An extra with a Maximum Usage in Rock that this option has none left of. */
     function isSoldOut(item: AddOnItemBag): boolean {
+        // What the line being edited holds is still its own: one it unticks can be ticked again.
+        if (editLine && selectedVariant.value?.id === editLine.registrationInstanceId && (editLine.feeItemIds ?? []).includes(item.id)) return false;
         const left = selectedVariant.value?.feeItemsRemaining?.[item.id];
         return left !== null && left !== undefined && left <= 0;
     }
@@ -438,6 +483,11 @@
 
     /** With forms, the form validates first and its submit carries on; without, carry on directly. */
     function onAddClicked(): void {
+        if (addOnCountProblem.value) {
+            showAddOnCountProblem.value = true;
+            return;
+        }
+
         if (hasForms.value) {
             submitForms.value = true;
         }

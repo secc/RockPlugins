@@ -509,6 +509,16 @@ namespace org.secc.RegistrationCart.Services
                 }
             }
 
+            // The template's required number of extras (Southeast Kids camps: exactly 3 track
+            // times), counted over what is open to this camper.
+            var countProblem = CatalogService.AddOnCountProblem( template.RequiredAddOnCount, template.Template.FeeTerm, template.Fees,
+                i => Eligibility.IsAddOnEligible( new global::org.secc.RegistrationCart.Domain.Entities.AddOnItem { EligibleGradeBands = i.Bands }, band ) && !SoldOut( i ),
+                addOns.Select( a => a.RegistrationTemplateFeeItemId ).ToList() );
+            if ( countProblem != null )
+            {
+                return Refuse( result, countProblem );
+            }
+
             // The template's questions, for where the camper is placed: never trust the browser's
             // idea of which ones it had to ask.
             var answerProblems = forms.CheckAnswers( template.Template, registrantPerson, groupId, answers, place == SeatPlace.WaitList );

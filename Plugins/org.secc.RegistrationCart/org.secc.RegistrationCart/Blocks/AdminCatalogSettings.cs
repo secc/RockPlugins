@@ -135,6 +135,7 @@ namespace org.secc.RegistrationCart.Blocks
             ts.ImageUrl = ( bag.ImageUrl ?? "" ).Trim().Truncate( 500 );
             ts.CatalogDescription = ( bag.CatalogDescription ?? "" ).Trim().Truncate( 2000 );
             ts.Order = bag.Order;
+            ts.RequiredAddOnCount = AddOnCountRules.Normalize( bag.RequiredAddOnCount );
 
             var instanceSettings = new InstanceSettingService( RockContext );
             foreach ( var ib in bag.Instances ?? new List<AdminInstanceBag>() )
@@ -184,6 +185,8 @@ namespace org.secc.RegistrationCart.Blocks
                 ImageUrl = t.Setting?.ImageUrl ?? "",
                 CatalogDescription = t.Setting?.CatalogDescription ?? "",
                 Order = t.Order,
+                FeeTerm = t.Template.FeeTerm.IsNotNullOrWhiteSpace() ? t.Template.FeeTerm : "Extras",
+                RequiredAddOnCount = t.RequiredAddOnCount,
                 Instances = t.Instances.Select( i => new AdminInstanceBag
                 {
                     Id = i.Instance.Id,

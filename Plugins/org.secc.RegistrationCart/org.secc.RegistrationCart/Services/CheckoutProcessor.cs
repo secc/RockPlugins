@@ -262,6 +262,48 @@ namespace org.secc.RegistrationCart.Services
                 }
             }
 
+            // A template's required number of extras (Southeast Kids camps: exactly 3 track
+            // times), counted as when the line was added. Wait-listed campers get no fees at
+            // checkout, so only seated campers are checked.
+            var requiredCounts = new TemplateSettingService( _rockContext ).Queryable()
+                .Where( s => templateIds.Contains( s.RegistrationTemplateId ) && s.RequiredAddOnCount != null )
+                .ToDictionary( s => s.RegistrationTemplateId, s => s.RequiredAddOnCount );
+            var templateFees = new Dictionary<int, List<CatalogService.CatalogFee>>();
+            var eligibility = new Domain.Pricing.EligibilityService();
+            foreach ( var line in cart.LineItems.Where( l => !l.IsWaitList && l.CartRegistrant != null ).OrderBy( l => l.Id ) )
+            {
+                if ( !instances.TryGetValue( line.RegistrationInstanceId, out var instance )
+                    || !requiredCounts.TryGetValue( instance.RegistrationTemplateId, out var requiredCount ) )
+                {
+                    continue;
+                }
+
+                if ( !templateFees.TryGetValue( instance.RegistrationTemplateId, out var fees ) )
+                {
+                    templateFees[instance.RegistrationTemplateId] = fees = catalog.GetFees( instance.RegistrationTemplate );
+                }
+
+                var person = personAliasService.GetPerson( line.CartRegistrant.PersonAliasId );
+                var band = person != null ? GradeBands.ForPerson( person ) : line.CartRegistrant.GradeBand;
+                var held = new HashSet<int>( line.AddOns.Select( a => a.RegistrationTemplateFeeItemId ) );
+                var otherLines = cart.LineItems.Where( l => l.Id != line.Id && !l.IsWaitList && l.RegistrationInstanceId == instance.Id ).ToList();
+                feeItemsRemaining.TryGetValue( instance.Id, out var remaining );
+
+                // What the line holds counts as open to it: an extra that has sold out since is
+                // reported above, and must not also change the number asked for.
+                bool IsOpen( CatalogService.CatalogFeeItem item ) =>
+                    held.Contains( item.Item.Id )
+                    || ( eligibility.IsAddOnEligible( new Domain.Entities.AddOnItem { EligibleGradeBands = item.Bands }, band )
+                        && ( remaining == null || !remaining.TryGetValue( item.Item.Id, out var left )
+                            || left - otherLines.Count( l => l.AddOns.Any( a => a.RegistrationTemplateFeeItemId == item.Item.Id ) ) > 0 ) );
+
+                var countProblem = CatalogService.AddOnCountProblem( requiredCount, instance.RegistrationTemplate.FeeTerm, fees, IsOpen, held );
+                if ( countProblem != null )
+                {
+                    problems.Add( new CheckoutProblem( $"{Possessive( line.CartRegistrant.FirstName )} registration for \"{instance.Name}\": {countProblem} Please edit the registration.", new[] { line.Id } ) );
+                }
+            }
+
             return problems;
         }
 

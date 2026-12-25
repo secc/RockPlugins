@@ -365,6 +365,7 @@ namespace org.secc.RegistrationCart.Blocks
                 Title = t.Template.Name,
                 Description = t.Description,
                 ImageUrl = t.ImageUrl,
+                RequiredAddOnCount = t.RequiredAddOnCount,
                 DateText = starts.Any() ? DateRangeText( starts.Min(), ends.Any() ? ends.Max() : starts.Max() ) : ""
             };
 

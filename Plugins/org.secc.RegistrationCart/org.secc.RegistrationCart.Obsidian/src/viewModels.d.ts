@@ -24,6 +24,8 @@ export type AdminTemplateBag = {
 
     fees?: AdminFeeBag[] | null;
 
+    feeTerm?: string | null;
+
     id: number;
 
     imageUrl?: string | null;
@@ -35,6 +37,8 @@ export type AdminTemplateBag = {
     name?: string | null;
 
     order: number;
+
+    requiredAddOnCount?: number | null;
 
     rockDescription?: string | null;
 };
@@ -401,6 +405,8 @@ export type OfferingBag = {
     offeringTypeText?: string | null;
 
     registrantTerm?: string | null;
+
+    requiredAddOnCount?: number | null;
 
     requiresSignature: boolean;
 

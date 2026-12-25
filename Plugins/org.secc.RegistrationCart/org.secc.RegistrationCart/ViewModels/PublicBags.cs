@@ -257,6 +257,11 @@ namespace org.secc.RegistrationCart.ViewModels
         public string DateText { get; set; }
         public List<VariantBag> Variants { get; set; } = new List<VariantBag>();
         public List<AddOnGroupBag> AddOnGroups { get; set; } = new List<AddOnGroupBag>();
+        /// <summary>
+        /// How many of the add-ons each camper must choose, exactly (null = no rule). Fewer when
+        /// fewer are still open to the camper; add-ons that are always included don't count.
+        /// </summary>
+        public int? RequiredAddOnCount { get; set; }
         /// <summary>The template's registration forms, as Rock's RegistrationEntry sends them.</summary>
         public List<RegistrationEntryFormBag> Forms { get; set; } = new List<RegistrationEntryFormBag>();
         /// <summary>Choices for the person fields that are drop-downs (only those the forms use).</summary>

@@ -49,6 +49,13 @@ namespace org.secc.RegistrationCart.Model
         [DataMember]
         public int Order { get; set; }
 
+        /// <summary>
+        /// How many of the template's fee items each camper must choose, exactly (Southeast Kids
+        /// camps: 3 track times). Null = no rule. See <see cref="Domain.AddOnCountRules"/>.
+        /// </summary>
+        [DataMember]
+        public int? RequiredAddOnCount { get; set; }
+
         [LavaVisible]
         public virtual RegistrationTemplate RegistrationTemplate { get; set; }
     }
