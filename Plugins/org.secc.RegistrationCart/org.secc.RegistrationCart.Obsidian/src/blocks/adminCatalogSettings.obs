@@ -117,7 +117,7 @@
                 <div class="row">
                     <div class="col-md-4">
                         <NumberBox v-model="t.bag.requiredAddOnCount" :label="`${t.bag.feeTerm} each camper must choose`" :minimumValue="1" :decimalCount="0"
-                                   help="Leave blank for no rule. With a number, each camper must choose exactly that many of the fees below before the registration can be added to the cart, changed or paid for (Southeast Kids camps: 3 track times). Fees that are always added don't count. A camper with fewer than that still available to them must choose all of those." />
+                                   help="Leave blank for no rule. With a number, each camper must choose exactly that many of the fees below before the registration can be added to the cart, changed or paid for (Southeast Kids camps: 3 tracks). Fees that are always added don't count. A camper with fewer than that still available to them must choose all of those." />
                     </div>
                 </div>
                 <div v-for="f in t.fees" :key="f.bag.id" class="regcart-fee">

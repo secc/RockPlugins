@@ -377,6 +377,12 @@ namespace org.secc.RegistrationCart.ViewModels
         /// wait-listed registrants skip.
         /// </summary>
         public bool? IsWaitList { get; set; }
+        /// <summary>
+        /// When refused after the extras were counted: fee items with a Maximum Usage, by fee item
+        /// id, and how many are left for the line now (0 = sold out for it). The page may have
+        /// loaded before an extra sold out; it follows this count from then on.
+        /// </summary>
+        public Dictionary<int, int> FeeItemsRemaining { get; set; }
         /// <summary>The typed code wasn't used because the discount code workflow applied the registration's code.</summary>
         public string DiscountNotice { get; set; }
     }
@@ -390,6 +396,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public string ErrorMessage { get; set; }
         /// <summary>Where the server places the camper; see <see cref="AddToCartResultBag.IsWaitList"/>.</summary>
         public bool? IsWaitList { get; set; }
+        /// <summary>See <see cref="AddToCartResultBag.FeeItemsRemaining"/>.</summary>
+        public Dictionary<int, int> FeeItemsRemaining { get; set; }
         /// <summary>See <see cref="AddToCartResultBag.DiscountNotice"/>.</summary>
         public string DiscountNotice { get; set; }
     }

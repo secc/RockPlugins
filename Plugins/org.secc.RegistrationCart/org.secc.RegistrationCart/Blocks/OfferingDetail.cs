@@ -167,6 +167,7 @@ namespace org.secc.RegistrationCart.Blocks
                 Navigation = saved.Line != null ? BuildNavigation( manager.GetOpenCart() ) : null,
                 ErrorMessage = saved.Line != null ? null : saved.ErrorMessage ?? "That item could not be added.",
                 IsWaitList = saved.IsWaitList,
+                FeeItemsRemaining = saved.Line != null ? null : saved.FeeItemsRemaining,
                 DiscountNotice = saved.DiscountNotice
             } );
         }
@@ -191,7 +192,7 @@ namespace org.secc.RegistrationCart.Blocks
             }
 
             var checkedLine = manager.CheckLineItem( request.LineItemId, request.PersonAliasId, request.RegistrationInstanceId, request.FeeItemIds, request.FieldValues, request.DiscountCode );
-            return ActionOk( new AddToCartResultBag { ErrorMessage = checkedLine.ErrorMessage, IsWaitList = checkedLine.IsWaitList } );
+            return ActionOk( new AddToCartResultBag { ErrorMessage = checkedLine.ErrorMessage, IsWaitList = checkedLine.IsWaitList, FeeItemsRemaining = checkedLine.ErrorMessage != null ? checkedLine.FeeItemsRemaining : null } );
         }
 
         /// <summary>
@@ -225,7 +226,7 @@ namespace org.secc.RegistrationCart.Blocks
 
             if ( saved.Line == null )
             {
-                return ActionOk( new UpdateCartLineResultBag { ErrorMessage = saved.ErrorMessage ?? "Your changes could not be saved.", IsWaitList = saved.IsWaitList } );
+                return ActionOk( new UpdateCartLineResultBag { ErrorMessage = saved.ErrorMessage ?? "Your changes could not be saved.", IsWaitList = saved.IsWaitList, FeeItemsRemaining = saved.FeeItemsRemaining } );
             }
 
             return ActionOk( new UpdateCartLineResultBag { Navigation = BuildNavigation( manager.GetOpenCart() ), IsWaitList = saved.IsWaitList, DiscountNotice = saved.DiscountNotice } );

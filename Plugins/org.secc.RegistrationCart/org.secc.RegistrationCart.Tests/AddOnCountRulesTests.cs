@@ -110,7 +110,7 @@ public class AddOnCountRulesTests
         Assert.Equal(expected, AddOnCountRules.Choosable(chooseOne, openItems));
     }
 
-    /// <summary>A Southeast Kids template: each track time is its own optional one-item fee.</summary>
+    /// <summary>A Southeast Kids template: each track is its own optional one-item fee.</summary>
     private static FeeChoices[] Tracks(int open, int chosen) =>
         Enumerable.Range(0, 15).Select(i => new FeeChoices(false, false, i < open ? 1 : 0, i < chosen ? 1 : 0)).ToArray();
 
@@ -118,13 +118,13 @@ public class AddOnCountRulesTests
     [InlineData(2, false)]
     [InlineData(3, true)]
     [InlineData(4, false)]
-    public void A_kids_camper_needs_exactly_three_track_times(int chosen, bool accepted)
+    public void A_kids_camper_needs_exactly_three_tracks(int chosen, bool accepted)
     {
         Assert.Equal(accepted, AddOnCountRules.Problem(3, Tracks(open: 15, chosen: chosen), "Track Times") == null);
     }
 
     [Fact]
-    public void Track_times_that_sold_out_lower_the_number_only_when_fewer_than_it_are_left()
+    public void Tracks_that_sold_out_lower_the_number_only_when_fewer_than_it_are_left()
     {
         Assert.NotNull(AddOnCountRules.Problem(3, Tracks(open: 4, chosen: 2), "Track Times"));
         Assert.Null(AddOnCountRules.Problem(3, Tracks(open: 2, chosen: 2), "Track Times"));
@@ -163,5 +163,58 @@ public class AddOnCountRulesTests
     public void Staff_cannot_save_a_number_below_the_required_fees(int? count, int requiredFees, bool accepted)
     {
         Assert.Equal(accepted, AddOnCountRules.SettingProblem(count, requiredFees, "Sessions") == null);
+    }
+
+    [Fact]
+    public void Required_fees_for_different_grade_bands_do_not_add_up()
+    {
+        // One required fee for elementary and one for middle school: a camper has one of them.
+        Assert.Equal(1, AddOnCountRules.RequiredFeesAtOnce(new[] { GradeBand.Elementary, GradeBand.MiddleSchool }));
+        Assert.Null(AddOnCountRules.SettingProblem(1, AddOnCountRules.RequiredFeesAtOnce(new[] { GradeBand.Elementary, GradeBand.MiddleSchool }), "Sessions"));
+
+        // Two required fees an elementary camper has both of.
+        Assert.Equal(2, AddOnCountRules.RequiredFeesAtOnce(new[] { GradeBand.Elementary, GradeBand.All }));
+        Assert.Equal(2, AddOnCountRules.RequiredFeesAtOnce(new[] { GradeBand.Everyone, GradeBand.Everyone }));
+        Assert.Equal(0, AddOnCountRules.RequiredFeesAtOnce(new GradeBand[0]));
+        Assert.Equal(0, AddOnCountRules.RequiredFeesAtOnce(new[] { GradeBand.None }));
+    }
+
+    [Fact]
+    public void A_choose_one_fee_counts_once_as_chosen_however_many_items_a_line_holds()
+    {
+        // Saved with two items while the fee took several, then staff made it "choose one":
+        // the line has made two choices (that fee and one track), not three.
+        var fees = Tracks(open: 15, chosen: 1).Append(new FeeChoices(false, true, 2, 2));
+
+        Assert.Equal("Track Times: please choose exactly 3. You have chosen 2.", AddOnCountRules.Problem(3, fees, "Track Times"));
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, true)]      // held and still for the camper
+    [InlineData(true, true, false, true, true)]     // held and sold out since: reported on its own, still counts
+    [InlineData(true, false, true, true, false)]    // not held, one left
+    [InlineData(true, false, false, false, false)]  // not held, none left
+    [InlineData(false, true, true, false, false)]   // held, no longer for the camper's grade band
+    [InlineData(false, false, true, false, false)]
+    public void At_checkout_a_held_extra_no_longer_for_the_camper_is_neither_open_nor_chosen(bool isForCamper, bool isHeld, bool hasStock, bool open, bool chosen)
+    {
+        Assert.Equal(open, AddOnCountRules.IsOpenAtCheckout(isForCamper, isHeld, hasStock));
+        Assert.Equal(chosen, AddOnCountRules.IsChosenAtCheckout(isForCamper, isHeld));
+    }
+
+    [Fact]
+    public void At_checkout_a_line_holding_a_track_no_longer_for_the_camper_is_sent_back()
+    {
+        // Three held, one of them moved to another grade band since: two count, with 14 open.
+        var fees = Enumerable.Range(0, 15).Select(i =>
+        {
+            var isForCamper = i != 2;
+            var isHeld = i < 3;
+            return new FeeChoices(false, false,
+                AddOnCountRules.IsOpenAtCheckout(isForCamper, isHeld, hasStock: true) ? 1 : 0,
+                AddOnCountRules.IsChosenAtCheckout(isForCamper, isHeld) ? 1 : 0);
+        });
+
+        Assert.Equal("Track Times: please choose exactly 3. You have chosen 2.", AddOnCountRules.Problem(3, fees, "Track Times"));
     }
 }

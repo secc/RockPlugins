@@ -21,7 +21,7 @@ namespace org.secc.RegistrationCart.Domain;
 
 /// <summary>
 /// A template's required number of extras: each camper must choose exactly that many of the
-/// template's fee items (Southeast Kids camps: exactly 3 track times). Staff set the number per
+/// template's fee items (Southeast Kids camps: exactly 3 tracks). Staff set the number per
 /// template in the cart's settings; no number means no rule. Fees that are always added
 /// (a required single-item fee) are not a choice, so they don't count.
 /// </summary>
@@ -33,16 +33,44 @@ public static class AddOnCountRules
     /// <summary>
     /// Why staff can't save this number for a template, or null. A required fee the camper
     /// chooses from (not one that is always added) takes one of their choices whatever the
-    /// number, so a number below how many of those the template has could never be met.
+    /// number, so a number below how many of those one camper can have could never be met.
     /// </summary>
+    /// <param name="requiredFees">See <see cref="RequiredFeesAtOnce"/>.</param>
     public static string? SettingProblem(int? count, int requiredFees, string? term)
     {
         if (Normalize(count) is not int n || n >= requiredFees)
             return null;
 
         var what = string.IsNullOrWhiteSpace(term) ? "Extras" : term!.Trim();
-        return $"{what} each camper must choose can't be less than {requiredFees}: this template has {requiredFees} required fees a camper must choose from. Nothing was saved.";
+        return $"{what} each camper must choose can't be less than {requiredFees}: a camper on this template can have {requiredFees} required fees to choose from. Nothing was saved.";
     }
+
+    /// <summary>
+    /// The most required fees one camper must choose from at once. A camper is in one grade
+    /// band, so required fees for different bands (one for elementary, one for middle school)
+    /// don't add up.
+    /// </summary>
+    /// <param name="requiredFeeBands">Per required fee the camper chooses from: the grade bands its items are for, together.</param>
+    public static int RequiredFeesAtOnce(IEnumerable<GradeBand> requiredFeeBands)
+    {
+        var fees = requiredFeeBands.ToList();
+        return new[] { GradeBand.Elementary, GradeBand.MiddleSchool, GradeBand.HighSchool, GradeBand.Adults }
+            .Max(band => fees.Count(f => (f & band) != 0));
+    }
+
+    /// <summary>
+    /// At checkout, whether a fee item is open to a line: it must still be for the camper's
+    /// grade band, and either the line holds it (one that has sold out since is reported on its
+    /// own, and must not also change the number asked for) or there is one left for the line.
+    /// </summary>
+    public static bool IsOpenAtCheckout(bool isForCamper, bool isHeld, bool hasStock) => isForCamper && (isHeld || hasStock);
+
+    /// <summary>
+    /// At checkout, whether a fee item the line holds counts as chosen: not when it is no
+    /// longer for the camper's grade band. The edit page doesn't show such an item, so the line
+    /// comes up short and is sent back to be edited, rather than checked out with it.
+    /// </summary>
+    public static bool IsChosenAtCheckout(bool isForCamper, bool isHeld) => isForCamper && isHeld;
 
     /// <summary>
     /// How many of one fee's items a camper can still choose: the items open to them (for their
@@ -62,12 +90,17 @@ public static class AddOnCountRules
 
     /// <summary>
     /// <see cref="Problem(int?, int, int, string?)"/> for a camper's choices fee by fee. A fee
-    /// that is always added is left out of both counts.
+    /// that is always added is left out of both counts. A "choose one" fee counts once as
+    /// chosen too, however many of its items a line holds (a line saved while the fee took
+    /// several): it can't count for more choices than it offers.
     /// </summary>
     public static string? Problem(int? templateCount, IEnumerable<FeeChoices> fees, string? term)
     {
         var counted = fees.Where(f => !f.IsAlwaysAdded).ToList();
-        return Problem(templateCount, counted.Sum(f => Choosable(f.IsChooseOne, f.OpenItems)), counted.Sum(f => f.ChosenItems), term);
+        return Problem(templateCount,
+            counted.Sum(f => Choosable(f.IsChooseOne, f.OpenItems)),
+            counted.Sum(f => f.IsChooseOne ? Math.Min(1, f.ChosenItems) : f.ChosenItems),
+            term);
     }
 
     /// <summary>

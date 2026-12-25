@@ -90,6 +90,7 @@
                     <section v-if="selectedVariant" class="rc-step">
                         <div class="rc-step-title"><span class="rc-step-num">{{ feesStep }}</span><h2>{{ offering.feeTerm || "Extras" }}</h2></div>
                         <p v-if="addOnCount && visibleGroups.length" class="rc-small" :class="showAddOnCountProblem && addOnCountProblem ? 'rc-error' : 'rc-muted'" role="status">{{ addOnCountText }}</p>
+                        <p v-if="droppedItemsText" class="rc-small rc-error" role="status">{{ droppedItemsText }}</p>
                         <p v-if="!visibleGroups.length" class="rc-muted">No {{ (offering.feeTerm || "extras").toLowerCase() }} for this option.</p>
                         <div v-else class="rc-addons">
                             <div v-for="g in visibleGroups" :key="g.group.id" class="rc-addon-group">
@@ -320,11 +321,28 @@
         return visibleGroups.value.flatMap(g => g.items).filter(i => chosen.has(i.id));
     });
 
+    // Extras the line holds that it can't keep (no longer for the camper's grade band, or no
+    // longer offered): they aren't sent, so the family is told they come off when they save.
+    const droppedItemsText = computed<string>(() => {
+        if (!editLine || !selectedVariant.value) return "";
+        const shown = new Set(visibleGroups.value.flatMap(g => g.items).map(i => i.id));
+        const all = (offering.value?.addOnGroups ?? []).flatMap(g => g.items ?? []);
+        const names = (editLine.feeItemIds ?? []).filter(id => !shown.has(id)).map(id => all.find(i => i.id === id)?.name ?? "An extra");
+        if (!names.length) return "";
+        const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+        return `${list} ${names.length > 1 ? "are" : "is"} no longer available for ${firstName(selectedPerson.value?.fullName)} and will be removed when you save.`;
+    });
+
     const lineTotal = computed<number>(() => (selectedVariant.value?.basePrice ?? 0) + chosenItems.value.reduce((sum, i) => sum + i.price, 0));
 
     // Where the server last said the camper goes, when it disagreed with this page (a spot opened
     // or the option filled up since it loaded). The form follows it.
     const serverWaitList = ref<boolean | null>(null);
+
+    // What the server last said is left of each limited extra for this line, sent with a refusal:
+    // the page may have loaded before an extra sold out, and would go on asking for a number the
+    // server no longer does. Kept until the family chooses another camper or option.
+    const serverFeeItemsRemaining = ref<Record<number, number> | null>(null);
 
     // A line staying on its option keeps its place (its own seat counts toward "full").
     const joiningWaitList = computed<boolean>(() => {
@@ -350,7 +368,7 @@
     });
 
     /**
-     * The template's required number of extras (Southeast Kids camps: exactly 3 track times):
+     * The template's required number of extras (Southeast Kids camps: exactly 3 tracks):
      * that number, or every one still open to this camper when fewer are left. Extras that are
      * always included don't count. Null when the template has no rule. The server checks again.
      */
@@ -362,7 +380,9 @@
         for (const g of visibleGroups.value.filter(v => !v.group.isLocked)) {
             const open = g.items.filter(i => !isSoldOut(i) || isSelected(g.group.id, i.id)).length;
             choosable += g.group.selectionMode === SelectionMode.Single ? Math.min(1, open) : open;
-            chosen += g.items.filter(i => isSelected(g.group.id, i.id)).length;
+            // A "choose one" extra counts once as chosen too, as on the server.
+            const picked = g.items.filter(i => isSelected(g.group.id, i.id)).length;
+            chosen += g.group.selectionMode === SelectionMode.Single ? Math.min(1, picked) : picked;
         }
         const required = Math.min(wanted, choosable);
         return { required, chosen, isReduced: required < wanted };
@@ -398,7 +418,9 @@
         // The line being edited, on its own option: what is left for that line. The option's own
         // count takes all of the cart's lines off, this one included, so an extra the line holds
         // would show as sold out to it and couldn't be ticked again once unticked.
-        const forLine = editLine && selectedVariant.value?.id === editLine.registrationInstanceId ? editLine.feeItemsRemaining : null;
+        // What the server sent with a refusal comes first: it is newer than the page.
+        const forLine = serverFeeItemsRemaining.value
+            ?? (editLine && selectedVariant.value?.id === editLine.registrationInstanceId ? editLine.feeItemsRemaining : null);
         const left = (forLine ?? selectedVariant.value?.feeItemsRemaining)?.[item.id];
         return left !== null && left !== undefined && left <= 0;
     }
@@ -573,6 +595,7 @@
     watch([selectedPersonAliasId, selectedVariantId], () => {
         clearSignature();
         serverWaitList.value = null;
+        serverFeeItemsRemaining.value = null;
     });
 
     /**
@@ -580,7 +603,8 @@
      * (a seat instead of the wait list, or the other way), the form switches to that placement so
      * questions a seated camper owes appear.
      */
-    function showRefusal(errorMessage: string | null | undefined, isWaitList: boolean | null | undefined, fallback: string): void {
+    function showRefusal(errorMessage: string | null | undefined, isWaitList: boolean | null | undefined, fallback: string, feeItemsRemaining?: Record<number, number> | null): void {
+        if (feeItemsRemaining) serverFeeItemsRemaining.value = feeItemsRemaining;
         let message = errorMessage || fallback;
         if (isWaitList !== null && isWaitList !== undefined && isWaitList !== joiningWaitList.value) {
             serverWaitList.value = isWaitList;
@@ -634,7 +658,7 @@
             return false;
         }
         if (result.data.errorMessage) {
-            showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.");
+            showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.", result.data.feeItemsRemaining);
             return false;
         }
         return true;
@@ -750,7 +774,7 @@
             }
 
             if (result.data.errorMessage) {
-                showRefusal(result.data.errorMessage, result.data.isWaitList, "Your changes could not be saved.");
+                showRefusal(result.data.errorMessage, result.data.isWaitList, "Your changes could not be saved.", result.data.feeItemsRemaining);
                 return;
             }
 
@@ -791,7 +815,7 @@
                 cartError.value = result.errorMessage || "That item could not be added.";
             }
             else if (result.data.errorMessage || !result.data.navigation) {
-                showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.");
+                showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.", result.data.feeItemsRemaining);
             }
             else {
                 navigation.value = result.data.navigation;

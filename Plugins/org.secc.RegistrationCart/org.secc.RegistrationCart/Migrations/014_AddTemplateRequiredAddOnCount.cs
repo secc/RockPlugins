@@ -18,7 +18,7 @@ namespace org.secc.RegistrationCart.Migrations
 {
     /// <summary>
     /// Adds TemplateSetting.RequiredAddOnCount: how many of the template's fee items each
-    /// camper must choose (Southeast Kids camps: exactly 3 track times). Null = no rule, which
+    /// camper must choose (Southeast Kids camps: exactly 3 tracks). Null = no rule, which
     /// is what every template starts with; staff set the number in the cart's settings.
     /// </summary>
     [MigrationNumber( 14, "1.16.0" )]

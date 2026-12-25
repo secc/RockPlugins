@@ -128,7 +128,13 @@ namespace org.secc.RegistrationCart.Blocks
             var rockTemplate = requiredAddOnCount.HasValue ? new Rock.Model.RegistrationTemplateService( RockContext ).Get( bag.Id ) : null;
             if ( rockTemplate != null )
             {
-                var requiredFees = new CatalogService( RockContext ).GetFees( rockTemplate ).Count( f => f.IsRequired && !f.IsLocked );
+                // Per grade band (a camper is in one), with the bands as this save sets them.
+                var savedBands = ( bag.Fees ?? new List<AdminFeeBag>() ).SelectMany( f => f.Items ?? new List<AdminFeeItemBag>() )
+                    .GroupBy( i => i.Id )
+                    .ToDictionary( g => g.Key, g => ( GradeBand ) g.Last().EligibleGradeBands );
+                var requiredFees = AddOnCountRules.RequiredFeesAtOnce( new CatalogService( RockContext ).GetFees( rockTemplate )
+                    .Where( f => f.IsRequired && !f.IsLocked )
+                    .Select( f => f.Items.Aggregate( GradeBand.None, ( bands, i ) => bands | ( savedBands.TryGetValue( i.Item.Id, out var saved ) ? saved : i.Bands ) ) ) );
                 var problem = AddOnCountRules.SettingProblem( requiredAddOnCount, requiredFees, rockTemplate.FeeTerm );
                 if ( problem != null )
                 {

@@ -315,6 +315,14 @@ namespace org.secc.RegistrationCart.Services
             public bool? IsWaitList { get; set; }
 
             /// <summary>
+            /// Fee items with a Maximum Usage, by fee item id: how many are left for the line now
+            /// (0 = sold out for it), when that was worked out. A refusal carries it to the page,
+            /// which may have loaded before an extra sold out: its sold-out marks and the number
+            /// it asks the family to choose then follow the server's count.
+            /// </summary>
+            public Dictionary<int, int> FeeItemsRemaining { get; set; }
+
+            /// <summary>
             /// Set when the family typed a code but the discount code workflow applied the line's
             /// code instead (financial assistance), as RegistrationEntry did: the line keeps the
             /// workflow's code.
@@ -471,6 +479,7 @@ namespace org.secc.RegistrationCart.Services
             // Items with a Maximum Usage in Rock: what's left for this camper, after the cart's
             // other campers for the option.
             var remaining = FeeItemsLeftForLine( cart, option.Instance, otherLineId );
+            result.FeeItemsRemaining = remaining.ToDictionary( r => r.Key, r => Math.Max( 0, r.Value ) );
             bool SoldOut( CatalogService.CatalogFeeItem item ) =>
                 remaining.TryGetValue( item.Item.Id, out var left ) && left <= 0;
 
@@ -522,8 +531,8 @@ namespace org.secc.RegistrationCart.Services
                 }
             }
 
-            // The template's required number of extras (Southeast Kids camps: exactly 3 track
-            // times), counted over what is open to this camper.
+            // The template's required number of extras (Southeast Kids camps: exactly 3 tracks),
+            // counted over what is open to this camper.
             var countProblem = CatalogService.AddOnCountProblem( template.RequiredAddOnCount, template.Template.FeeTerm, template.Fees,
                 i => Eligibility.IsAddOnEligible( new global::org.secc.RegistrationCart.Domain.Entities.AddOnItem { EligibleGradeBands = i.Bands }, band ) && !SoldOut( i ),
                 addOns.Select( a => a.RegistrationTemplateFeeItemId ).ToList() );

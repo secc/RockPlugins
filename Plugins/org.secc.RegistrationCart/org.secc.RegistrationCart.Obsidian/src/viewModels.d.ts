@@ -518,6 +518,8 @@ export type AddToCartResultBag = {
 
     errorMessage?: string | null;
 
+    feeItemsRemaining?: Record<number, number> | null;
+
     isWaitList?: boolean | null;
 
     navigation?: NavigationBag | null;
@@ -527,6 +529,8 @@ export type UpdateCartLineResultBag = {
     discountNotice?: string | null;
 
     errorMessage?: string | null;
+
+    feeItemsRemaining?: Record<number, number> | null;
 
     isWaitList?: boolean | null;
 
