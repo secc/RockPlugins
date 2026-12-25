@@ -84,8 +84,10 @@ namespace org.secc.RegistrationCart.Services
             }
 
             var personIds = family.Select( p => p.Id ).ToList();
-            var having = InCart( cart, catalog, campuses, out var cartCampusIds );
-            foreach ( var held in Pending( personIds, cart?.Id ?? 0, campuses ).Concat( Registered( personIds, catalog, campuses ) ) )
+            // The campus a calendar event gives an option on the catalog; other options go by their name.
+            var linkedCampusIds = catalog.SelectMany( t => t.Instances ).ToDictionary( i => i.Instance.Id, i => i.CampusId );
+            var having = InCart( cart, linkedCampusIds, campuses, out var cartCampusIds );
+            foreach ( var held in Pending( personIds, cart?.Id ?? 0, linkedCampusIds, campuses ).Concat( Registered( personIds, catalog, linkedCampusIds, campuses ) ) )
             {
                 if ( !having.TryGetValue( held.Key, out var camps ) )
                 {
@@ -153,6 +155,9 @@ namespace org.secc.RegistrationCart.Services
         private static List<int> CampusIds( int? linkedCampusId, CampName name ) =>
             linkedCampusId.HasValue ? new List<int> { linkedCampusId.Value } : name?.CampusIds.ToList() ?? new List<int>();
 
+        private static List<int> CampusIds( Dictionary<int, int?> linkedCampusIds, int instanceId, CampName name ) =>
+            CampusIds( linkedCampusIds.TryGetValue( instanceId, out var linked ) ? linked : null, name );
+
         private static string CampusText( IEnumerable<int> campusIds )
         {
             var names = campusIds.Select( id => CampusCache.Get( id )?.Name ).Where( n => n != null ).ToList();
@@ -160,7 +165,7 @@ namespace org.secc.RegistrationCart.Services
         }
 
         /// <summary>The cart's lines by person id (a line keeps the alias it was added with, which a merge can retire).</summary>
-        private Dictionary<int, List<FamilyCampBag>> InCart( Model.Cart cart, List<CatalogService.CatalogTemplate> catalog, List<CampusName> campuses, out List<int> cartCampusIds )
+        private Dictionary<int, List<FamilyCampBag>> InCart( Model.Cart cart, Dictionary<int, int?> linkedCampusIds, List<CampusName> campuses, out List<int> cartCampusIds )
         {
             var result = new Dictionary<int, List<FamilyCampBag>>();
             var found = cartCampusIds = new List<int>();
@@ -176,8 +181,6 @@ namespace org.secc.RegistrationCart.Services
                 .Select( a => new { a.Id, a.PersonId } )
                 .ToList()
                 .ToDictionary( a => a.Id, a => a.PersonId );
-            var linkedCampusIds = catalog.SelectMany( t => t.Instances ).ToDictionary( i => i.Instance.Id, i => i.CampusId );
-
             foreach ( var line in lines )
             {
                 if ( !personIds.TryGetValue( line.CartRegistrant.PersonAliasId, out var personId ) )
@@ -186,7 +189,7 @@ namespace org.secc.RegistrationCart.Services
                 }
 
                 var name = CampNames.Parse( line.RegistrationTemplate?.Name, line.RegistrationInstance?.Name, campuses );
-                var campusIds = CampusIds( linkedCampusIds.TryGetValue( line.RegistrationInstanceId, out var linked ) ? linked : null, name );
+                var campusIds = CampusIds( linkedCampusIds, line.RegistrationInstanceId, name );
                 found.AddRange( campusIds.Where( id => !found.Contains( id ) ).ToList() );
                 if ( !result.TryGetValue( personId, out var camps ) )
                 {
@@ -210,7 +213,7 @@ namespace org.secc.RegistrationCart.Services
         /// id: they can't be registered for that option again until the office settles it
         /// (<see cref="CartManager.DuplicateRegistration"/>), so they aren't offered a camp.
         /// </summary>
-        private Dictionary<int, List<FamilyCampBag>> Pending( List<int> personIds, int cartId, List<CampusName> campuses )
+        private Dictionary<int, List<FamilyCampBag>> Pending( List<int> personIds, int cartId, Dictionary<int, int?> linkedCampusIds, List<CampusName> campuses )
         {
             if ( !personIds.Any() )
             {
@@ -227,6 +230,7 @@ namespace org.secc.RegistrationCart.Services
                     l.CartRegistrant.PersonAlias.PersonId,
                     l.Cart.Status,
                     l.Cart.LastCheckoutError,
+                    InstanceId = l.RegistrationInstanceId,
                     InstanceName = l.RegistrationInstance.Name,
                     TemplateName = l.RegistrationTemplate.Name
                 } )
@@ -240,7 +244,7 @@ namespace org.secc.RegistrationCart.Services
                         return new FamilyCampBag
                         {
                             Title = name?.Title ?? l.TemplateName,
-                            CampusName = name != null ? CampusText( name.CampusIds ) : null,
+                            CampusName = CampusText( CampusIds( linkedCampusIds, l.InstanceId, name ) ),
                             IsPaymentPending = true
                         };
                     } )
@@ -253,7 +257,7 @@ namespace org.secc.RegistrationCart.Services
         /// the seasons it offers whose own registration has since closed
         /// (<see cref="FamilyCamps.IsCurrent"/>).
         /// </summary>
-        private Dictionary<int, List<FamilyCampBag>> Registered( List<int> personIds, List<CatalogService.CatalogTemplate> catalog, List<CampusName> campuses )
+        private Dictionary<int, List<FamilyCampBag>> Registered( List<int> personIds, List<CatalogService.CatalogTemplate> catalog, Dictionary<int, int?> linkedCampusIds, List<CampusName> campuses )
         {
             if ( !personIds.Any() || !catalog.Any() )
             {
@@ -300,7 +304,7 @@ namespace org.secc.RegistrationCart.Services
                         return new FamilyCampBag
                         {
                             Title = name?.Title ?? row.TemplateName,
-                            CampusName = name != null ? CampusText( name.CampusIds ) : null,
+                            CampusName = CampusText( CampusIds( linkedCampusIds, row.InstanceId, name ) ),
                             IsWaitList = i.All( r => r.OnWaitList )
                         };
                     } )

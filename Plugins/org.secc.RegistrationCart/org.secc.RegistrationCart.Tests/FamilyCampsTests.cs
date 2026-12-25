@@ -14,6 +14,7 @@
 //
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using org.secc.RegistrationCart.Domain;
 using Xunit;
@@ -192,5 +193,61 @@ public class FamilyCampsTests
     {
         var text = string.Join( ",", Enumerable.Range( 1, 50 ).Select( i => $"{i}.{i}" ) );
         Assert.Equal( RegistrationQueue.MaxEntries, RegistrationQueue.Parse( text ).Count );
+    }
+
+    [Fact]
+    public void SameOptionGivenTwice_IsOneOption()
+    {
+        var options = new[] { Option( Kids, 10, GradeBand.Elementary, new[] { 1 } ), Option( Kids, 10, GradeBand.Elementary, new[] { 1 } ) };
+        Assert.Equal( 10, Assert.Single( FamilyCamps.Suggest( options, GradeBand.Elementary, 9, new[] { 1 } ) ).Option!.InstanceId );
+    }
+
+    [Theory]
+    // Not a page of a list: nothing follows, whoever was added.
+    [InlineData( null, 12, 345, 13, null )]
+    [InlineData( "", 12, 345, 13, null )]
+    // Loading the page, or adding its own person: the list as given.
+    [InlineData( "13.345,14.345", 12, 345, null, "13.345,14.345" )]
+    [InlineData( "13.345,14.345", 12, 345, 12, "13.345,14.345" )]
+    // Someone else added on the page: its own person goes first, once.
+    [InlineData( "13.345,14.345", 12, 345, 13, "12.345,13.345,14.345" )]
+    [InlineData( "13.345,12.345", 12, 345, 13, "12.345,13.345" )]
+    // The last page of a list still keeps its person.
+    [InlineData( "0", 12, 345, null, "" )]
+    [InlineData( "0", 12, 345, 12, "" )]
+    [InlineData( "0", 12, 345, 13, "12.345" )]
+    // A page with no person or option of its own has no one to put back.
+    [InlineData( "14.345", null, 345, 13, "14.345" )]
+    [InlineData( "14.345", 12, null, 13, "14.345" )]
+    [InlineData( "14.345", 0, 345, 13, "14.345" )]
+    [InlineData( "14.345", 12, -1, 13, "14.345" )]
+    public void Queue_AfterAPage( string? next, int? pagePersonAliasId, int? pageInstanceId, int? addedPersonAliasId, string? expected )
+    {
+        var queue = RegistrationQueue.After( next, pagePersonAliasId, pageInstanceId, addedPersonAliasId );
+        Assert.Equal( expected, queue == null ? null : RegistrationQueue.Format( queue ) );
+    }
+
+    [Fact]
+    public void Queue_EndMarker_NamesNoOne()
+    {
+        Assert.Empty( RegistrationQueue.Parse( RegistrationQueue.End ) );
+    }
+
+    [Fact]
+    public void Queue_Remaining_KeepsOnlyTheFamilysOpenRegistrationsNotInTheCart()
+    {
+        // Aliases 12 and 92 are person 1 (92 is a merged record's), 13 is person 2, 14 is person 3,
+        // 50 is someone outside the family, and 77 doesn't exist.
+        var personIdByAlias = new Dictionary<int, int> { [12] = 1, [92] = 1, [13] = 2, [14] = 3, [50] = 9 };
+        var family = new Dictionary<int, int> { [1] = 12, [2] = 13, [3] = 14 };
+        var open = new HashSet<int> { 345, 346 };
+        var inCart = new List<(int PersonId, int InstanceId)> { (3, 345) };
+
+        var queue = RegistrationQueue.Parse( "50.345,77.345,92.345,12.345,13.999,13.346,14.345,14.346" );
+        var left = RegistrationQueue.Remaining( queue, personIdByAlias, family, open, inCart );
+
+        // Outside the family and unknown: dropped. The merged alias: the person's own, once.
+        // A closed option: dropped. In the cart for that option: dropped, but not for another.
+        Assert.Equal( "12.345,13.346,14.346", RegistrationQueue.Format( left ) );
     }
 }

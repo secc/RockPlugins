@@ -305,7 +305,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages), `FamilyCampsTests` (which camp
   and option a remaining family member is linked to, by grade, age and campus; which earlier
-  registrations still count; the list of people chosen together). `PricingEngineTests` covers one code
+  registrations still count; the list of people chosen together: who follows a page, and
+  which entries are kept). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
   *Discount Applies*, caps, wait list, and postings adding up to the charge over 500 random
   carts. No RockContext. The test project targets net472; on a Mac without Mono, compile the
@@ -328,7 +329,7 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
-- **Registering several children (ROCK-9592, 2026-12-24):** built, unit-tested (184 tests) and
+- **Registering several children (ROCK-9592, 2026-12-24):** built, unit-tested (200 tests) and
   type-checked, then run in a browser on a private copy of the site with a throwaway copy of a
   local Rock 1.16.12 database: two children chosen on a camp's page, the first one's form, then
   straight on to the second's, then the cart with *Your family* (in the cart, on a wait list
@@ -339,8 +340,14 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   camp has since closed (still shown); another child added on a page opened for someone in a
   list (the page goes back to that person); a listed option that closed (skipped); one spot
   left with no wait list, and a child registered at another campus (neither is offered
-  "together"). Not run: checkout, a signature document or a discount notice in the middle of a
-  list of people, a family member on an unconfirmed checkout.
+  "together"). After a second review (2026-12-25) the camp page was run again from its built
+  block with made-up data and no Rock site: a child in the cart for the camp at another campus
+  (not offered "together"), two options at a campus with one full (offered), and more people
+  than a list carries (20 follow the first). Not run: checkout, a
+  signature document or a discount notice in the middle of a list of people, a family member on
+  an unconfirmed checkout, and, since that second review, the offering page's own handling of a
+  list (family only, a hidden option, someone else added on the last page), which is
+  unit-tested only.
 
 ## Observations
 
@@ -493,12 +500,15 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
     parameter (`personAliasId.instanceId`, comma separated). Adding a camper then goes on to
     the next person's page instead of the cart, and the cart follows the last. The page says
     who is next and has *Skip ahead*; anyone skipped or left out shows on the cart as not
-    registered. A person with several options to choose from, or none, isn't in the list:
-    they use their own Register button or the cart's link. Neither is someone already
-    registered for the camp (at another campus, say), nor more people than an option without a
-    wait list has spots for. If the family adds someone else on a page opened for one of the
-    list, that person's page comes next so their turn isn't lost, and an option that has
-    closed since it was chosen is skipped. The campus is one choice for the page, so changing
+    registered. A person with several options they could register for, or none, isn't in the
+    list: they use their own Register button or the cart's link. Neither is someone already
+    registered for the camp or in the cart for it (at another campus, say), nor more people
+    than an option without a wait list has spots for, nor more than 20 after the first. If the
+    family adds someone else on a page opened for one of the list, that person's page comes
+    next so their turn isn't lost (the last page of a list carries `Next=0` so it still
+    counts as one), and an option that has closed or been hidden since it was chosen is
+    skipped. `Next` is a page parameter, so the server keeps only the family's own people from
+    it and links each under their current alias. The campus is one choice for the page, so changing
     it changes every chosen person's row.
   - *Your family (cart page):* once something is in the cart, the cart lists the payer's family
     (`Services/FamilyOverview`): each person's lines in the cart, any line on an earlier
@@ -509,7 +519,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
     whose own registration has closed; a template that isn't a camp and has left the catalog
     isn't counted, and one that is reused each year counts its earlier instances too. A person
     with no camp to link to gets a link to the catalog instead, and a child with no grade on
-    file is told that is why. Camps here are the camper
+    file is told that is why. A campus shown beside a registration is the one its calendar
+    event gives while the option is on the catalog, else the one in its name. Camps here are the camper
     registrations named in SECC's form; leader and ops-team registrations and templates that
     aren't camps are left to the catalog. Who a camp is for is the option's grade band, and the
     age its name gives when the person's age is on file, as on the catalog page. Adults with
@@ -548,4 +559,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25

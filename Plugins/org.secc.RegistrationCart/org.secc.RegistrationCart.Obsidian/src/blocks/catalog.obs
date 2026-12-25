@@ -326,21 +326,24 @@
     // The chosen people who each have one registration to make here (the one option at this
     // campus, open to them): the family can go through their forms one after another.
     type Chosen = { person: CampPerson; option: CampOptionBag };
-    // Someone already going to this camp (at another campus, say) is left to their own row, and
-    // an option without a wait list takes only as many of them as it has spots left.
+    // Someone already going to this camp or in the cart for it (at another campus, say) is left
+    // to their own row, and an option without a wait list takes only as many of them as it has
+    // spots left. The list a page carries is capped (RegistrationQueue.MaxEntries, after the first).
     const together = computed<Chosen[]>(() => {
         const taken = new Map<number, number>();
         return selectedPeople.value
-            .filter(p => !needsCampus(p) && !campRegistrations(p).length && matches(p).length === 1)
-            .map(p => ({ person: p, option: matches(p)[0] }))
-            .filter(c => !optionStatus(c.option, c.person) && canRegister(c.option))
+            .filter(p => !needsCampus(p) && !p.statusText)
+            .map(p => ({ person: p, options: matches(p).filter(canRegister) }))
+            .filter(c => c.options.length === 1)
+            .map(c => ({ person: c.person, option: c.options[0] }))
             .filter(c => {
                 const count = (taken.get(c.option.instanceId) ?? 0) + 1;
                 const spots = c.option.spotsRemaining;
                 if (!c.option.waitListEnabled && spots !== null && spots !== undefined && count > spots) return false;
                 taken.set(c.option.instanceId, count);
                 return true;
-            });
+            })
+            .slice(0, 21);
     });
     const togetherNames = computed<string>(() => {
         const names = together.value.map(c => firstName(c.person.fullName));

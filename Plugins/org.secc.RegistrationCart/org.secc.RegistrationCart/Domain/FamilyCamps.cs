@@ -122,4 +122,70 @@ public static class RegistrationQueue
 
     public static string Format( IEnumerable<(int PersonAliasId, int InstanceId)> queue ) =>
         string.Join( ",", queue.Select( q => $"{q.PersonAliasId}.{q.InstanceId}" ) );
+
+    /// <summary>
+    /// What "Next" holds on the last person's page: no one follows, but the page is still one of
+    /// the list, so its camper is kept if the family adds someone else there.
+    /// </summary>
+    public const string End = "0";
+
+    /// <summary>
+    /// The people to go on to from a page of the list, in order; null when the page isn't one
+    /// of a list (no "Next"), so a page opened for one person behaves as it always has.
+    /// </summary>
+    /// <param name="pagePersonAliasId">The person the page was opened for ("Person").</param>
+    /// <param name="pageInstanceId">The option the page was opened for ("Option").</param>
+    /// <param name="addedPersonAliasId">
+    /// The person just added, if any. When that isn't the page's person, the page's person goes
+    /// to the front so their turn isn't lost.
+    /// </param>
+    public static List<(int PersonAliasId, int InstanceId)>? After( string? next, int? pagePersonAliasId, int? pageInstanceId, int? addedPersonAliasId )
+    {
+        if ( string.IsNullOrWhiteSpace( next ) )
+        {
+            return null;
+        }
+
+        var queue = Parse( next );
+        if ( addedPersonAliasId.HasValue && pagePersonAliasId > 0 && pageInstanceId > 0 && pagePersonAliasId != addedPersonAliasId )
+        {
+            var page = (pagePersonAliasId.Value, pageInstanceId.Value);
+            queue.Remove( page );
+            queue.Insert( 0, page );
+        }
+
+        return queue;
+    }
+
+    /// <summary>
+    /// The entries of a list that can still be registered, each under the person's current
+    /// alias. The list comes from page parameters, which anyone can write, so only the family's
+    /// own people stay; so do only options open on the catalog, and people not already in the
+    /// cart for that option.
+    /// </summary>
+    /// <param name="personIdByAlias">The person each alias in the list belongs to (an alias that doesn't exist is absent).</param>
+    /// <param name="familyAliasByPerson">The family's people, by person id, with the alias their pages use.</param>
+    /// <param name="inCart">The cart's lines, by person id.</param>
+    public static List<(int PersonAliasId, int InstanceId)> Remaining(
+        IEnumerable<(int PersonAliasId, int InstanceId)> queue,
+        IReadOnlyDictionary<int, int> personIdByAlias,
+        IReadOnlyDictionary<int, int> familyAliasByPerson,
+        ICollection<int> openInstanceIds,
+        ICollection<(int PersonId, int InstanceId)> inCart )
+    {
+        var left = new List<(int PersonAliasId, int InstanceId)>();
+        foreach ( var entry in queue )
+        {
+            if ( personIdByAlias.TryGetValue( entry.PersonAliasId, out var personId )
+                && familyAliasByPerson.TryGetValue( personId, out var aliasId )
+                && openInstanceIds.Contains( entry.InstanceId )
+                && !inCart.Contains( (personId, entry.InstanceId) )
+                && !left.Contains( (aliasId, entry.InstanceId) ) )
+            {
+                left.Add( (aliasId, entry.InstanceId) );
+            }
+        }
+
+        return left;
+    }
 }

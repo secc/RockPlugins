@@ -89,7 +89,7 @@ namespace org.secc.RegistrationCart.Blocks
             if ( manager != null )
             {
                 box.People = BuildPeople( manager, cart );
-                box.NextUrl = NextUrl( cart );
+                box.NextUrl = NextUrl( manager, cart );
             }
 
             // Editing a line already in the cart: start from its choices.
@@ -167,7 +167,7 @@ namespace org.secc.RegistrationCart.Blocks
                 ErrorMessage = saved.Line != null ? null : saved.ErrorMessage ?? "That item could not be added.",
                 IsWaitList = saved.IsWaitList,
                 DiscountNotice = saved.DiscountNotice,
-                NextUrl = saved.Line != null ? NextUrl( cart, request.PersonAliasId ) : null
+                NextUrl = saved.Line != null ? NextUrl( manager, cart, request.PersonAliasId ) : null
             } );
         }
 
@@ -181,18 +181,12 @@ namespace org.secc.RegistrationCart.Blocks
         /// The person just added. When the family added someone other than this page's camper,
         /// that camper goes back to the front of the list so their turn isn't lost.
         /// </param>
-        private string NextUrl( Model.Cart cart, int? addedPersonAliasId = null )
+        private string NextUrl( CartManager manager, Model.Cart cart, int? addedPersonAliasId = null )
         {
-            var queue = RegistrationQueue.Parse( PageParameter( NextParameter ) );
-            if ( !queue.Any() )
+            var queue = RegistrationQueue.After( PageParameter( NextParameter ), PageParameter( PersonParameter ).AsIntegerOrNull(), PageParameter( OptionParameter ).AsIntegerOrNull(), addedPersonAliasId );
+            if ( queue == null || !queue.Any() )
             {
                 return null;
-            }
-
-            var linked = RegistrationQueue.Parse( $"{PageParameter( PersonParameter )}.{PageParameter( OptionParameter )}" );
-            if ( addedPersonAliasId.HasValue && linked.Any() && linked[0].PersonAliasId != addedPersonAliasId.Value )
-            {
-                queue = linked.Concat( queue.Where( q => q != linked[0] ) ).ToList();
             }
 
             // By person: a cart line keeps the alias it was added with, which a merge can retire.
@@ -203,23 +197,27 @@ namespace org.secc.RegistrationCart.Blocks
                 .Select( a => new { a.Id, a.PersonId } )
                 .ToList()
                 .ToDictionary( a => a.Id, a => a.PersonId );
-            // An option that has closed since the family chose it is skipped: its page would only say so.
-            var now = RockDateTime.Now;
+            var family = manager.GetRegisterablePeople()
+                .Where( p => p.PrimaryAliasId.HasValue )
+                .ToDictionary( p => p.Id, p => p.PrimaryAliasId.Value );
+
+            // An option that has closed or been hidden since the family chose it is skipped (its
+            // page would only say so): open is what the catalog would show of its template now.
             var instanceIds = queue.Select( q => q.InstanceId ).Distinct().ToList();
             var templateIds = new RegistrationInstanceService( RockContext ).Queryable()
-                .Where( i => instanceIds.Contains( i.Id )
-                    && i.IsActive && i.RegistrationTemplate.IsActive
-                    && ( i.StartDateTime == null || i.StartDateTime <= now )
-                    && ( i.EndDateTime == null || i.EndDateTime >= now ) )
+                .Where( i => instanceIds.Contains( i.Id ) )
                 .Select( i => new { i.Id, i.RegistrationTemplateId } )
                 .ToList()
                 .ToDictionary( i => i.Id, i => i.RegistrationTemplateId );
-
-            var left = queue
-                .Where( q => personIds.ContainsKey( q.PersonAliasId ) && templateIds.ContainsKey( q.InstanceId ) )
-                .Where( q => !lines.Any( l => l.RegistrationInstanceId == q.InstanceId
-                    && personIds.TryGetValue( l.CartRegistrant.PersonAliasId, out var personId ) && personId == personIds[q.PersonAliasId] ) )
+            var catalog = new CatalogService( RockContext ) { ViewerCart = cart };
+            var open = new HashSet<int>( templateIds.Values.Distinct()
+                .SelectMany( id => catalog.GetTemplate( id )?.Instances.Select( i => i.Instance.Id ) ?? Enumerable.Empty<int>() ) );
+            var inCart = lines
+                .Where( l => personIds.ContainsKey( l.CartRegistrant.PersonAliasId ) )
+                .Select( l => (personIds[l.CartRegistrant.PersonAliasId], l.RegistrationInstanceId) )
                 .ToList();
+
+            var left = RegistrationQueue.Remaining( queue, personIds, family, open, inCart );
             if ( !left.Any() )
             {
                 return null;
@@ -236,10 +234,7 @@ namespace org.secc.RegistrationCart.Blocks
                 { PersonParameter, left[0].PersonAliasId.ToString() },
                 { OptionParameter, left[0].InstanceId.ToString() }
             };
-            if ( left.Count > 1 )
-            {
-                query.Add( NextParameter, RegistrationQueue.Format( left.Skip( 1 ) ) );
-            }
+            query.Add( NextParameter, left.Count > 1 ? RegistrationQueue.Format( left.Skip( 1 ) ) : RegistrationQueue.End );
 
             return new Rock.Web.PageReference( PageCache.Guid.ToString(), route, query ).BuildUrl();
         }
