@@ -148,7 +148,7 @@
     import CartNav from "../shared/cartNav.partial.obs";
     import PendingCheckoutNotice from "../shared/pendingCheckoutNotice.partial.obs";
     import SignInNotice from "../shared/signInNotice.partial.obs";
-    import { initials, isEligible, money } from "../shared/registrationCart.partial";
+    import { initials, money } from "../shared/registrationCart.partial";
     import { CampBag, CampCampusBag, CampOptionBag, CampPersonBag, CampRegistrationBag, CatalogInitializationBox, NavigationBag } from "../viewModels";
 
     // Families see one card per camp (High School Camp, 3rd-5th Grade Camp, ...), not one per
@@ -226,13 +226,12 @@
     });
     onBeforeUnmount(() => window.removeEventListener("popstate", fromUrl));
 
-    /** May this person register for the option, whatever its campus? */
+    /**
+     * May this person register for the option, whatever its campus? The server decides (their
+     * grade and age on the day it starts) and checks again when they are added to the cart.
+     */
     function isFor(o: CampOptionBag, p: CampPersonBag): boolean {
-        if (!isEligible(o.eligibleGradeBands, p.gradeBand)) return false;
-        // The age a role names ("Under 18") only narrows the choice when the age is on file.
-        if (p.age === null || p.age === undefined) return true;
-        return (o.minAge === null || o.minAge === undefined || p.age >= o.minAge)
-            && (o.maxAge === null || o.maxAge === undefined || p.age <= o.maxAge);
+        return (p.eligibleInstanceIds ?? []).includes(o.instanceId);
     }
 
     // The family as this camp sees them: who it is for, and who is already going.
@@ -287,7 +286,7 @@
 
     const noMatchText = computed<string>(() => {
         const name = firstName(selectedPerson.value?.fullName);
-        if (!personOptions.value.length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${selectedPerson.value?.gradeText ?? "grade not set"}).`;
+        if (!personOptions.value.length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${selectedPerson.value?.gradeText ?? "grade not set"}). Who can register goes by grade and age on the day it starts.`;
         const campus = campCampuses.value.find(c => c.id === selectedCampusId.value)?.name ?? "that campus";
         return `Nothing is open for ${name} at ${campus}. It is open at:`;
     });

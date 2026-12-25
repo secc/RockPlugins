@@ -95,7 +95,7 @@
                                 <div class="text-muted small">
                                     <span v-if="i.bag.eventDateSource === 'linked'">Shown: {{ i.bag.eventDateText }} (from the linked calendar event)</span>
                                     <span v-else-if="i.bag.eventDateSource === 'setting'">Shown: {{ i.bag.eventDateText }}</span>
-                                    <span v-else class="text-warning"><i class="fa fa-exclamation-triangle"></i> No dates — enter them here or link the instance to a calendar event.</span>
+                                    <span v-else class="text-warning"><i class="fa fa-exclamation-triangle"></i> No dates — enter them here or link the instance to a calendar event. Until then, who may register goes by today's grades and ages.</span>
                                 </div>
                             </td>
                             <td>{{ i.bag.windowText }} <span v-if="!i.bag.isOpen" class="label label-default">closed</span></td>
@@ -104,7 +104,13 @@
                             <td class="text-center">{{ i.bag.registeredCount }}<span v-if="i.bag.maxAttendees != null"> / {{ i.bag.maxAttendees }}</span></td>
                             <td><span v-if="i.bag.hasAccount" class="text-success"><i class="fa fa-check"></i></span><span v-else class="label label-danger" title="Checkout will refuse this instance until an account is set in Rock">none</span></td>
                             <td><CheckBox v-model="i.bag.isVisible" label="" :disabled="!config.canEdit" /></td>
-                            <td><CheckBoxList v-model="i.bands" :items="eligibilityOptions" horizontal :disabled="!config.canEdit" /></td>
+                            <td>
+                                <CheckBoxList v-model="i.bands" :items="eligibilityOptions" horizontal :disabled="!config.canEdit" />
+                                <div v-if="mixesAdults(i.bands)" class="text-warning small">
+                                    <i class="fa fa-exclamation-triangle"></i> With Adults ticked, adults in the family may be able to register here, parents included.
+                                    Students who are 18, and seniors graduating the year of the event, already count as High School.
+                                </div>
+                            </td>
                             <td><NumberBox v-model="i.bag.order" /></td>
                         </tr>
                     </tbody>
@@ -155,6 +161,9 @@
 
     const config = useConfigurationValues<CatalogSettingsInitializationBox>();
     const invokeBlockAction = useInvokeBlockAction();
+
+    /** Open to students and to adults: every adult in the family qualifies, which is rarely meant for a camper's registration. */
+    const mixesAdults = (bands: string[]): boolean => bands.includes("8") && bands.some(b => b !== "8");
 
     type InstanceRow = { bag: AdminInstanceBag; bands: string[] };
     type FeeItemRow = { bag: AdminFeeItemBag; bands: string[] };

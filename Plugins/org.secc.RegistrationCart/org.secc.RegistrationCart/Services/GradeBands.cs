@@ -13,8 +13,10 @@
 // </copyright>
 //
 using System.Linq;
+using Rock;
 using Rock.Model;
 using org.secc.RegistrationCart.Domain;
+using org.secc.RegistrationCart.Domain.Pricing;
 
 namespace org.secc.RegistrationCart.Services
 {
@@ -22,22 +24,16 @@ namespace org.secc.RegistrationCart.Services
     /// Maps Rock's grade offset (years until high-school graduation, 0 = senior) to the
     /// cart's coarse bands. Adults get their own band so non-camp offerings (retreats,
     /// classes, events) can sell to grown-ups; a child with no grade on file is None.
+    /// Who may register for an option is judged on the day it starts (<see cref="Standing"/>).
     /// </summary>
     public static class GradeBands
     {
-        public static GradeBand FromGradeOffset( int? gradeOffset, bool isChild )
-        {
-            if ( gradeOffset == null || gradeOffset < 0 )
-            {
-                return isChild ? GradeBand.None : GradeBand.Adults;
-            }
+        private static readonly EligibilityService Eligibility = new EligibilityService();
 
-            if ( gradeOffset <= 3 ) return GradeBand.HighSchool;
-            if ( gradeOffset <= 6 ) return GradeBand.MiddleSchool;
-            if ( gradeOffset <= 12 ) return GradeBand.Elementary;
-            return GradeBand.None;
-        }
+        public static GradeBand FromGradeOffset( int? gradeOffset, bool isChild ) =>
+            EligibilityService.BandForGradeOffset( gradeOffset, isChild );
 
+        /// <summary>The person's band today. What they may register for goes by <see cref="Standing"/>.</summary>
         public static GradeBand ForPerson( Person person )
         {
             if ( person == null )
@@ -45,8 +41,51 @@ namespace org.secc.RegistrationCart.Services
                 return GradeBand.None;
             }
 
-            return FromGradeOffset( person.GradeOffset, person.AgeClassification == AgeClassification.Child );
+            return FromGradeOffset( person.GradeOffset, EligibilityService.IsChildOn( Facts( person ), RockDateTime.Today ) );
         }
+
+        private static CamperFacts Facts( Person person ) =>
+            new CamperFacts( person.GraduationYear, person.BirthDate, person.AgeClassification == AgeClassification.Child, person.IsLockedAsChild );
+
+        /// <summary>
+        /// Where the person stands for an option on the day it starts: their band, grade and age
+        /// that day, and whether they may register (see <see cref="EligibilityService.Check"/>).
+        /// Grades move up on Rock's Grade Transition Date.
+        /// </summary>
+        public static CamperStanding Standing( Person person, OptionLimits option )
+        {
+            // Rock's own reading of the Grade Transition Date global attribute; only its month
+            // and day are used.
+            var transition = PersonService.GetCurrentGraduationDate();
+            return Eligibility.Check( Facts( person ), option, new GradeTransition( transition.Month, transition.Day ) );
+        }
+
+        /// <summary>Why the person can't be registered for the option, in words for the family.</summary>
+        public static string Refusal( Person person, string optionName, OptionLimits option, CamperStanding standing )
+        {
+            var isLater = option.AsOf.Date > RockDateTime.Today;
+            var when = isLater ? " when it starts" : "";
+            switch ( standing.Problem )
+            {
+                case EligibilityProblem.None:
+                    return null;
+                case EligibilityProblem.NoGrade:
+                    return $"{person.FullName} doesn't have a grade on file, so they can't be registered for {optionName}. Please contact the office to update their record.";
+                case EligibilityProblem.GradeTooLow:
+                case EligibilityProblem.GradeTooHigh:
+                    return $"{person.FullName} {( isLater ? "will be" : "is" )} in {GradeName( standing.Grade.Value )}{when}, so they are not eligible for {optionName}.";
+                case EligibilityProblem.TooYoung:
+                    return $"{person.FullName} {( isLater ? "will be" : "is" )} {standing.Age}{when}. {optionName} is for ages {option.MinAge} and over.";
+                case EligibilityProblem.TooOld:
+                    return $"{person.FullName} {( isLater ? "will be" : "is" )} {standing.Age}{when}. {optionName} is for ages {option.MaxAge} and under.";
+                default:
+                    return $"{person.FullName} ({Friendly( standing.Band )}{( ( standing.Band & GradeBand.All ) != 0 ? when : "" )}) is not eligible for {optionName}.";
+            }
+        }
+
+        private static string GradeName( int grade ) =>
+            grade <= 0 ? "Kindergarten"
+            : grade + ( grade == 1 ? "st" : grade == 2 ? "nd" : grade == 3 ? "rd" : "th" ) + " grade";
 
         /// <summary>A set of bands in words: "all students", "everyone", or the bands listed.</summary>
         public static string Describe( GradeBand bands )

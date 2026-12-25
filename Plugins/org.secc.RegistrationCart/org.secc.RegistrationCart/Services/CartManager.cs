@@ -411,11 +411,16 @@ namespace org.secc.RegistrationCart.Services
                 return Refuse( result, "A registration can only move to another option of the same registration." );
             }
 
-            var band = GradeBands.ForPerson( registrantPerson );
-            if ( !Eligibility.IsVariantEligible( new global::org.secc.RegistrationCart.Domain.Entities.OfferingVariant { EligibleGradeBands = option.Bands }, band ) )
+            // Never the browser's word for it: who the option is for (the bands ticked in the
+            // cart's settings, the age and grades its names give) is checked here, for the day
+            // the option starts. The camper's band that day also decides their extras, below.
+            var standing = GradeBands.Standing( registrantPerson, option.Limits );
+            if ( !standing.IsEligible )
             {
-                return Refuse( result, $"{registrantPerson.FullName} ({GradeBands.Friendly( band )}) is not eligible for {option.Instance.Name}." );
+                return Refuse( result, GradeBands.Refusal( registrantPerson, option.Instance.Name, option.Limits, standing ) );
             }
+
+            var band = standing.Band;
 
             // The camper's cart registrant, if they have one already; a new one is saved with the line.
             var registrant = existing?.CartRegistrant ?? cart?.Registrants.FirstOrDefault( r => registrantAliasIds.Contains( r.PersonAliasId ) );

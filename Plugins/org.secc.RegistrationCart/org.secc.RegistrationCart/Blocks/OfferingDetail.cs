@@ -88,7 +88,7 @@ namespace org.secc.RegistrationCart.Blocks
             box.Offering.DiscountCodeTerm = TemplateDiscounts.Term( template.Template );
             if ( manager != null )
             {
-                box.People = BuildPeople( manager, cart );
+                box.People = BuildPeople( manager, cart, template );
             }
 
             // Editing a line already in the cart: start from its choices.
@@ -346,7 +346,9 @@ namespace org.secc.RegistrationCart.Blocks
                 return ActionBadRequest( error ?? "The person could not be added." );
             }
 
-            var people = BuildPeople( manager, manager.GetOpenCart() );
+            var cart = manager.GetOpenCart();
+            var offering = template != null ? new CatalogService( RockContext ) { ViewerCart = cart }.GetTemplate( template.Id ) : null;
+            var people = BuildPeople( manager, cart, offering );
             return ActionOk( new { People = people, NewPersonAliasId = person.PrimaryAliasId } );
         }
 
@@ -379,7 +381,6 @@ namespace org.secc.RegistrationCart.Blocks
                     CampusName = i.CampusName,
                     SessionText = DateRangeText( i.EventStart, i.EventEnd ),
                     DeadlineText = i.RegistrationDeadline.HasValue ? "Register by " + i.RegistrationDeadline.Value.ToString( "MMM d" ) : "",
-                    EligibleGradeBands = ( int ) i.Bands,
                     SpotsRemaining = i.SpotsRemaining,
                     WaitListEnabled = i.WaitListEnabled,
                     FeeItemsRemaining = i.FeeItemsRemaining
@@ -408,8 +409,14 @@ namespace org.secc.RegistrationCart.Blocks
             return bag;
         }
 
-        private List<RegistrantOptionBag> BuildPeople( CartManager manager, Model.Cart cart )
+        /// <summary>
+        /// The family, each with the offering's options they may register for. That is decided
+        /// here (and again when a line is added), for the day each option starts; the page only
+        /// shows the answer.
+        /// </summary>
+        private List<RegistrantOptionBag> BuildPeople( CartManager manager, Model.Cart cart, CatalogService.CatalogTemplate offering )
         {
+            var options = offering?.Instances ?? new List<CatalogService.CatalogInstance>();
             var self = GetCurrentPerson();
             // From the lines: a registrant whose lines went with a deleted instance is not in the cart.
             // By person: a line keeps the alias it was added with, which a merge can retire.
@@ -423,6 +430,8 @@ namespace org.secc.RegistrationCart.Blocks
                 .Select( p =>
                 {
                     var band = GradeBands.ForPerson( p );
+                    var standings = options.Select( i => new { Option = i, Standing = GradeBands.Standing( p, i.Limits ) } ).ToList();
+                    var eligible = standings.Where( s => s.Standing.IsEligible ).ToList();
                     return new RegistrantOptionBag
                     {
                         PersonAliasId = p.PrimaryAliasId.Value,
@@ -432,7 +441,10 @@ namespace org.secc.RegistrationCart.Blocks
                             ? GradeBands.Friendly( band )
                             : ( p.GradeFormatted.IsNotNullOrWhiteSpace() ? p.GradeFormatted : GradeBands.Friendly( band ) ),
                         IsSelf = p.Id == self?.Id,
-                        IsInCart = inCart.Contains( p.Id )
+                        IsInCart = inCart.Contains( p.Id ),
+                        EligibleInstanceBands = eligible.ToDictionary( s => s.Option.Instance.Id, s => ( int ) s.Standing.Band ),
+                        NotEligibleText = eligible.Any() || !standings.Any() ? null
+                            : GradeBands.Refusal( p, standings[0].Option.Instance.Name, standings[0].Option.Limits, standings[0].Standing )
                     };
                 } )
                 .ToList();

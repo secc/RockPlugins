@@ -22,6 +22,7 @@ using Rock.Data;
 using Rock.Model;
 using Rock.Web.Cache;
 using org.secc.RegistrationCart.Domain;
+using org.secc.RegistrationCart.Domain.Pricing;
 
 namespace org.secc.RegistrationCart.Services
 {
@@ -81,6 +82,10 @@ namespace org.secc.RegistrationCart.Services
             public bool IsVisible => Setting?.IsVisible ?? true;
             public GradeBand Bands => Setting?.EligibleGradeBands ?? CartSettings.DefaultGradeBands;
             public int Order => Setting?.Order ?? 0;
+
+            private OptionLimits _limits;
+            /// <summary>Who the instance is for, judged on the day its event starts (<see cref="CatalogService.Limits"/>).</summary>
+            public OptionLimits Limits => _limits ??= CatalogService.Limits( Instance, Bands, EventStart );
         }
 
         public class CatalogFee
@@ -147,6 +152,40 @@ namespace org.secc.RegistrationCart.Services
 
             template = GetTemplate( templateId.Value );
             return template?.Instances.FirstOrDefault( i => i.Instance.Id == registrationInstanceId );
+        }
+
+        /// <summary>
+        /// Who an instance is for: the bands staff ticked, the age and grade limits its names give
+        /// (<see cref="CampNames"/>), and the day all of that is judged on, which is the day its
+        /// event starts (today when it has no dates yet, or has already started).
+        /// </summary>
+        public static OptionLimits Limits( RegistrationInstance instance, GradeBand bands, DateTime? eventStart )
+        {
+            var name = CampNames.Parse( instance.RegistrationTemplate?.Name, instance.Name, Array.Empty<CampusName>() );
+            return new OptionLimits( bands, EligibilityService.EligibilityDate( RockDateTime.Today, eventStart ), name?.MinAge, name?.MaxAge, name?.MinGrade, name?.MaxGrade );
+        }
+
+        /// <summary>
+        /// <see cref="Limits"/> for instances that are not being read as a catalog (the lines of
+        /// a cart at checkout), by instance id. Each instance needs its template loaded.
+        /// </summary>
+        public Dictionary<int, OptionLimits> GetLimits( IEnumerable<RegistrationInstance> instances )
+        {
+            var list = instances.ToList();
+            var ids = list.Select( i => i.Id ).ToList();
+            var settings = new InstanceSettingService( _rockContext ).Queryable().AsNoTracking()
+                .Where( s => ids.Contains( s.RegistrationInstanceId ) )
+                .ToList()
+                .ToDictionary( s => s.RegistrationInstanceId );
+            var linked = LinkedEvents( ids );
+
+            return list.ToDictionary( i => i.Id, i =>
+            {
+                settings.TryGetValue( i.Id, out var setting );
+                linked.TryGetValue( i.Id, out var link );
+                var (start, _) = EventDates( setting?.EventStartDate, setting?.EventEndDate, link?.Start, link?.End );
+                return Limits( i, setting?.EligibleGradeBands ?? CartSettings.DefaultGradeBands, start );
+            } );
         }
 
         /// <summary>

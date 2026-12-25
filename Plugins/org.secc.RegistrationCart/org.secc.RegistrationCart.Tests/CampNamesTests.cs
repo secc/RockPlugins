@@ -148,6 +148,29 @@ public class CampNamesTests
     }
 
     [Theory]
+    [InlineData( "2026 | 3RD-5TH | CAMPER | LA", 3, 5 )]
+    [InlineData( "2026 | 1ST-2ND | CAMPER | ALL", 1, 2 )]
+    [InlineData( "2026 | K-2ND | CAMPER | ALL", 0, 2 )]
+    public void CamperRolesOfAGradeRangeCamp_HaveItsGrades( string template, int minGrade, int maxGrade )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Equal( minGrade, c.MinGrade );
+        Assert.Equal( maxGrade, c.MaxGrade );
+    }
+
+    [Theory]
+    [InlineData( "2026 | 3RD-5TH | ADULT LEADER | ALL" )]     // its leaders are not in those grades
+    [InlineData( "2026 | 1ST-2ND | MINOR LEADER | ALL" )]
+    [InlineData( "2026 | 1ST-5TH | OPS TEAM ADULT | ALL" )]
+    [InlineData( "2026 | MIDDLE SCHOOL CAMP | STUDENT | BB" )]  // no grades in the name: the bands decide
+    public void OtherRoles_HaveNoGradeRange( string template )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Null( c.MinGrade );
+        Assert.Null( c.MaxGrade );
+    }
+
+    [Theory]
     [InlineData( "SAMPLE | Family Price Cap" )]
     [InlineData( "Mark Payment Test" )]
     [InlineData( "Wedding Reservation Form - Rev. 3/2020" )]

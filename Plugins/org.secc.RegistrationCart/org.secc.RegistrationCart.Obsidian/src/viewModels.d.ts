@@ -272,12 +272,6 @@ export type CampOptionBag = {
 
     sessionText?: string | null;
 
-    eligibleGradeBands: number;
-
-    minAge?: number | null;
-
-    maxAge?: number | null;
-
     spotsRemaining?: number | null;
 
     waitListEnabled: boolean;
@@ -299,6 +293,8 @@ export type CampPersonBag = {
     registrations?: CampRegistrationBag[] | null;
 
     inCartInstanceIds?: number[] | null;
+
+    eligibleInstanceIds?: number[] | null;
 };
 
 export type CampRegistrationBag = {
@@ -434,8 +430,6 @@ export type VariantBag = {
 
     deadlineText?: string | null;
 
-    eligibleGradeBands: number;
-
     feeItemsRemaining?: Record<number, number> | null;
 
     id: number;
@@ -485,6 +479,10 @@ export type RegistrantOptionBag = {
     isSelf: boolean;
 
     personAliasId: number;
+
+    eligibleInstanceBands?: Record<number, number> | null;
+
+    notEligibleText?: string | null;
 };
 
 export type AddToCartRequestBag = {

@@ -82,7 +82,8 @@ namespace org.secc.RegistrationCart.Services
         /// <summary>
         /// Problems that stop this cart checking out. Empty = OK. Re-checks at checkout what held
         /// when each line was added: the instance and its template are active and shown in the
-        /// cart, registration is open, the instance has an account, each line's extras are still
+        /// cart, registration is open, the instance has an account, each camper may still register
+        /// for it (band, grade and age on the day it starts), each line's extras are still
         /// offered, and its answers are complete for where it is placed (a camper who came off the
         /// wait list owes the answers wait-listed registrants skip) and are ones Rock will save, and
         /// each line's discount code can still be used.
@@ -213,6 +214,7 @@ namespace org.secc.RegistrationCart.Services
             var catalog = new CatalogService( _rockContext );
             var personAliasService = new PersonAliasService( _rockContext );
             var camperOptions = new HashSet<string>();
+            var limits = catalog.GetLimits( instances.Values );
 
             // Who the payer may register now (themselves and their family), as when a line is
             // added: a camper who has left the family since can't be registered by them.
@@ -231,6 +233,15 @@ namespace org.secc.RegistrationCart.Services
                 if ( person != null && person.Id != payerPersonId && !familyPersonIds.Contains( person.Id ) )
                 {
                     problems.Add( new CheckoutProblem( $"{line.CartRegistrant.DisplayName} is no longer in your family, so you can't register them. Please remove the registration.", new[] { line.Id } ) );
+                    continue;
+                }
+
+                // Who the option is for, as when the line was added: its settings, its dates or
+                // the camper's record may have changed since.
+                var standing = person != null ? GradeBands.Standing( person, limits[instance.Id] ) : null;
+                if ( standing != null && !standing.IsEligible )
+                {
+                    problems.Add( new CheckoutProblem( $"{GradeBands.Refusal( person, instance.Name, limits[instance.Id], standing )} Please remove the registration.", new[] { line.Id } ) );
                     continue;
                 }
 

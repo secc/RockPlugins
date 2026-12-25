@@ -151,9 +151,6 @@ namespace org.secc.RegistrationCart.ViewModels
         public string CampusName { get; set; }
         public decimal Price { get; set; }
         public string SessionText { get; set; }
-        public int EligibleGradeBands { get; set; }
-        public int? MinAge { get; set; }
-        public int? MaxAge { get; set; }
         public int? SpotsRemaining { get; set; }
         public bool WaitListEnabled { get; set; }
     }
@@ -170,6 +167,11 @@ namespace org.secc.RegistrationCart.ViewModels
         public List<CampRegistrationBag> Registrations { get; set; } = new List<CampRegistrationBag>();
         /// <summary>RegistrationInstance ids this person has in the open cart.</summary>
         public List<int> InCartInstanceIds { get; set; } = new List<int>();
+        /// <summary>
+        /// RegistrationInstance ids this person may register for: the server's decision (band,
+        /// grade and age on the day each starts), which adding to the cart checks again.
+        /// </summary>
+        public List<int> EligibleInstanceIds { get; set; } = new List<int>();
     }
 
     /// <summary>A registration a family member already has for one of the catalog's camps.</summary>
@@ -297,7 +299,6 @@ namespace org.secc.RegistrationCart.ViewModels
         public string SessionText { get; set; }
         /// <summary>"Register by Jun 30" (empty when the window has no end).</summary>
         public string DeadlineText { get; set; }
-        public int EligibleGradeBands { get; set; }
         public int? SpotsRemaining { get; set; }
         /// <summary>When full, a camper can still be added to the wait list (Rock template setting).</summary>
         public bool WaitListEnabled { get; set; }
@@ -336,6 +337,14 @@ namespace org.secc.RegistrationCart.ViewModels
         public string GradeText { get; set; }
         public bool IsSelf { get; set; }
         public bool IsInCart { get; set; }
+        /// <summary>
+        /// The offering's options this person may register for, by RegistrationInstance id, with
+        /// their grade band on the day each starts (which decides its extras). The server's
+        /// decision; adding to the cart checks it again.
+        /// </summary>
+        public Dictionary<int, int> EligibleInstanceBands { get; set; } = new Dictionary<int, int>();
+        /// <summary>Why, when the offering has nothing this person may register for.</summary>
+        public string NotEligibleText { get; set; }
     }
 
     public class AddToCartRequestBag

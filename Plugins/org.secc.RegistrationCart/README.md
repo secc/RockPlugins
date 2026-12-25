@@ -270,7 +270,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    linkage when present.
 4. **Catalog settings:** Admin Tools › Installed Plugins › Registration Cart.
    Turn on each template that should be sold through the cart, and set who each instance and
-   extra is for. Link the catalog page from the site's navigation when it's ready.
+   extra is for. Who may register is judged on the day the instance's event starts, so give
+   each camp its dates (see *Who can register* under Observations). Link the catalog page from
+   the site's navigation when it's ready.
 5. **Discount codes:** set them up on each Rock registration template's Discounts, as before.
    **Financial assistance:** set the Offering block's *Discount Code Workflow* to WF 725
    (`fd55a10c-e44a-4a02-b347-37cb9f67be66`), as block 4171 had it for the fork. Leave the
@@ -376,7 +378,26 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `YEAR | CAMP | ROLE | CAMPUS`. The campus part may list several short codes (`SL/BT`,
   `CW, LA, PR`): the option then shows under each of those campuses. A list counts only when
   every entry is a campus; otherwise (and for `ALL`) the option is for every campus. A role's
-  age limit is read from `UNDER 18`, `18 AND OVER`, `18 & OVER` and `18+`.
+  age limit is read from `UNDER 18`, `18 AND OVER`, `18 & OVER` and `18+`, and a camp's grades
+  from a camp part such as `3RD-5TH` or `K-2ND`.
+- **Who can register:** an instance is for the bands ticked on the settings page, and its
+  template's name can narrow that: an age (`UNDER 18`, `18 AND OVER`) and, for campers, the
+  camp's grades (`3RD-5TH`; leaders and ops teams are not held to them). All of it is judged on
+  **the day the instance's event starts** (the dates on the settings page, else its linked
+  calendar event; today when it has none or has already started), because camps go by the grade
+  a child is going into: a 2nd grader in December is a 3rd grader at a July camp. Rock's Grade
+  Transition Date decides when the school year turns. The class graduating in the event's
+  calendar year still counts as High School until that year ends, so new graduates can go to
+  High School Camp. Child or adult goes by age that day when Rock has a birth date (under 18 is
+  a child; Rock's "lock as child" wins), and by Rock's age classification only without one. An
+  adult with no grade on file is in the Adults band; a child with none is in no band and can't
+  be registered until the office adds their grade. An age limit can't be checked without a
+  birth date, so it lets the person through. The server decides (`EligibilityService.Check`,
+  `GradeBands.Standing`): the pages show only what it sent, adding or changing a line checks
+  again, and so does checkout (a camper who no longer fits is a problem on the cart until the
+  line is removed). Ticking **Adults** next to a student band lets any adult in the family
+  register, a parent included, so the settings page warns about it; a `STUDENT 18 AND OVER`
+  option needs only High School.
 - **Seats go to whoever pays first:** open carts hold no seats; the catalog's "spots
   remaining" is what's left for the viewer's next camper. Claim, validate and seat placement run
   under a per-instance SQL app lock (`SeatLock`, held for milliseconds, not through the gateway
@@ -491,4 +512,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-24

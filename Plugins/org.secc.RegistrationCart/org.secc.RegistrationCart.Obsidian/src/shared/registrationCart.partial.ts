@@ -31,18 +31,6 @@ export function isEligible(eligibleFlags: number, band: number): boolean {
     return band !== 0 && (eligibleFlags & band) !== 0;
 }
 
-export function gradeBandText(band: number): string {
-    switch (band) {
-        case GradeBand.Elementary: return "Elementary";
-        case GradeBand.MiddleSchool: return "Middle School";
-        case GradeBand.HighSchool: return "High School";
-        case GradeBand.Adults: return "Adult";
-        case GradeBand.All: return "All students";
-        case GradeBand.Everyone: return "Everyone";
-        default: return "Grade not set";
-    }
-}
-
 export function gradeBandFlagsText(flags: number): string {
     if (flags === GradeBand.Everyone) return "Everyone";
     if (flags === GradeBand.All) return "All students";
