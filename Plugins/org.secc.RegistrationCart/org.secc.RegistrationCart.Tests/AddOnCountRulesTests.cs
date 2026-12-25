@@ -154,4 +154,14 @@ public class AddOnCountRulesTests
     {
         Assert.Null(AddOnCountRules.Problem(null, Tracks(open: 15, chosen: 9), "Track Times"));
     }
+
+    [Theory]
+    [InlineData(null, 2, true)]     // no rule: nothing to check
+    [InlineData(3, 0, true)]        // the Kids templates: no required fees
+    [InlineData(2, 2, true)]
+    [InlineData(1, 2, false)]       // two required fees each take a choice: 1 could never be met
+    public void Staff_cannot_save_a_number_below_the_required_fees(int? count, int requiredFees, bool accepted)
+    {
+        Assert.Equal(accepted, AddOnCountRules.SettingProblem(count, requiredFees, "Sessions") == null);
+    }
 }

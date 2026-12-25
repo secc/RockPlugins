@@ -31,6 +31,20 @@ public static class AddOnCountRules
     public static int? Normalize(int? count) => count is int n && n > 0 ? n : null;
 
     /// <summary>
+    /// Why staff can't save this number for a template, or null. A required fee the camper
+    /// chooses from (not one that is always added) takes one of their choices whatever the
+    /// number, so a number below how many of those the template has could never be met.
+    /// </summary>
+    public static string? SettingProblem(int? count, int requiredFees, string? term)
+    {
+        if (Normalize(count) is not int n || n >= requiredFees)
+            return null;
+
+        var what = string.IsNullOrWhiteSpace(term) ? "Extras" : term!.Trim();
+        return $"{what} each camper must choose can't be less than {requiredFees}: this template has {requiredFees} required fees a camper must choose from. Nothing was saved.";
+    }
+
+    /// <summary>
     /// How many of one fee's items a camper can still choose: the items open to them (for their
     /// grade band, and not sold out), and one at most when the fee is "choose one".
     /// </summary>

@@ -354,6 +354,20 @@ namespace org.secc.RegistrationCart.Services
             GetOpenCart()?.LineItems.FirstOrDefault( l => l.Id == lineItemId );
 
         /// <summary>
+        /// Fee items with a Maximum Usage in Rock, by fee item id: how many are left for one line
+        /// of the cart for the instance, after the cart's other lines for it (the line's own
+        /// extras are not taken off). Zero or less means sold out for that line. The same count
+        /// decides what a line may be saved with and what its edit page offers.
+        /// </summary>
+        /// <param name="lineId">The line, or 0 for one being added.</param>
+        public Dictionary<int, int> FeeItemsLeftForLine( Cart cart, RegistrationInstance instance, int lineId )
+        {
+            var remaining = new FeeItemUsage( _rockContext ).Remaining( new[] { instance }, cart?.Id )[instance.Id];
+            var otherLines = cart?.LineItems.Where( l => l.RegistrationInstanceId == instance.Id && l.Id != lineId ).ToList() ?? new List<CartLineItem>();
+            return remaining.ToDictionary( r => r.Key, r => r.Value - otherLines.Sum( l => l.AddOns.Count( a => a.RegistrationTemplateFeeItemId == r.Key ) ) );
+        }
+
+        /// <summary>
         /// Adds, changes or (without <paramref name="save"/>) checks a line. Its discount code is
         /// one of its registration template's discounts, chosen the way SECC's RegistrationEntry
         /// chose a registration's code: the template's first automatic discount that can be used,
@@ -456,10 +470,9 @@ namespace org.secc.RegistrationCart.Services
 
             // Items with a Maximum Usage in Rock: what's left for this camper, after the cart's
             // other campers for the option.
-            var remaining = new FeeItemUsage( _rockContext ).Remaining( new[] { option.Instance }, cart?.Id )[option.Instance.Id];
-            var otherLines = cart?.LineItems.Where( l => l.RegistrationInstanceId == option.Instance.Id && l.Id != otherLineId ).ToList() ?? new List<CartLineItem>();
+            var remaining = FeeItemsLeftForLine( cart, option.Instance, otherLineId );
             bool SoldOut( CatalogService.CatalogFeeItem item ) =>
-                remaining.TryGetValue( item.Item.Id, out var left ) && left - otherLines.Sum( l => l.AddOns.Count( a => a.RegistrationTemplateFeeItemId == item.Item.Id ) ) <= 0;
+                remaining.TryGetValue( item.Item.Id, out var left ) && left <= 0;
 
             foreach ( var fee in template.Fees )
             {

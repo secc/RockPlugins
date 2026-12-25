@@ -358,6 +358,8 @@ export type EditLineBag = {
 
     feeItemIds?: number[] | null;
 
+    feeItemsRemaining?: Record<number, number> | null;
+
     fieldValues?: Record<Guid, unknown> | null;
 
     isDiscountCodeLocked: boolean;

@@ -224,6 +224,12 @@ namespace org.secc.RegistrationCart.ViewModels
         /// <summary>The line is on its option's wait list (it keeps its place while the option stays the same).</summary>
         public bool IsWaitList { get; set; }
         public List<int> FeeItemIds { get; set; } = new List<int>();
+        /// <summary>
+        /// Fee items with a Maximum Usage, by fee item id: how many are left for this line on its
+        /// own option (0 = sold out for it). The option's own count takes every line of the cart
+        /// off, this one included, so the extras the line holds would show as sold out to it.
+        /// </summary>
+        public Dictionary<int, int> FeeItemsRemaining { get; set; } = new Dictionary<int, int>();
         /// <summary>The saved answers, keyed by form field Guid, as the browser sent them (over the person's current values and the forms' defaults).</summary>
         public Dictionary<Guid, object> FieldValues { get; set; } = new Dictionary<Guid, object>();
         /// <summary>Fields locked because the person already has a value ("lock if values exist"): shown, not editable.</summary>

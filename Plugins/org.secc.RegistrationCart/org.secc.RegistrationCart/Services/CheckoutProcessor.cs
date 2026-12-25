@@ -286,8 +286,13 @@ namespace org.secc.RegistrationCart.Services
                 var person = personAliasService.GetPerson( line.CartRegistrant.PersonAliasId );
                 var band = person != null ? GradeBands.ForPerson( person ) : line.CartRegistrant.GradeBand;
                 var held = new HashSet<int>( line.AddOns.Select( a => a.RegistrationTemplateFeeItemId ) );
-                var otherLines = cart.LineItems.Where( l => l.Id != line.Id && !l.IsWaitList && l.RegistrationInstanceId == instance.Id ).ToList();
                 feeItemsRemaining.TryGetValue( instance.Id, out var remaining );
+
+                // Every other line of the cart for the option, wait-listed ones too, as when a
+                // line is saved (CartManager.FeeItemsLeftForLine): the edit page can't offer the
+                // camper an extra that a wait-listed sibling holds the last of, so checkout must
+                // not ask for it.
+                var otherLines = cart.LineItems.Where( l => l.Id != line.Id && l.RegistrationInstanceId == instance.Id ).ToList();
 
                 // What the line holds counts as open to it: an extra that has sold out since is
                 // reported above, and must not also change the number asked for.
@@ -295,7 +300,7 @@ namespace org.secc.RegistrationCart.Services
                     held.Contains( item.Item.Id )
                     || ( eligibility.IsAddOnEligible( new Domain.Entities.AddOnItem { EligibleGradeBands = item.Bands }, band )
                         && ( remaining == null || !remaining.TryGetValue( item.Item.Id, out var left )
-                            || left - otherLines.Count( l => l.AddOns.Any( a => a.RegistrationTemplateFeeItemId == item.Item.Id ) ) > 0 ) );
+                            || left - otherLines.Sum( l => l.AddOns.Count( a => a.RegistrationTemplateFeeItemId == item.Item.Id ) ) > 0 ) );
 
                 var countProblem = CatalogService.AddOnCountProblem( requiredCount, instance.RegistrationTemplate.FeeTerm, fees, IsOpen, held );
                 if ( countProblem != null )

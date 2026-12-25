@@ -148,8 +148,17 @@ more is refused with "Track Times: please choose exactly 3. You have chosen 2." 
   grade band), they must choose all of those. So a track that fills up means fewer choices,
   not a wait list for the track, and a camp with seats left can always be registered for.
 - Any 3 count. The cart doesn't know which time slot a track is in.
-- At checkout only seated campers are checked (a wait-listed camper gets no fees), and what a
-  line already holds counts as open to it.
+- "Still open" is counted the same way everywhere: Rock's remaining count for the item, less
+  what the cart's other lines for the same instance hold (wait-listed lines included). The
+  edit page gets that count for its own line (`EditLineBag.FeeItemsRemaining`, from
+  `CartManager.FeeItemsLeftForLine`), so the page and the save agree.
+- A camper joining a wait list must choose the number too (as with required fees), so the
+  choices are there when a seat opens. At checkout only seated campers are checked (a
+  wait-listed camper gets no fees), and what a line already holds counts as open to it.
+- On a template with a number, an optional "choose one" fee can be unpicked by clicking it
+  again, so a family that chose one too many can undo it.
+- The settings page refuses a number below the template's required fees a camper must choose
+  from (no camper could meet both) and says why.
 
 Originally built (and verified end to end against Rock 16.9 with the Test Gateway) as a
 standalone `com.secc.ShoppingCart` project; ported into this repo on 2026-10-13 with the
@@ -336,7 +345,7 @@ Migrations 001–013 were run in order on a clean copy of a local Rock 1.16.12 d
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
   them; fee item limits), `AddOnCountRulesTests` (a template's required number of extras: fewer,
   more and exactly the number, the number staff saved, fewer left than the number, fees that are
-  always added, "choose one" fees, no number), `AnswerRulesTests` (when a stored answer
+  always added, "choose one" fees, no number, a number below the required fees), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
@@ -361,9 +370,20 @@ Migrations 001–013 were run in order on a clean copy of a local Rock 1.16.12 d
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
-- **Required number of extras (2026-12-24, ROCK-9621):** built, unit-tested (184 tests) and
-  type-checked only. Not run against a database: migration 014, saving the number on the
-  settings page, and the checks when a line is added, changed and checked out.
+- **Required number of extras (2026-12-24, ROCK-9621):** unit-tested (188 tests), then run on
+  a private site against a throwaway copy of a local Rock 1.16.12 database, with a copy of a
+  Kids camper template (15 track times, each its own optional fee with a limit). Migrations
+  001–014 ran at start. Through the real block actions: the settings page saves, reloads and
+  clears the number; with 3 set, a line with 0, 1, 2, 4, 5 or 15 track times is refused with
+  the message above when added, changed and checked before signing, and exactly 3 saves; a
+  line saved before the number was set is flagged on the cart page (the same `Validate`
+  checkout runs) until it is edited; with no number any count saves; with only 2 tracks left
+  the camper is asked for exactly 2; with none left the line saves with none; the edit page
+  gets the per-line counts, a held track that sold out included. In a browser: the "Choose 3 ·
+  2 chosen so far" line and the message at 2 and at 4, then add to cart at 3. Not run live:
+  a paid checkout of such a line, a wait-listed line, a "choose one" fee on a template with a
+  number, the settings page refusing a number below the required fees (unit-tested rule), and
+  migration 014's `Down()`.
 
 ## Observations
 
@@ -518,7 +538,8 @@ Migrations 001–013 were run in order on a clean copy of a local Rock 1.16.12 d
   code, and the other cart is asked to edit the line.
 - **Business rules to confirm:** sign-in required (no guest checkout). For track times
   (ROCK-9621): that a full track means fewer choices rather than a wait list for that track,
-  and that any 3 tracks count whatever their time slot.
+  that any 3 tracks count whatever their time slot, and that a camper joining a camp's wait
+  list should choose 3 too.
 
 ## Making Changes
 

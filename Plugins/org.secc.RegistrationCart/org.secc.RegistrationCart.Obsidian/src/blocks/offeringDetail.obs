@@ -89,7 +89,7 @@
                     <!-- Fees, under the template's Fee Term -->
                     <section v-if="selectedVariant" class="rc-step">
                         <div class="rc-step-title"><span class="rc-step-num">{{ feesStep }}</span><h2>{{ offering.feeTerm || "Extras" }}</h2></div>
-                        <p v-if="addOnCount" class="rc-small" :class="showAddOnCountProblem && addOnCountProblem ? 'rc-error' : 'rc-muted'" role="status">{{ addOnCountText }}</p>
+                        <p v-if="addOnCount && visibleGroups.length" class="rc-small" :class="showAddOnCountProblem && addOnCountProblem ? 'rc-error' : 'rc-muted'" role="status">{{ addOnCountText }}</p>
                         <p v-if="!visibleGroups.length" class="rc-muted">No {{ (offering.feeTerm || "extras").toLowerCase() }} for this option.</p>
                         <div v-else class="rc-addons">
                             <div v-for="g in visibleGroups" :key="g.group.id" class="rc-addon-group">
@@ -100,6 +100,7 @@
                                            :name="`regcart-group-${g.group.id}`"
                                            :checked="isSelected(g.group.id, item.id)"
                                            :disabled="isSoldOut(item) && !isSelected(g.group.id, item.id)"
+                                           @click="unpickSingle(g.group, item.id)"
                                            @change="selectSingle(g.group.id, item.id)" />
                                     <input v-else
                                            type="checkbox"
@@ -312,6 +313,8 @@
             .filter(g => g.items.length > 0);
     });
 
+    // What is sent with the line: an extra the line held that is no longer for the camper's grade
+    // band isn't shown, so it isn't sent either (the server would refuse the line for it).
     const chosenItems = computed<AddOnItemBag[]>(() => {
         const chosen = new Set(Object.values(selections.value).flat());
         return visibleGroups.value.flatMap(g => g.items).filter(i => chosen.has(i.id));
@@ -369,6 +372,7 @@
     const addOnCountText = computed<string>(() => {
         const count = addOnCount.value;
         if (!count) return "";
+        if (count.required === 0 && count.chosen === 0) return "None are still available, so there is nothing to choose.";
         const rule = count.isReduced ? `Choose ${count.required} (only ${count.required} still available)` : `Choose ${count.required}`;
         return `${rule} · ${count.chosen} chosen so far`;
     });
@@ -384,14 +388,18 @@
             : `${term}: please choose exactly ${count.required}. You have chosen ${count.chosen}.`;
     });
 
-    // Shown once the family tries to continue with the wrong number, then until it is right.
+    // Shown once the family tries to continue with the wrong number, until it is right or they
+    // choose another camper or option.
     const showAddOnCountProblem = ref(false);
+    watch(addOnCountProblem, problem => { if (!problem) showAddOnCountProblem.value = false; });
 
     /** An extra with a Maximum Usage in Rock that this option has none left of. */
     function isSoldOut(item: AddOnItemBag): boolean {
-        // What the line being edited holds is still its own: one it unticks can be ticked again.
-        if (editLine && selectedVariant.value?.id === editLine.registrationInstanceId && (editLine.feeItemIds ?? []).includes(item.id)) return false;
-        const left = selectedVariant.value?.feeItemsRemaining?.[item.id];
+        // The line being edited, on its own option: what is left for that line. The option's own
+        // count takes all of the cart's lines off, this one included, so an extra the line holds
+        // would show as sold out to it and couldn't be ticked again once unticked.
+        const forLine = editLine && selectedVariant.value?.id === editLine.registrationInstanceId ? editLine.feeItemsRemaining : null;
+        const left = (forLine ?? selectedVariant.value?.feeItemsRemaining)?.[item.id];
         return left !== null && left !== undefined && left <= 0;
     }
 
@@ -465,6 +473,7 @@
         }
         selections.value = next;
         cartError.value = "";
+        showAddOnCountProblem.value = false;
     });
 
     function isSelected(groupId: number, itemId: number): boolean {
@@ -473,6 +482,16 @@
 
     function selectSingle(groupId: number, itemId: number): void {
         selections.value = { ...selections.value, [groupId]: [itemId] };
+    }
+
+    /**
+     * Under a required number, clicking the chosen item of an optional "choose one" extra takes
+     * it back (a radio button can't be unticked), so one choice too many can be undone.
+     */
+    function unpickSingle(group: AddOnGroupBag, itemId: number): void {
+        if (addOnCount.value && !group.isRequired && isSelected(group.id, itemId)) {
+            selections.value = { ...selections.value, [group.id]: [] };
+        }
     }
 
     function toggleMulti(groupId: number, itemId: number, on: boolean): void {
@@ -605,7 +624,7 @@
             request: {
                 personAliasId: selectedPerson.value.personAliasId,
                 registrationInstanceId: selectedVariant.value.id,
-                feeItemIds: Object.values(selections.value).flat(),
+                feeItemIds: chosenItems.value.map(i => i.id),
                 fieldValues: fieldValues.value,
                 discountCode: typedDiscountCode.value
             }
@@ -718,7 +737,7 @@
                     lineItemId: editLine.lineItemId,
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,
@@ -761,7 +780,7 @@
                 request: {
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,

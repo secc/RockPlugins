@@ -123,6 +123,19 @@ namespace org.secc.RegistrationCart.Blocks
             if ( denied != null ) return denied;
             if ( bag == null ) return ActionBadRequest( "Nothing to save." );
 
+            // A required number of extras no camper could meet would stop every registration.
+            var requiredAddOnCount = AddOnCountRules.Normalize( bag.RequiredAddOnCount );
+            var rockTemplate = requiredAddOnCount.HasValue ? new Rock.Model.RegistrationTemplateService( RockContext ).Get( bag.Id ) : null;
+            if ( rockTemplate != null )
+            {
+                var requiredFees = new CatalogService( RockContext ).GetFees( rockTemplate ).Count( f => f.IsRequired && !f.IsLocked );
+                var problem = AddOnCountRules.SettingProblem( requiredAddOnCount, requiredFees, rockTemplate.FeeTerm );
+                if ( problem != null )
+                {
+                    return ActionOk( new SaveTemplateResultBag { ErrorMessage = problem } );
+                }
+            }
+
             var templateSettings = new TemplateSettingService( RockContext );
             var ts = templateSettings.Queryable().FirstOrDefault( s => s.RegistrationTemplateId == bag.Id );
             if ( ts == null )
@@ -135,7 +148,7 @@ namespace org.secc.RegistrationCart.Blocks
             ts.ImageUrl = ( bag.ImageUrl ?? "" ).Trim().Truncate( 500 );
             ts.CatalogDescription = ( bag.CatalogDescription ?? "" ).Trim().Truncate( 2000 );
             ts.Order = bag.Order;
-            ts.RequiredAddOnCount = AddOnCountRules.Normalize( bag.RequiredAddOnCount );
+            ts.RequiredAddOnCount = requiredAddOnCount;
 
             var instanceSettings = new InstanceSettingService( RockContext );
             foreach ( var ib in bag.Instances ?? new List<AdminInstanceBag>() )

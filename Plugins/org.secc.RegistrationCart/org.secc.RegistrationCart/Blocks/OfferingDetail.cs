@@ -121,6 +121,8 @@ namespace org.secc.RegistrationCart.Blocks
                     fieldValues[saved.Key] = saved.Value;
                 }
 
+                // The line's own option, while the cart still offers it.
+                var lineOption = template.Instances.FirstOrDefault( i => i.Instance.Id == line.RegistrationInstanceId );
                 box.EditLine = new EditLineBag
                 {
                     LineItemId = line.Id,
@@ -129,6 +131,9 @@ namespace org.secc.RegistrationCart.Blocks
                     RegistrationInstanceId = line.RegistrationInstanceId,
                     IsWaitList = line.IsWaitList,
                     FeeItemIds = line.AddOns.Select( a => a.RegistrationTemplateFeeItemId ).ToList(),
+                    FeeItemsRemaining = lineOption == null
+                        ? new Dictionary<int, int>()
+                        : manager.FeeItemsLeftForLine( cart, lineOption.Instance, line.Id ).ToDictionary( r => r.Key, r => System.Math.Max( 0, r.Value ) ),
                     FieldValues = fieldValues,
                     LockedFieldGuids = forms.LockedFieldGuids( template.Template, person, groupId ),
                     DiscountCode = line.TemplateDiscountCode,
