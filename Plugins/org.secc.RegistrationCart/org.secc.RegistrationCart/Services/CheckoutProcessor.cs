@@ -260,6 +260,7 @@ namespace org.secc.RegistrationCart.Services
                     {
                         answeredPerson = asAnswered[line.CartRegistrantId] = forms.AsAnswered( person, cart.LineItems
                             .Where( l => l.CartRegistrantId == line.CartRegistrantId && instances.ContainsKey( l.RegistrationInstanceId ) )
+                            .OrderBy( l => l.Id )
                             .Select( l => (instances[l.RegistrationInstanceId].RegistrationTemplate, RegistrationForms.FromJson( l.FieldValuesJson )) ) );
                     }
 
