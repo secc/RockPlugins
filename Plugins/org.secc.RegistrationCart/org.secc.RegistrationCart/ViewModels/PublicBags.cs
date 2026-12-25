@@ -485,8 +485,10 @@ namespace org.secc.RegistrationCart.ViewModels
         public List<string> ItemDescriptions { get; set; } = new List<string>();
         /// <summary>What stops the cart checking out as it is now (nothing was charged); <see cref="Cart"/> shows them on the lines.</summary>
         public List<string> Problems { get; set; } = new List<string>();
-        /// <summary>The address Rock is emailing the confirmation to, read from the saved registrations; null when no confirmation email goes out.</summary>
+        /// <summary>The address Rock is emailing the confirmations to, read from the saved registrations; null when no confirmation email goes out.</summary>
         public string ConfirmationEmail { get; set; }
+        /// <summary>The words before that address, e.g. "3 confirmation emails, one for each registration, are on their way to".</summary>
+        public string ConfirmationEmailLead { get; set; }
     }
 
     #endregion

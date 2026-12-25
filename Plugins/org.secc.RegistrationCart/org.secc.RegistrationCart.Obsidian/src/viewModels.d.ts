@@ -620,6 +620,8 @@ export type CheckoutResultBag = {
 
     confirmationEmail?: string | null;
 
+    confirmationEmailLead?: string | null;
+
     errorMessage?: string | null;
 
     isDeclined: boolean;

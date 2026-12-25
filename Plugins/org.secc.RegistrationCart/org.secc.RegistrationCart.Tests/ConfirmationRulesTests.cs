@@ -38,6 +38,16 @@ public class ConfirmationRulesTests
         Assert.False(ConfirmationRules.SendsConfirmationEmail(email, template));
     }
 
+    [Theory]
+    [InlineData(1, 1, "A confirmation email is on its way to")]
+    [InlineData(3, 3, "3 confirmation emails, one for each registration, are on their way to")] // three campers: Rock sends three
+    [InlineData(1, 2, "A confirmation email for 1 of your 2 registrations is on its way to")] // the other template sends none
+    [InlineData(2, 3, "Confirmation emails for 2 of your 3 registrations are on their way to")]
+    public void The_page_says_how_many_confirmation_emails_are_coming(int sending, int registrations, string expected)
+    {
+        Assert.Equal(expected, ConfirmationRules.EmailLead(sending, registrations));
+    }
+
     [Fact]
     public void Items_are_one_per_line_without_blank_lines()
     {

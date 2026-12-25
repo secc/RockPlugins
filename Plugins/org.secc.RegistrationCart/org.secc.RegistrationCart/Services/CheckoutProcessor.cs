@@ -64,8 +64,10 @@ namespace org.secc.RegistrationCart.Services
             public List<string> ItemDescriptions { get; set; } = new List<string>();
             /// <summary>Why the cart can't check out as it is (nothing was charged), by line.</summary>
             public List<CheckoutProblem> Problems { get; set; } = new List<CheckoutProblem>();
-            /// <summary>Where Rock is emailing the confirmation (<see cref="ConfirmationEmailFor"/>); null when it sends none.</summary>
+            /// <summary>Where Rock is emailing the confirmations (<see cref="SetConfirmationEmail"/>); null when it sends none.</summary>
             public string ConfirmationEmail { get; set; }
+            /// <summary>The words before that address: how many confirmation emails are coming (<see cref="ConfirmationRules.EmailLead"/>).</summary>
+            public string ConfirmationEmailLead { get; set; }
         }
 
         private readonly RockContext _rockContext;
@@ -588,38 +590,45 @@ namespace org.secc.RegistrationCart.Services
             var lines = cart.LineItems
                 .Where( l => l.RegistrationId.HasValue )
                 .ToDictionary( l => l.RegistrationId.Value );
-            RunPostSave( result.RegistrationIds, payer, lines );
-            result.ConfirmationEmail = ConfirmationEmailFor( result.RegistrationIds );
+            var confirmationsQueued = RunPostSave( result.RegistrationIds, payer, lines );
+            SetConfirmationEmail( result, confirmationsQueued, result.RegistrationIds.Count );
 
             return result;
         }
 
         /// <summary>
-        /// The address Rock emails these registrations' confirmation to, or null when it sends
-        /// none (<see cref="ConfirmationRules.SendsConfirmationEmail"/>). Read back from the saved
-        /// registrations, which is where Rock's confirmation task reads it, so the page names
-        /// where the email goes and not an address worked out again. One checkout has one payer,
-        /// so one address. The registrations stand whatever happens here: a failure is logged and
-        /// the page leaves the address out.
+        /// Says on <paramref name="result"/> where Rock is emailing the confirmations, and for how
+        /// many of the checkout's registrations (each cart line is a registration with its own
+        /// email, and Rock sends one only when <see cref="ConfirmationRules.SendsConfirmationEmail"/>).
+        /// The address is read back from the saved registrations, which is where Rock's
+        /// confirmation task reads it, so the page names where the email goes and not an address
+        /// worked out again. One checkout has one payer, so one address. The registrations stand
+        /// whatever happens here: a failure is logged and the page leaves the address out.
         /// </summary>
-        private string ConfirmationEmailFor( IEnumerable<int> registrationIds )
+        /// <param name="queuedRegistrationIds">The registrations whose confirmation was handed to Rock.</param>
+        /// <param name="registrationCount">The registrations the checkout made; all of <paramref name="queuedRegistrationIds"/> when null.</param>
+        private void SetConfirmationEmail( Result result, IEnumerable<int> queuedRegistrationIds, int? registrationCount = null )
         {
             try
             {
-                var ids = registrationIds.ToList();
-                return new RegistrationService( _rockContext ).Queryable().AsNoTracking()
+                var ids = queuedRegistrationIds.ToList();
+                var addresses = new RegistrationService( _rockContext ).Queryable().AsNoTracking()
                     .Where( r => ids.Contains( r.Id ) )
                     .OrderBy( r => r.Id )
                     .Select( r => new { r.ConfirmationEmail, r.RegistrationInstance.RegistrationTemplate.ConfirmationEmailTemplate } )
                     .ToList()
                     .Where( r => ConfirmationRules.SendsConfirmationEmail( r.ConfirmationEmail, r.ConfirmationEmailTemplate ) )
                     .Select( r => r.ConfirmationEmail.Trim() )
-                    .FirstOrDefault();
+                    .ToList();
+                if ( addresses.Any() )
+                {
+                    result.ConfirmationEmail = addresses[0];
+                    result.ConfirmationEmailLead = ConfirmationRules.EmailLead( addresses.Count, registrationCount ?? ids.Count );
+                }
             }
             catch ( Exception ex )
             {
                 ExceptionLogService.LogException( new Exception( "Registration Cart: the confirmation email's address could not be read for the page shown after checkout. The registrations and payment stand.", ex ) );
-                return null;
             }
         }
 
@@ -633,8 +642,10 @@ namespace org.secc.RegistrationCart.Services
         /// workflows. Each step runs on its own context and a failure is logged, never thrown: the
         /// registrations and the payment stand, and one step failing doesn't skip the others.
         /// </summary>
-        private void RunPostSave( IEnumerable<int> registrationIds, Person payer, IDictionary<int, CartLineItem> linesByRegistration )
+        /// <returns>The registrations whose confirmation email step ran: the ones the page may say an email is coming for.</returns>
+        private List<int> RunPostSave( IEnumerable<int> registrationIds, Person payer, IDictionary<int, CartLineItem> linesByRegistration )
         {
+            var confirmationsQueued = new List<int>();
             foreach ( var registrationId in registrationIds )
             {
                 var line = linesByRegistration.GetValueOrNull( registrationId );
@@ -667,7 +678,11 @@ namespace org.secc.RegistrationCart.Services
                     AddRegistrantsToGroup( rockContext, settings, registration, answers ) );
 
                 PostSaveStep( registrationId, "the confirmation email", ( rockContext, registration, settings ) =>
-                    new ProcessSendRegistrationConfirmation.Message { RegistrationId = registration.Id, AppRoot = AppRoot, ThemeRoot = ThemeRoot }.Send() );
+                {
+                    new ProcessSendRegistrationConfirmation.Message { RegistrationId = registration.Id, AppRoot = AppRoot, ThemeRoot = ThemeRoot }.Send();
+                    // Only a step that got this far: one that failed (and was logged) queued nothing.
+                    confirmationsQueued.Add( registration.Id );
+                } );
 
                 PostSaveStep( registrationId, "the staff notification", ( rockContext, registration, settings ) =>
                     new ProcessSendRegistrationNotification.Message { RegistrationId = registration.Id, AppRoot = AppRoot, ThemeRoot = ThemeRoot }.Send() );
@@ -701,6 +716,8 @@ namespace org.secc.RegistrationCart.Services
                     }
                 } );
             }
+
+            return confirmationsQueued;
         }
 
         /// <summary>
@@ -878,8 +895,8 @@ namespace org.secc.RegistrationCart.Services
             if ( result.Success )
             {
                 // The other request's registrations are saved (the cart is CheckedOut), so this
-                // window can name the confirmation email's address too.
-                result.ConfirmationEmail = ConfirmationEmailFor( new CartLineItemService( _rockContext ).Queryable()
+                // window can name the confirmation emails' address too.
+                SetConfirmationEmail( result, new CartLineItemService( _rockContext ).Queryable()
                     .Where( l => l.CartId == cartId && l.RegistrationId.HasValue )
                     .Select( l => l.RegistrationId.Value ) );
             }

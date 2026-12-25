@@ -50,7 +50,7 @@ namespace org.secc.RegistrationCart.Blocks
         Description = "Show the \"what's left to do\" section on the page families see after checkout. A setting below that is left blank goes back to its default, so turn the section off here." )]
     [TextField( "Next Steps Heading", Key = AttributeKey.NextStepsHeading, IsRequired = false, DefaultValue = "What's left to do", Category = NextStepsCategory, Order = 9 )]
     [MemoField( "Next Steps Intro", Key = AttributeKey.NextStepsIntro, IsRequired = false, NumberOfRows = 3, Category = NextStepsCategory, Order = 10,
-        DefaultValue = "Camp leaders rely on each camper's profile. Please check that these are up to date:",
+        DefaultValue = "Please check that these are up to date for everyone you registered:",
         Description = "Plain text shown above the items." )]
     [MemoField( "Next Steps Items", Key = AttributeKey.NextStepsItems, IsRequired = false, NumberOfRows = 5, Category = NextStepsCategory, Order = 11,
         DefaultValue = "Medications\nAllergies\nEmergency contact",
@@ -254,8 +254,9 @@ namespace org.secc.RegistrationCart.Blocks
                 bag.Problems = result.Problems.Select( p => p.Message ).Distinct().ToList();
             }
 
-            // Where the confirmation email is going, as the saved registrations have it.
+            // Where the confirmation emails are going, as the saved registrations have it.
             bag.ConfirmationEmail = result.Success ? result.ConfirmationEmail : null;
+            bag.ConfirmationEmailLead = result.Success ? result.ConfirmationEmailLead : null;
 
             return ActionOk( bag );
         }

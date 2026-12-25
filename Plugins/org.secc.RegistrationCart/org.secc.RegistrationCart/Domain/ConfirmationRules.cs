@@ -34,6 +34,27 @@ public static class ConfirmationRules
     public static bool SendsConfirmationEmail(string? confirmationEmail, string? confirmationEmailTemplate) =>
         !string.IsNullOrWhiteSpace(confirmationEmail) && !string.IsNullOrWhiteSpace(confirmationEmailTemplate);
 
+    /// <summary>
+    /// The words before the address on the page shown after checkout. Each registration (one per
+    /// cart line) gets its own confirmation email, and only when its template has one, so the
+    /// page says how many are coming and, when some registrations send none, for how many of them.
+    /// </summary>
+    /// <param name="sending">Registrations whose confirmation email Rock is sending (at least 1).</param>
+    /// <param name="registrations">Registrations the checkout made.</param>
+    public static string EmailLead(int sending, int registrations)
+    {
+        if (sending < registrations)
+        {
+            return sending == 1
+                ? $"A confirmation email for 1 of your {registrations} registrations is on its way to"
+                : $"Confirmation emails for {sending} of your {registrations} registrations are on their way to";
+        }
+
+        return sending == 1
+            ? "A confirmation email is on its way to"
+            : $"{sending} confirmation emails, one for each registration, are on their way to";
+    }
+
     /// <summary>The items of a setting typed one per line: trimmed, blank lines dropped.</summary>
     public static List<string> Lines(string? text) =>
         (text ?? "").Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
