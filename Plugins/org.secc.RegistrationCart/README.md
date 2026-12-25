@@ -306,11 +306,15 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   Usage, Minimum/Maximum Registrants, matching, messages), `FamilyCampsTests` (which camp
   and option a remaining family member is linked to, by grade, age and campus; which earlier
   registrations still count; the list of people chosen together: who follows a page, and
-  which entries are kept). `PricingEngineTests` covers one code
-  per line: it never reaches another line, a shared code applies to each line on its own,
-  *Discount Applies*, caps, wait list, and postings adding up to the charge over 500 random
-  carts. No RockContext. The test project targets net472; on a Mac without Mono, compile the
-  `Domain/` sources and these tests into a throwaway net8 xunit project to run them.
+  which entries are kept), `CatalogOptionsTests` (the cart's family panel reads the catalog's
+  options without its fees: the same options in the same order as the catalog, the same
+  seats left, and the same camps offered to a family member). `PricingEngineTests` covers
+  one code per line: it never reaches another line, a shared code applies to each line on its
+  own, *Discount Applies*, caps, wait list, and postings adding up to the charge over 500
+  random carts. No RockContext. The test project targets net472; on a Mac without Mono,
+  compile the `Domain/` sources and these tests into a throwaway net8 xunit project to run
+  them, leaving out `GradeBandsTests` and `CatalogOptionsTests`, which need Rock's entities
+  (and `DotLiquid.dll` from `RockWeb\Bin` beside the tests).
 - **End to end (2026-11-15, PR #336 review fixes):** on a throwaway copy of a local Rock 1.16.12
   database with the plugin's objects removed first: migrations 001–013 from clean; then, through
   the real block actions with the Test Gateway: add a child (birthday and grade required, a name

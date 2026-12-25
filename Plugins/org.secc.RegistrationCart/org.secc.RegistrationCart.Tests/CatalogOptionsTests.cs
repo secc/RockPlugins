@@ -25,8 +25,11 @@ namespace org.secc.RegistrationCart.Tests;
 
 /// <summary>
 /// The cart's family panel reads the catalog's options without its fees
-/// (<see cref="CatalogService.GetOptions"/>). These hold that list to the catalog: the same
-/// options in the same order, and the same camps offered to a family member from either.
+/// (<see cref="CatalogService.GetOptions"/>). These put one season through what the catalog
+/// does with the records it read and through what the lighter read does with its rows, and
+/// hold the two to the same options in the same order, and to the same camps offered to a
+/// family member. The database reads themselves are not run here, and every template and
+/// instance has a settings row (the defaults for a missing one come from Rock's settings).
 /// </summary>
 public class CatalogOptionsTests
 {
@@ -36,56 +39,80 @@ public class CatalogOptionsTests
         new CampusName( 6, "La Grange", "LA" )
     };
 
-    private static CatalogService.CatalogInstance Instance( int id, string name, GradeBand bands, int order = 0, bool visible = true, int? campusId = null, int? spots = null ) =>
-        new CatalogService.CatalogInstance
-        {
-            Instance = new RegistrationInstance { Id = id, Name = name },
-            Setting = new InstanceSetting { RegistrationInstanceId = id, IsVisible = visible, EligibleGradeBands = bands, Order = order },
-            CampusId = campusId,
-            SpotsRemaining = spots
-        };
+    private sealed record Camp( int TemplateId, string TemplateName, int TemplateOrder, bool TemplateVisible, bool WaitList,
+        int Id, string Name, GradeBand Bands, int Order = 0, bool Visible = true, int? LinkedCampusId = null, int? Max = null, int Registered = 0 );
 
-    private static CatalogService.CatalogTemplate Template( int id, string name, int order, bool visible, bool waitList, params CatalogService.CatalogInstance[] instances )
+    /// <summary>A season in the order the database gives it: by template name, then instance name.</summary>
+    private static readonly Camp[] Season =
     {
-        var template = new RegistrationTemplate { Id = id, Name = name, WaitListEnabled = waitList };
-        foreach ( var instance in instances )
-        {
-            instance.Instance.RegistrationTemplateId = id;
-            instance.Instance.RegistrationTemplate = template;
-        }
-
-        return new CatalogService.CatalogTemplate
-        {
-            Template = template,
-            Setting = new TemplateSetting { RegistrationTemplateId = id, IsVisible = visible, Order = order },
-            Instances = instances.ToList()
-        };
-    }
-
-    /// <summary>A season as the database gives it: by template name then instance name, hidden ones included.</summary>
-    private static List<CatalogService.CatalogTemplate> Season() => new List<CatalogService.CatalogTemplate>
-    {
-        Template( 1, "2026 | 3RD-5TH | CAMPER | BB", order: 2, visible: true, waitList: true,
-            Instance( 10, "2026 | 3RD-5TH | CAMPER | BLANKENBAKER", GradeBand.Elementary, spots: 0 ),
-            Instance( 11, "2026 | 3RD-5TH | CAMPER | BLANKENBAKER WEEK 2", GradeBand.Elementary, order: -1, spots: 4 ),
-            Instance( 12, "2026 | 3RD-5TH | CAMPER | HIDDEN", GradeBand.Elementary, visible: false ) ),
-        Template( 2, "2026 | 3RD-5TH | CAMPER | LA", order: 2, visible: true, waitList: false,
-            Instance( 20, "2026 | 3RD-5TH | CAMPER | LA GRANGE", GradeBand.Elementary, spots: 0 ) ),
-        Template( 3, "2026 | 3RD-5TH | LEADER | BB", order: 2, visible: true, waitList: false,
-            Instance( 30, "2026 | 3RD-5TH | LEADER | BLANKENBAKER", GradeBand.Adults ) ),
-        Template( 4, "2026 | HIGH SCHOOL CAMP | STUDENT UNDER 18 | ALL", order: 1, visible: true, waitList: false,
-            Instance( 41, "2026 | HIGH SCHOOL CAMP | STUDENT UNDER 18 | LA GRANGE", GradeBand.HighSchool ),
-            Instance( 40, "2026 | HIGH SCHOOL CAMP | STUDENT UNDER 18 | BLANKENBAKER", GradeBand.HighSchool, campusId: 6 ) ),
-        Template( 5, "2026 | MIDDLE SCHOOL CAMP | STUDENT | BB", order: 0, visible: false, waitList: true,
-            Instance( 50, "2026 | MIDDLE SCHOOL CAMP | STUDENT | BLANKENBAKER", GradeBand.MiddleSchool ) ),
-        Template( 6, "2026 | MIDDLE SCHOOL CAMP | STUDENT | LA", order: 0, visible: true, waitList: true,
-            Instance( 60, "2026 | MIDDLE SCHOOL CAMP | STUDENT | LA GRANGE", GradeBand.MiddleSchool, spots: 1 ) )
+        new Camp( 1, "2026 | 3RD-5TH | CAMPER | BB", 2, true, true, 10, "2026 | 3RD-5TH | CAMPER | BLANKENBAKER", GradeBand.Elementary, Max: 3, Registered: 3 ),
+        new Camp( 1, "2026 | 3RD-5TH | CAMPER | BB", 2, true, true, 11, "2026 | 3RD-5TH | CAMPER | BLANKENBAKER WEEK 2", GradeBand.Elementary, Order: -1, Max: 10, Registered: 6 ),
+        new Camp( 1, "2026 | 3RD-5TH | CAMPER | BB", 2, true, true, 12, "2026 | 3RD-5TH | CAMPER | HIDDEN", GradeBand.Elementary, Visible: false ),
+        new Camp( 2, "2026 | 3RD-5TH | CAMPER | LA", 2, true, false, 20, "2026 | 3RD-5TH | CAMPER | LA GRANGE", GradeBand.Elementary, Max: 2, Registered: 2 ),
+        new Camp( 3, "2026 | 3RD-5TH | LEADER | BB", 2, true, false, 30, "2026 | 3RD-5TH | LEADER | BLANKENBAKER", GradeBand.Adults ),
+        new Camp( 4, "2026 | HIGH SCHOOL CAMP | STUDENT UNDER 18 | ALL", 1, true, false, 40, "2026 | HIGH SCHOOL CAMP | STUDENT UNDER 18 | BLANKENBAKER", GradeBand.HighSchool, LinkedCampusId: 6 ),
+        new Camp( 4, "2026 | HIGH SCHOOL CAMP | STUDENT UNDER 18 | ALL", 1, true, false, 41, "2026 | HIGH SCHOOL CAMP | STUDENT UNDER 18 | LA GRANGE", GradeBand.HighSchool ),
+        new Camp( 5, "2026 | MIDDLE SCHOOL CAMP | STUDENT | BB", 0, false, true, 50, "2026 | MIDDLE SCHOOL CAMP | STUDENT | BLANKENBAKER", GradeBand.MiddleSchool ),
+        new Camp( 6, "2026 | MIDDLE SCHOOL CAMP | STUDENT | LA", 0, true, true, 60, "2026 | MIDDLE SCHOOL CAMP | STUDENT | LA GRANGE", GradeBand.MiddleSchool, Max: 5, Registered: 4 )
     };
+
+    /// <summary>The viewer has one child in the cart for week 2.</summary>
+    private static Cart ViewerCart() => new Cart { LineItems = new List<CartLineItem> { new CartLineItem { RegistrationInstanceId = 11 } } };
+
+    private static InstanceSetting SettingOf( Camp c ) =>
+        new InstanceSetting { RegistrationInstanceId = c.Id, IsVisible = c.Visible, EligibleGradeBands = c.Bands, Order = c.Order };
+
+    private static TemplateSetting TemplateSettingOf( Camp c ) =>
+        new TemplateSetting { RegistrationTemplateId = c.TemplateId, IsVisible = c.TemplateVisible, Order = c.TemplateOrder };
+
+    private static SeatCounts Seats( Camp c ) => new SeatCounts( c.Max, c.Registered, 0, false, 0 );
+
+    /// <summary>
+    /// What the catalog makes of the season: each instance with its template record, as its read
+    /// loads them, before it is arranged.
+    /// </summary>
+    private static List<CatalogService.CatalogTemplate> FullCatalog( Cart? viewerCart ) =>
+        Season.GroupBy( c => c.TemplateId ).Select( g =>
+        {
+            var template = new RegistrationTemplate { Id = g.Key, Name = g.First().TemplateName, WaitListEnabled = g.First().WaitList };
+            return new CatalogService.CatalogTemplate
+            {
+                Template = template,
+                Setting = TemplateSettingOf( g.First() ),
+                Instances = g.Select( c => CatalogService.ShownInstance(
+                    new RegistrationInstance { Id = c.Id, Name = c.Name, RegistrationTemplateId = g.Key, RegistrationTemplate = template, MaxAttendees = c.Max },
+                    SettingOf( c ), c.LinkedCampusId, Seats( c ), viewerCart ) ).ToList()
+            };
+        } ).ToList();
+
+    /// <summary>
+    /// What the lighter read makes of the season: each instance with its template's name and
+    /// wait-list setting beside it, and no template record.
+    /// </summary>
+    private static List<CatalogService.CatalogOption> LightOptions( Cart? viewerCart ) =>
+        CatalogService.Options(
+            Season.Select( c => new CatalogService.OptionRow
+            {
+                Instance = new RegistrationInstance { Id = c.Id, Name = c.Name, RegistrationTemplateId = c.TemplateId, MaxAttendees = c.Max },
+                TemplateName = c.TemplateName,
+                WaitListEnabled = c.WaitList
+            } ),
+            Season.GroupBy( c => c.TemplateId ).ToDictionary( g => g.Key, g => TemplateSettingOf( g.First() ) ),
+            Season.ToDictionary( c => c.Id, SettingOf ),
+            Season.Where( c => c.LinkedCampusId.HasValue ).ToDictionary( c => c.Id, c => c.LinkedCampusId ),
+            Season.ToDictionary( c => c.Id, Seats ),
+            viewerCart! );
+
+    private static (int, string, int, string, int?, GradeBand, int?, bool, bool) Flat( CatalogService.CatalogOption o ) =>
+        (o.TemplateId, o.TemplateName, o.InstanceId, o.InstanceName, o.CampusId, o.Bands, o.SpotsRemaining, o.IsFull, o.WaitListEnabled);
+
+    private static (string, int, GradeBand, int?, int?, string, bool) Flat( CampChoice c ) =>
+        (c.CampKey, c.InstanceId, c.Bands, c.MinAge, c.MaxAge, string.Join( ",", c.CampusIds ), c.CanRegister);
 
     [Fact]
     public void Shoppers_SeeTemplatesAndInstancesInTheirOrder_WithoutTheHiddenOnes()
     {
-        var shown = CatalogService.Arrange( Season(), includeHidden: false );
+        var shown = CatalogService.Arrange( FullCatalog( null ), includeHidden: false );
 
         Assert.Equal( new[] { 6, 4, 1, 2, 3 }, shown.Select( t => t.Template.Id ) );
         Assert.Equal( new[] { 60, 40, 41, 11, 10, 20, 30 }, shown.SelectMany( t => t.Instances ).Select( i => i.Instance.Id ) );
@@ -94,25 +121,36 @@ public class CatalogOptionsTests
     [Fact]
     public void Staff_SeeTheHiddenOnesToo()
     {
-        var all = CatalogService.Arrange( Season(), includeHidden: true );
+        var all = CatalogService.Arrange( FullCatalog( null ), includeHidden: true );
 
         Assert.Equal( new[] { 5, 6, 4, 1, 2, 3 }, all.Select( t => t.Template.Id ) );
         Assert.Equal( new[] { 11, 10, 12 }, all.Single( t => t.Template.Id == 1 ).Instances.Select( i => i.Instance.Id ) );
     }
 
-    [Fact]
-    public void Options_AreTheCatalogsInstances_FieldForField()
+    [Theory]
+    [InlineData( false )]
+    [InlineData( true )]
+    public void LighterRead_GivesTheCatalogsOptions_InItsOrder( bool withCart )
     {
-        var catalog = CatalogService.Arrange( Season(), includeHidden: false );
+        var cart = withCart ? ViewerCart() : null;
+        var catalog = CatalogService.Arrange( FullCatalog( cart ), includeHidden: false );
 
         // What the family panel read from the full catalog before it had a lighter read.
         var fromCatalog = catalog.SelectMany( t => t.Instances.Select( i =>
-            (t.Template.Id, t.Template.Name, InstanceId: i.Instance.Id, InstanceName: i.Instance.Name, i.CampusId, i.Bands, i.SpotsRemaining, i.IsFull, i.WaitListEnabled) ) ).ToList();
-        var fromOptions = CatalogService.Options( catalog ).Select( o =>
-            (o.TemplateId, o.TemplateName, o.InstanceId, o.InstanceName, o.CampusId, o.Bands, o.SpotsRemaining, o.IsFull, o.WaitListEnabled) ).ToList();
+            (t.Template.Id, t.Template.Name, i.Instance.Id, i.Instance.Name, i.CampusId, i.Bands, i.SpotsRemaining, i.IsFull, i.WaitListEnabled) ) ).ToList();
 
-        Assert.Equal( fromCatalog, fromOptions );
-        Assert.Equal( 7, fromOptions.Count );
+        Assert.Equal( fromCatalog, LightOptions( cart ).Select( Flat ).ToList() );
+        Assert.Equal( fromCatalog, CatalogService.Options( catalog ).Select( Flat ).ToList() );
+        Assert.Equal( new[] { 60, 40, 41, 11, 10, 20, 30 }, fromCatalog.Select( o => o.Item3 ) );
+    }
+
+    [Fact]
+    public void SeatsLeft_AreLessTheViewersOwnCampers()
+    {
+        Assert.Equal( 4, LightOptions( null ).Single( o => o.InstanceId == 11 ).SpotsRemaining );
+        Assert.Equal( 3, LightOptions( ViewerCart() ).Single( o => o.InstanceId == 11 ).SpotsRemaining );
+        Assert.Equal( 1, LightOptions( ViewerCart() ).Single( o => o.InstanceId == 60 ).SpotsRemaining );
+        Assert.Null( LightOptions( ViewerCart() ).Single( o => o.InstanceId == 41 ).SpotsRemaining );
     }
 
     [Theory]
@@ -126,14 +164,14 @@ public class CatalogOptionsTests
     [InlineData( GradeBand.HighSchool, 18, 6 )]
     [InlineData( GradeBand.Adults, 40, 1 )]
     [InlineData( GradeBand.None, 7, 1 )]
-    public void FamilyMember_IsOfferedTheSameCamps_FromTheOptionsAsFromTheCatalog( GradeBand band, int age, int? campusId )
+    public void FamilyMember_IsOfferedTheSameCamps_FromTheLighterReadAsFromTheCatalog( GradeBand band, int age, int? campusId )
     {
-        var catalog = CatalogService.Arrange( Season(), includeHidden: false );
+        var cart = ViewerCart();
         var campusIds = campusId.HasValue ? new[] { campusId.Value } : new int[0];
 
         // The panel's choices as it built them from the full catalog.
         var before = new List<CampChoice>();
-        foreach ( var template in catalog )
+        foreach ( var template in CatalogService.Arrange( FullCatalog( cart ), includeHidden: false ) )
         {
             foreach ( var i in template.Instances )
             {
@@ -148,9 +186,9 @@ public class CatalogOptionsTests
             }
         }
 
-        // And as it builds them from the options.
+        // And as it builds them from the lighter read.
         var after = new List<CampChoice>();
-        foreach ( var option in CatalogService.Options( catalog ) )
+        foreach ( var option in LightOptions( cart ) )
         {
             var name = CampNames.Parse( option.TemplateName, option.InstanceName, Campuses );
             if ( name != null && !name.IsServing )
@@ -159,6 +197,7 @@ public class CatalogOptionsTests
             }
         }
 
+        Assert.NotEmpty( before );
         Assert.Equal( before.Select( Flat ), after.Select( Flat ) );
         Assert.Equal(
             FamilyCamps.Suggest( before, band, age, campusIds ).Select( s => (s.CampKey, s.Option?.InstanceId, s.CampusId) ),
@@ -168,7 +207,7 @@ public class CatalogOptionsTests
     [Fact]
     public void FullOption_CanStillBeChosen_OnlyWithAWaitList()
     {
-        var options = CatalogService.Options( CatalogService.Arrange( Season(), includeHidden: false ) );
+        var options = LightOptions( null );
         bool CanRegister( int instanceId )
         {
             var option = options.Single( o => o.InstanceId == instanceId );
@@ -183,7 +222,7 @@ public class CatalogOptionsTests
     [Fact]
     public void Option_TakesItsCalendarEventsCampus_OverItsNames()
     {
-        var options = CatalogService.Options( CatalogService.Arrange( Season(), includeHidden: false ) );
+        var options = LightOptions( null );
         List<int> CampusIds( int instanceId )
         {
             var option = options.Single( o => o.InstanceId == instanceId );
@@ -194,7 +233,4 @@ public class CatalogOptionsTests
         Assert.Equal( new[] { 6 }, CampusIds( 41 ) );
         Assert.Equal( new[] { 1 }, CampusIds( 10 ) );
     }
-
-    private static (string, int, GradeBand, int?, int?, string, bool) Flat( CampChoice c ) =>
-        (c.CampKey, c.InstanceId, c.Bands, c.MinAge, c.MaxAge, string.Join( ",", c.CampusIds ), c.CanRegister);
 }

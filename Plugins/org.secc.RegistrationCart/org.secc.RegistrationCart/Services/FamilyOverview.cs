@@ -154,7 +154,7 @@ namespace org.secc.RegistrationCart.Services
         /// its calendar event's, else its name's, and it can be registered for while it has a
         /// seat or a wait list.
         /// </summary>
-        public static CampChoice Choice( CatalogService.CatalogOption option, CampName name ) =>
+        internal static CampChoice Choice( CatalogService.CatalogOption option, CampName name ) =>
             new CampChoice( name.CampKey, option.InstanceId, option.Bands, name.MinAge, name.MaxAge, CampusIds( option.CampusId, name ), !option.IsFull || option.WaitListEnabled );
 
         /// <summary>A campus the linked calendar event names wins over the ones in the name; none = every campus.</summary>
