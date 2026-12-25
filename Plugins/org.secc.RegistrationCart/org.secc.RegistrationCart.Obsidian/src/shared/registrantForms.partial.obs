@@ -13,7 +13,7 @@
                                     :formFields="allFields"
                                     :disabled="disabled || isLocked(field)" />
             </div>
-            <hr v-if="formIndex < visibleForms.length - 1" class="rc-form-divider" />
+            <hr v-if="hasDividerAfter[formIndex]" class="rc-form-divider" />
         </template>
     </div>
 </template>
@@ -26,6 +26,7 @@
     import { RegistrationEntryFormFieldBag } from "@Obsidian/ViewModels/Blocks/Event/RegistrationEntry/registrationEntryFormFieldBag";
     import FormAttributeField from "./formAttributeField.partial.obs";
     import FormPersonField from "./formPersonField.partial.obs";
+    import { isFieldVisible } from "./registrationCart.partial";
     import { FormListsBag } from "../viewModels";
 
     /**
@@ -71,4 +72,16 @@
     const visibleForms = computed<RegistrationEntryFormFieldBag[][]>(() => props.forms
         .map(f => (f.fields ?? []).filter(field => !props.isWaitList || field.showOnWaitList))
         .filter(fields => fields.length > 0));
+
+    /**
+     * Whether a divider follows each form: only between two forms that show a question right
+     * now. A form whose every question is hidden by its visibility rules, until an earlier answer
+     * reveals them, would otherwise leave two rules with nothing between them. The rules apply to
+     * attribute fields; a person field always shows.
+     */
+    const hasDividerAfter = computed<boolean[]>(() => {
+        const shows = visibleForms.value.map(fields => fields.some(field => field.fieldSource === RegistrationFieldSource.PersonField
+            || isFieldVisible(field, props.fieldValues, allFields.value)));
+        return shows.map((show, index) => show && shows.slice(index + 1).some(Boolean));
+    });
 </script>
