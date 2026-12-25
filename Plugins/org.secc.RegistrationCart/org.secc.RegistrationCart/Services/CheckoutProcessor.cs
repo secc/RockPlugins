@@ -20,6 +20,7 @@ using System.Data.SqlClient;
 using System.Linq;
 using org.secc.RegistrationCart.Model;
 using Rock;
+using Rock.Bus;
 using Rock.Data;
 using Rock.Financial;
 using Rock.Model;
@@ -604,16 +605,18 @@ namespace org.secc.RegistrationCart.Services
         /// confirmation task reads it, so the page names where the email goes and not an address
         /// worked out again. One checkout has one payer, so one address. The registrations stand
         /// whatever happens here: a failure is logged and the page leaves the address out.
+        /// Only the request that ran the post-save steps knows which confirmations it handed to
+        /// Rock, so a request that found the cart already checked out (<see cref="ClaimLost"/>)
+        /// says nothing about an email.
         /// </summary>
         /// <param name="queuedRegistrationIds">The registrations whose confirmation was handed to Rock.</param>
-        /// <param name="registrationCount">The registrations the checkout made; all of <paramref name="queuedRegistrationIds"/> when null.</param>
-        private void SetConfirmationEmail( Result result, IEnumerable<int> queuedRegistrationIds, int? registrationCount = null )
+        /// <param name="registrationCount">The registrations the checkout made.</param>
+        private void SetConfirmationEmail( Result result, List<int> queuedRegistrationIds, int registrationCount )
         {
             try
             {
-                var ids = queuedRegistrationIds.ToList();
                 var addresses = new RegistrationService( _rockContext ).Queryable().AsNoTracking()
-                    .Where( r => ids.Contains( r.Id ) )
+                    .Where( r => queuedRegistrationIds.Contains( r.Id ) )
                     .OrderBy( r => r.Id )
                     .Select( r => new { r.ConfirmationEmail, r.RegistrationInstance.RegistrationTemplate.ConfirmationEmailTemplate } )
                     .ToList()
@@ -623,7 +626,7 @@ namespace org.secc.RegistrationCart.Services
                 if ( addresses.Any() )
                 {
                     result.ConfirmationEmail = addresses[0];
-                    result.ConfirmationEmailLead = ConfirmationRules.EmailLead( addresses.Count, registrationCount ?? ids.Count );
+                    result.ConfirmationEmailLead = ConfirmationRules.EmailLead( addresses.Count, registrationCount );
                 }
             }
             catch ( Exception ex )
@@ -679,9 +682,15 @@ namespace org.secc.RegistrationCart.Services
 
                 PostSaveStep( registrationId, "the confirmation email", ( rockContext, registration, settings ) =>
                 {
+                    // Send() returns nothing: Rock logs and drops a message sent while its bus
+                    // isn't ready, so that is asked first.
+                    var busReady = RockMessageBus.IsReady();
                     new ProcessSendRegistrationConfirmation.Message { RegistrationId = registration.Id, AppRoot = AppRoot, ThemeRoot = ThemeRoot }.Send();
                     // Only a step that got this far: one that failed (and was logged) queued nothing.
-                    confirmationsQueued.Add( registration.Id );
+                    if ( busReady )
+                    {
+                        confirmationsQueued.Add( registration.Id );
+                    }
                 } );
 
                 PostSaveStep( registrationId, "the staff notification", ( rockContext, registration, settings ) =>
@@ -890,15 +899,6 @@ namespace org.secc.RegistrationCart.Services
                     result.AlreadyProcessed = false;
                     result.ErrorMessage = CartUnavailableMessage;
                     break;
-            }
-
-            if ( result.Success )
-            {
-                // The other request's registrations are saved (the cart is CheckedOut), so this
-                // window can name the confirmation emails' address too.
-                SetConfirmationEmail( result, new CartLineItemService( _rockContext ).Queryable()
-                    .Where( l => l.CartId == cartId && l.RegistrationId.HasValue )
-                    .Select( l => l.RegistrationId.Value ) );
             }
 
             return result;

@@ -68,9 +68,8 @@ public class ConfirmationRulesTests
     [InlineData("/MyAccount")]
     [InlineData("/page/3300?tab=medical#allergies")]
     [InlineData("https://www.example.org/profile")]
-    [InlineData("http://example.org/profile")]
     [InlineData("  /MyAccount  ")]
-    public void Site_paths_and_web_addresses_are_links(string url)
+    public void Site_paths_and_https_addresses_are_links(string url)
     {
         Assert.True(ConfirmationRules.IsPageLink(url));
     }
@@ -84,6 +83,12 @@ public class ConfirmationRulesTests
     [InlineData("data:text/html,x")]
     [InlineData("//example.org/profile")]
     [InlineData("/\\example.org/profile")]
+    [InlineData("/\t/example.org/profile")] // a browser drops the tab: "//example.org/profile"
+    [InlineData("/\n/example.org/profile")]
+    [InlineData("/\t\\example.org/profile")]
+    [InlineData("/page\\3300")]
+    [InlineData("https://www.example.org/pro\tfile")]
+    [InlineData("http://example.org/profile")] // the profile holds medical details: https only
     [InlineData("mailto:office@example.org")]
     public void Anything_else_is_not_a_link(string? url)
     {

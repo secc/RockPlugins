@@ -61,17 +61,24 @@ public static class ConfirmationRules
 
     /// <summary>
     /// Whether a link typed in a setting may go on the page: a path on this site ("/MyAccount";
-    /// ask once Rock has resolved a "~/" path) or an http(s) address. Anything else (a
-    /// "javascript:" address, a protocol-relative "//host") is left off.
+    /// ask once Rock has resolved a "~/" path) or an https address. Anything else (a
+    /// "javascript:" or plain http address, a protocol-relative "//host") is left off. So is any
+    /// link with a backslash or a control character in it: a browser reads "\" as "/" and drops
+    /// tabs and line breaks, which would turn "/&lt;tab&gt;/host" into "//host".
     /// </summary>
     public static bool IsPageLink(string? url)
     {
         var link = (url ?? "").Trim();
-        if (link.StartsWith("/", StringComparison.Ordinal))
+        if (link.Any(c => c == '\\' || char.IsControl(c)))
         {
-            return !link.StartsWith("//", StringComparison.Ordinal) && !link.StartsWith("/\\", StringComparison.Ordinal);
+            return false;
         }
 
-        return Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        if (link.StartsWith("/", StringComparison.Ordinal))
+        {
+            return !link.StartsWith("//", StringComparison.Ordinal);
+        }
+
+        return Uri.TryCreate(link, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
     }
 }

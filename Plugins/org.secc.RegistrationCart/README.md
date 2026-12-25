@@ -201,11 +201,14 @@ When a checkout succeeds, the Checkout block shows the payment, the registration
   (`Domain/ConfirmationRules`). So the page says how many are coming ("3 confirmation emails,
   one for each registration, are on their way to …") and, when some of the templates send
   none, for how many of the registrations. A registration whose confirmation step failed (it is
-  logged) isn't counted. With no address on file, or no template with a confirmation email, the
-  page says nothing about an email. Rock queues the emails, so the page says they are "on
-  their way", not that they arrived. A window whose own payment request ran into a checkout
-  that completed in another window gets the same line; a window that tries to pay later, once
-  the cart is closed, is still told the cart is empty.
+  logged), or that was handed over while Rock's message bus wasn't ready, isn't counted. With
+  no address on file, or no template with a confirmation email, the page says nothing about an
+  email. Rock queues the emails, so the page says they are "on their way", not that they
+  arrived: a queue or mail server that fails afterwards is not something the page can see. A
+  window whose own payment request ran into a checkout that completed in another window says
+  nothing about an email (only the request that did the checkout knows which confirmations it
+  handed to Rock; the emails go out all the same); a window that tries to pay later, once the
+  cart is closed, is still told the cart is empty.
 - **What's left to do.** A panel with a heading, an intro, a list of things to check and a link
   to where the family updates them. Staff word it in the Checkout block's settings (category
   *Confirmation Next Steps*), so it changes without a release. It is shown as plain text (no
@@ -218,7 +221,7 @@ When a checkout succeeds, the Checkout block shows the payment, the registration
 | Next Steps Intro | Please check that these are up to date for everyone you registered: | Shown above the items. |
 | Next Steps Items | Medications, Allergies, Emergency contact (one per line) | What the family should check, one item per line. |
 | Profile Link Text | Review your family's profile | The link's text. |
-| Profile Link URL | `~/MyAccount` | Where families update those items: a path on this site (`~/MyAccount`, `/page/123`) or a full `https://` address. On the SECC public site `/MyAccount` is the My Account page. Anything else (a `javascript:` address, say) shows no link. |
+| Profile Link URL | `~/MyAccount` | Where families update those items: a path on this site (`~/MyAccount`, `/page/123`) or a full `https://` address. On the SECC public site `/MyAccount` is the My Account page. Anything else (a `javascript:` or plain `http://` address, or one with a backslash or a tab in it) shows no link. |
 
 The defaults stand in until staff supply the final wording and the profile section for
 medications, allergies and emergency contact is built (ROCK-9415); point *Profile Link URL* at
@@ -227,16 +230,17 @@ families can update those items today, or turn *Show Next Steps* off, so the pan
 send them to a page without those fields. The panel is the same for every checkout (it doesn't
 look at what was registered for), so word it for everything the cart sells.
 
-Tested (2026-12-24): `ConfirmationRulesTests` (when Rock sends a confirmation email; how many
-the page says are coming; items one per line; which link addresses are allowed), 183 unit
+Tested (2026-12-25): `ConfirmationRulesTests` (when Rock sends a confirmation email; how many
+the page says are coming; items one per line; which link addresses are allowed), 188 unit
 tests in all, type-checked and bundled. The address lookup
-(`CheckoutProcessor.SetConfirmationEmail`, and through it the "already completed in another
-window" answer) was run read-only against a copy of production data. The built checkout
-block was run in Chrome on a static page (Rock's Obsidian framework and the SECC2024 theme,
-with canned block actions): the email line for one, several and some-of-several registrations
-and for none, the panel with default and staff wording, a long address on a phone-width
-screen, the panel turned off, and a setting that isn't a usable link. Not done: a checkout on
-a running Rock site, and editing the new block settings in Rock.
+(`CheckoutProcessor.SetConfirmationEmail`) and the "already completed in another window"
+answer (no email line) were run read-only against a copy of production data. The built
+checkout block was run in Chrome on a static page (Rock's Obsidian framework and the SECC2024
+theme, with canned block actions): the email line for one, several and some-of-several
+registrations and for none, the panel with default and staff wording, a long address on a
+phone-width screen, long staff wording (link text, and a heading and an item with no spaces)
+at three widths, the panel turned off, and a setting that isn't a usable link. Not done: a
+checkout on a running Rock site, and editing the new block settings in Rock.
 
 ### Job
 
@@ -541,4 +545,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
