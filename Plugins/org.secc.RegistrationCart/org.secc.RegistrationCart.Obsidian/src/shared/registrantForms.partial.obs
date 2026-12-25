@@ -1,6 +1,6 @@
 <template>
     <div class="rc-forms">
-        <template v-for="(form, formIndex) in visibleForms" :key="formIndex">
+        <div v-for="(form, formIndex) in visibleForms" :key="formIndex" v-show="showsQuestion[formIndex]" class="rc-form-section">
             <div v-for="field in form" :key="field.guid" class="rc-form-field">
                 <FormPersonField v-if="field.fieldSource === RegistrationFieldSource.PersonField"
                                  :field="field"
@@ -13,8 +13,7 @@
                                     :formFields="allFields"
                                     :disabled="disabled || isLocked(field)" />
             </div>
-            <hr v-if="hasDividerAfter[formIndex]" class="rc-form-divider" />
-        </template>
+        </div>
     </div>
 </template>
 
@@ -74,14 +73,10 @@
         .filter(fields => fields.length > 0));
 
     /**
-     * Whether a divider follows each form: only between two forms that show a question right
-     * now. A form whose every question is hidden by its visibility rules, until an earlier answer
-     * reveals them, would otherwise leave two rules with nothing between them. The rules apply to
-     * attribute fields; a person field always shows.
+     * Whether each form shows a question right now. A form whose every question is hidden by its
+     * visibility rules, until an earlier answer reveals them, would otherwise be an empty card.
+     * The rules apply to attribute fields; a person field always shows.
      */
-    const hasDividerAfter = computed<boolean[]>(() => {
-        const shows = visibleForms.value.map(fields => fields.some(field => field.fieldSource === RegistrationFieldSource.PersonField
-            || isFieldVisible(field, props.fieldValues, allFields.value)));
-        return shows.map((show, index) => show && shows.slice(index + 1).some(Boolean));
-    });
+    const showsQuestion = computed<boolean[]>(() => visibleForms.value.map(fields => fields.some(field => field.fieldSource === RegistrationFieldSource.PersonField
+        || isFieldVisible(field, props.fieldValues, allFields.value))));
 </script>

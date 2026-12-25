@@ -402,9 +402,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   with Rock's own field controls, required-field validation and show/hide rules
   (`Services/RegistrationForms`, a port of Rock's RegistrationEntry form handling; Rock's form
   bags are reused as-is). Each of the template's forms was a page of its own in Rock; here they
-  share one page, with a rule between one form and the next (colour: the `--rc-divider` token in
-  `src/shared/fieldGuide.partial.obs`, 3.22:1 on the page background). A form whose questions
-  are all hidden by their visibility rules gets no rule until one of them shows.
+  share one page, each in a white card of its own (edge colour: the `--rc-form-card-edge` token
+  in `src/shared/fieldGuide.partial.obs`, 3.22:1 on the page background). A form whose
+  questions are all hidden by their visibility rules draws no card until one of them shows.
   The page follows Rock's order: forms, then the fees (headed by the
   template's *Fee Term*, e.g. "Track Times"), then the signature, so text a template puts after
   its last form question (such as a fee disclosure) sits right above the fees, as in Rock.
