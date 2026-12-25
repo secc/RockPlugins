@@ -27,6 +27,10 @@
          project, so building in a solution that contains it, or building the plugin on its own or
          from Rock.sln, still copies it. -->
     <ProjectReference Include="..\org.secc.Security.csproj" AdditionalProperties="CopyToRockWeb=false;PostBuildEvent=" />
+    <!-- The WellRight Redirect code-behind uses ReadContentBytes from org.secc.DevLib. Its post-build
+         event copies it into RockWeb; the empty PostBuildEvent turns that off when it's built for the
+         tests. Building it on its own or from Rock.sln still copies it. -->
+    <ProjectReference Include="..\..\org.secc.DevLib\org.secc.DevLib.csproj" AdditionalProperties="PostBuildEvent=" />
     <!-- PinManagerRules takes Rock's UserLogin, so the compiler needs the Rock assemblies. The tests
          build UserLogin objects in memory and don't touch a database. -->
     <Reference Include="Rock">
@@ -35,6 +39,34 @@
     <Reference Include="Rock.Common">
       <HintPath>$(RockWebPath)\Bin\Rock.Common.dll</HintPath>
     </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Church Online and WellRight redirect blocks are compiled by RockWeb, not by the plugin
+         project. The tests compile their code-behind here, together with BlockControls.cs, which
+         declares the controls the .ascx files would generate, and read the blocks' settings. The
+         WellRight code-behind is also copied into the test output, where its tests read its source. -->
+    <Compile Include="..\org_secc\Security\ChurchOnlineRedirect.ascx.cs" Link="Blocks\ChurchOnlineRedirect.ascx.cs" />
+    <Compile Include="..\org_secc\Security\WellrightRedirect.ascx.cs" Link="Blocks\WellrightRedirect.ascx.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(RockWebPath)\Bin\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="Rock.Enums">
+      <HintPath>$(RockWebPath)\Bin\Rock.Enums.dll</HintPath>
+    </Reference>
+    <Reference Include="DotLiquid">
+      <HintPath>$(RockWebPath)\Bin\DotLiquid.dll</HintPath>
+    </Reference>
+    <Reference Include="Rock.Lava.Shared">
+      <HintPath>$(RockWebPath)\Bin\Rock.Lava.Shared.dll</HintPath>
+    </Reference>
+    <Reference Include="EntityFramework">
+      <HintPath>$(RockWebPath)\Bin\EntityFramework.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
   </ItemGroup>
 
 </Project>
