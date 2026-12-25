@@ -134,7 +134,7 @@
    and starts the next; left to the theme's hr it is 1px #EEE, 1.06:1 on the page background. The
    space each side of it (the last question's own margin collapses into it) is wider than the gap
    between two questions, so a form's questions read as a group. */
-.regcart .rc-form-divider { clear: both; height: 0; margin: var(--s7) 0; border: 0; border-top: 1px solid var(--rc-divider); }
+.regcart .rc-form-divider { clear: both; height: 0; margin: var(--s7) 0; border: 0; border-top: 2px solid var(--rc-divider); }
 
 /* Rock's own theme.css, which places an Obsidian modal over the page, is not loaded on the
    public site, so without these the modal renders below the footer behind its backdrop.
