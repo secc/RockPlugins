@@ -209,9 +209,9 @@ namespace org.secc.RegistrationCart.Blocks
                 .Select( i => new { i.Id, i.RegistrationTemplateId } )
                 .ToList()
                 .ToDictionary( i => i.Id, i => i.RegistrationTemplateId );
-            var catalog = new CatalogService( RockContext ) { ViewerCart = cart };
-            var open = new HashSet<int>( templateIds.Values.Distinct()
-                .SelectMany( id => catalog.GetTemplate( id )?.Instances.Select( i => i.Instance.Id ) ?? Enumerable.Empty<int>() ) );
+            var open = new HashSet<int>( new CatalogService( RockContext ) { ViewerCart = cart }
+                .GetOptions( templateIds.Values.Distinct().ToList() )
+                .Select( i => i.InstanceId ) );
             var inCart = lines
                 .Where( l => personIds.ContainsKey( l.CartRegistrant.PersonAliasId ) )
                 .Select( l => (personIds[l.CartRegistrant.PersonAliasId], l.RegistrationInstanceId) )

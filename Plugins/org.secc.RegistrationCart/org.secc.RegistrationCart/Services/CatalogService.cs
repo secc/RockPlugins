@@ -101,6 +101,25 @@ namespace org.secc.RegistrationCart.Services
             public GradeBand Bands => Setting?.EligibleGradeBands ?? CartSettings.DefaultGradeBands;
         }
 
+        /// <summary>
+        /// An option of the catalog with only what says who can go to it (<see cref="GetOptions"/>):
+        /// no template record, fees, price, dates or image.
+        /// </summary>
+        public class CatalogOption
+        {
+            public int TemplateId { get; set; }
+            public string TemplateName { get; set; }
+            public int InstanceId { get; set; }
+            public string InstanceName { get; set; }
+            /// <summary>The campus its calendar event gives it (<see cref="CatalogInstance.CampusId"/>).</summary>
+            public int? CampusId { get; set; }
+            public GradeBand Bands { get; set; }
+            /// <summary>As <see cref="CatalogInstance.SpotsRemaining"/>.</summary>
+            public int? SpotsRemaining { get; set; }
+            public bool IsFull { get; set; }
+            public bool WaitListEnabled { get; set; }
+        }
+
         private readonly RockContext _rockContext;
 
         public CatalogService( RockContext rockContext )
@@ -125,6 +144,105 @@ namespace org.secc.RegistrationCart.Services
             return Build( includeClosed: false, includeHidden: false, templateId: templateId )
                 .FirstOrDefault( t => t.Instances.Any() );
         }
+
+        /// <summary>
+        /// The options <see cref="GetCatalog"/> lists (those of <paramref name="ofTemplateIds"/>
+        /// when given), in the same order and with the same campus, grade bands and seats left,
+        /// for a page that says who can go where and prices nothing. It reads the instances with
+        /// their template's name alone, and no fees: the catalog's read returns a row for every
+        /// fee item of every instance, each carrying the whole template (its email templates
+        /// included), which for a full season is tens of megabytes.
+        /// </summary>
+        public List<CatalogOption> GetOptions( List<int> ofTemplateIds = null )
+        {
+            var instanceQuery = new RegistrationInstanceService( _rockContext ).Queryable().AsNoTracking();
+            if ( ofTemplateIds != null )
+            {
+                instanceQuery = instanceQuery.Where( i => ofTemplateIds.Contains( i.RegistrationTemplateId ) );
+            }
+
+            // Ids last, as the catalog's read orders instances of the same name.
+            var rows = OpenInstances( instanceQuery, includeClosed: false, includeHidden: false, templateId: null, now: RockDateTime.Now )
+                .OrderBy( i => i.RegistrationTemplate.Name ).ThenBy( i => i.Name ).ThenBy( i => i.RegistrationTemplateId ).ThenBy( i => i.Id )
+                .Select( i => new { Instance = i, TemplateName = i.RegistrationTemplate.Name, i.RegistrationTemplate.WaitListEnabled } )
+                .ToList();
+            if ( !rows.Any() )
+            {
+                return new List<CatalogOption>();
+            }
+
+            var instances = rows.Select( r => r.Instance ).ToList();
+            var instanceIds = instances.Select( i => i.Id ).ToList();
+            var templateIds = instances.Select( i => i.RegistrationTemplateId ).Distinct().ToList();
+            var templateSettings = TemplateSettings( templateIds );
+            var instanceSettings = InstanceSettings( instanceIds );
+            var linkages = LinkedEvents( instanceIds );
+            var seatCounts = new SeatCounter( _rockContext ).Count( instances, ViewerCart?.Id );
+
+            // The catalog's own classes and arrangement, so this list cannot come to differ from
+            // the catalog's. The template here stands in for the record: it has only the fields
+            // read above, and never leaves this method.
+            var catalog = rows
+                .GroupBy( r => r.Instance.RegistrationTemplateId )
+                .Select( g =>
+                {
+                    templateSettings.TryGetValue( g.Key, out var templateSetting );
+                    return new CatalogTemplate
+                    {
+                        Template = new RegistrationTemplate { Id = g.Key, Name = g.First().TemplateName, WaitListEnabled = g.First().WaitListEnabled },
+                        Setting = templateSetting,
+                        Instances = g.Select( r =>
+                        {
+                            instanceSettings.TryGetValue( r.Instance.Id, out var instanceSetting );
+                            linkages.TryGetValue( r.Instance.Id, out var linkage );
+                            return new CatalogInstance
+                            {
+                                Instance = r.Instance,
+                                Setting = instanceSetting,
+                                CampusId = linkage?.CampusId,
+                                SpotsRemaining = SpotsRemaining( seatCounts[r.Instance.Id], r.Instance.Id )
+                            };
+                        } ).ToList()
+                    };
+                } );
+
+            return Options( Arrange( catalog, includeHidden: false ) );
+        }
+
+        /// <summary>
+        /// Puts a catalog as it is shown: templates by their order then name, each with its
+        /// instances by their order then name, and without the hidden ones unless
+        /// <paramref name="includeHidden"/>. The one place that decides it, for the catalog and
+        /// for <see cref="GetOptions"/>.
+        /// </summary>
+        public static List<CatalogTemplate> Arrange( IEnumerable<CatalogTemplate> templates, bool includeHidden )
+        {
+            var shown = templates.Where( t => includeHidden || t.IsVisible ).ToList();
+            foreach ( var template in shown )
+            {
+                template.Instances = template.Instances
+                    .Where( i => includeHidden || i.IsVisible )
+                    .OrderBy( i => i.Order ).ThenBy( i => i.Instance.Name )
+                    .ToList();
+            }
+
+            return shown.OrderBy( t => t.Order ).ThenBy( t => t.Template.Name ).ToList();
+        }
+
+        /// <summary>A catalog's options, in its order, as <see cref="GetOptions"/> gives them.</summary>
+        public static List<CatalogOption> Options( IEnumerable<CatalogTemplate> catalog ) =>
+            catalog.SelectMany( t => t.Instances.Select( i => new CatalogOption
+            {
+                TemplateId = t.Template.Id,
+                TemplateName = t.Template.Name,
+                InstanceId = i.Instance.Id,
+                InstanceName = i.Instance.Name,
+                CampusId = i.CampusId,
+                Bands = i.Bands,
+                SpotsRemaining = i.SpotsRemaining,
+                IsFull = i.IsFull,
+                WaitListEnabled = t.Template.WaitListEnabled
+            } ) ).ToList();
 
         /// <summary>Every active template with every active instance, for the admin screen.</summary>
         public List<CatalogTemplate> GetAdminCatalog()
@@ -246,12 +364,13 @@ namespace org.secc.RegistrationCart.Services
             return $"{start.Value:MMM d, yyyy} – {end.Value:MMM d, yyyy}";
         }
 
-        private List<CatalogTemplate> Build( bool includeClosed, bool includeHidden, int? templateId )
+        /// <summary>
+        /// Which instances a catalog holds: active ones of active templates, and for shoppers only
+        /// those inside their registration window whose template the cart shows.
+        /// </summary>
+        private IQueryable<RegistrationInstance> OpenInstances( IQueryable<RegistrationInstance> instanceQuery, bool includeClosed, bool includeHidden, int? templateId, DateTime now )
         {
-            var now = RockDateTime.Now;
-            var instanceQuery = new RegistrationInstanceService( _rockContext ).Queryable()
-                .Include( i => i.RegistrationTemplate.Fees.Select( f => f.FeeItems ) )
-                .Where( i => i.IsActive && i.RegistrationTemplate.IsActive );
+            instanceQuery = instanceQuery.Where( i => i.IsActive && i.RegistrationTemplate.IsActive );
 
             if ( templateId.HasValue )
             {
@@ -276,6 +395,41 @@ namespace org.secc.RegistrationCart.Services
                     : instanceQuery.Where( i => settings.Any( s => s.RegistrationTemplateId == i.RegistrationTemplateId && s.IsVisible ) );
             }
 
+            return instanceQuery;
+        }
+
+        private Dictionary<int, TemplateSetting> TemplateSettings( List<int> templateIds ) =>
+            new TemplateSettingService( _rockContext ).Queryable()
+                .Where( s => templateIds.Contains( s.RegistrationTemplateId ) ).ToList()
+                .ToDictionary( s => s.RegistrationTemplateId );
+
+        private Dictionary<int, InstanceSetting> InstanceSettings( List<int> instanceIds ) =>
+            new InstanceSettingService( _rockContext ).Queryable()
+                .Where( s => instanceIds.Contains( s.RegistrationInstanceId ) ).ToList()
+                .ToDictionary( s => s.RegistrationInstanceId );
+
+        /// <summary>
+        /// Seats left for one more camper from the viewer's cart (null = no limit): what checkout
+        /// counts (open carts hold none), less the viewer's own campers for the option.
+        /// </summary>
+        private int? SpotsRemaining( SeatCounts counts, int instanceId )
+        {
+            var spots = CheckoutRules.SpotsAvailable( counts );
+            if ( !spots.HasValue )
+            {
+                return null;
+            }
+
+            var own = ViewerCart?.LineItems.Count( l => l.RegistrationInstanceId == instanceId ) ?? 0;
+            return Math.Max( 0, spots.Value - own );
+        }
+
+        private List<CatalogTemplate> Build( bool includeClosed, bool includeHidden, int? templateId )
+        {
+            var now = RockDateTime.Now;
+            var instanceQuery = OpenInstances( new RegistrationInstanceService( _rockContext ).Queryable()
+                .Include( i => i.RegistrationTemplate.Fees.Select( f => f.FeeItems ) ), includeClosed, includeHidden, templateId, now );
+
             var instances = instanceQuery.OrderBy( i => i.RegistrationTemplate.Name ).ThenBy( i => i.Name ).ToList();
             if ( !instances.Any() )
             {
@@ -285,12 +439,8 @@ namespace org.secc.RegistrationCart.Services
             var instanceIds = instances.Select( i => i.Id ).ToList();
             var templateIds = instances.Select( i => i.RegistrationTemplateId ).Distinct().ToList();
 
-            var templateSettings = new TemplateSettingService( _rockContext ).Queryable()
-                .Where( s => templateIds.Contains( s.RegistrationTemplateId ) ).ToList()
-                .ToDictionary( s => s.RegistrationTemplateId );
-            var instanceSettings = new InstanceSettingService( _rockContext ).Queryable()
-                .Where( s => instanceIds.Contains( s.RegistrationInstanceId ) ).ToList()
-                .ToDictionary( s => s.RegistrationInstanceId );
+            var templateSettings = TemplateSettings( templateIds );
+            var instanceSettings = InstanceSettings( instanceIds );
             var feeItemSettings = new FeeItemSettingService( _rockContext ).Queryable()
                 .Where( s => templateIds.Contains( s.RegistrationTemplateFeeItem.RegistrationTemplateFee.RegistrationTemplateId ) ).ToList()
                 .ToDictionary( s => s.RegistrationTemplateFeeItemId );
@@ -309,11 +459,6 @@ namespace org.secc.RegistrationCart.Services
                 var template = group.First().RegistrationTemplate;
                 templateSettings.TryGetValue( template.Id, out var templateSetting );
                 var catalogTemplate = new CatalogTemplate { Template = template, Setting = templateSetting };
-
-                if ( !includeHidden && !catalogTemplate.IsVisible )
-                {
-                    continue;
-                }
 
                 int? photoId = null;
                 foreach ( var instance in group )
@@ -334,15 +479,9 @@ namespace org.secc.RegistrationCart.Services
                         EventEnd = eventEnd,
                         EventDateSource = instanceSetting?.EventStartDate != null ? "setting" : ( linkage?.Start != null ? "linked" : null ),
                         RegisteredCount = seatCounts[instance.Id].Registrants,
-                        IsOpen = CheckoutRules.IsWindowOpen( instance.StartDateTime, instance.EndDateTime, now )
+                        IsOpen = CheckoutRules.IsWindowOpen( instance.StartDateTime, instance.EndDateTime, now ),
+                        SpotsRemaining = SpotsRemaining( seatCounts[instance.Id], instance.Id )
                     };
-
-                    var spots = CheckoutRules.SpotsAvailable( seatCounts[instance.Id] );
-                    if ( spots.HasValue )
-                    {
-                        var own = ViewerCart?.LineItems.Count( l => l.RegistrationInstanceId == instance.Id ) ?? 0;
-                        ci.SpotsRemaining = Math.Max( 0, spots.Value - own );
-                    }
 
                     foreach ( var item in feeItemsRemaining[instance.Id] )
                     {
@@ -350,15 +489,8 @@ namespace org.secc.RegistrationCart.Services
                         ci.FeeItemsRemaining[item.Key] = Math.Max( 0, item.Value - own );
                     }
 
-                    if ( !includeHidden && !ci.IsVisible )
-                    {
-                        continue;
-                    }
-
                     catalogTemplate.Instances.Add( ci );
                 }
-
-                catalogTemplate.Instances = catalogTemplate.Instances.OrderBy( i => i.Order ).ThenBy( i => i.Instance.Name ).ToList();
 
                 catalogTemplate.ImageUrl = templateSetting?.ImageUrl.IsNotNullOrWhiteSpace() == true
                     ? templateSetting.ImageUrl
@@ -382,7 +514,7 @@ namespace org.secc.RegistrationCart.Services
                 result.Add( catalogTemplate );
             }
 
-            return result.OrderBy( t => t.Order ).ThenBy( t => t.Template.Name ).ToList();
+            return Arrange( result, includeHidden );
         }
     }
 }

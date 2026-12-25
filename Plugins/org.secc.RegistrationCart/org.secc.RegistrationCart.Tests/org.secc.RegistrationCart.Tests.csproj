@@ -25,4 +25,13 @@
     <ProjectReference Include="..\org.secc.RegistrationCart\org.secc.RegistrationCart.csproj" />
   </ItemGroup>
 
+  <!-- Rock's entities implement DotLiquid's interfaces, so a test that makes one (a template,
+       an instance) needs Rock's copy beside the tests. The plugin compiles against it but
+       doesn't copy it. -->
+  <ItemGroup>
+    <Reference Include="DotLiquid">
+      <HintPath>$(RockWebPath)\Bin\DotLiquid.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
 </Project>

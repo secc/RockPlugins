@@ -57,35 +57,33 @@ namespace org.secc.RegistrationCart.Services
         {
             var family = manager.GetRegisterablePeople().Where( p => p.PrimaryAliasId.HasValue ).ToList();
             var campuses = CampusCache.All().Select( c => new CampusName( c.Id, c.Name, c.ShortCode ) ).ToList();
-            var catalog = new CatalogService( _rockContext ) { ViewerCart = cart }.GetCatalog();
+            // What the catalog lists, without its fees and prices: nothing here shows them.
+            var catalog = new CatalogService( _rockContext ) { ViewerCart = cart }.GetOptions();
 
             // Camper registrations named like a camp: what a remaining family member is offered.
             // Leader and ops-team registrations, and templates that aren't camps, are left to the catalog.
             var options = new List<Option>();
-            foreach ( var t in catalog )
+            foreach ( var i in catalog )
             {
-                foreach ( var i in t.Instances )
+                var name = CampNames.Parse( i.TemplateName, i.InstanceName, campuses );
+                if ( name == null || name.IsServing )
                 {
-                    var name = CampNames.Parse( t.Template.Name, i.Instance.Name, campuses );
-                    if ( name == null || name.IsServing )
-                    {
-                        continue;
-                    }
-
-                    options.Add( new Option
-                    {
-                        Choice = new CampChoice( name.CampKey, i.Instance.Id, i.Bands, name.MinAge, name.MaxAge, CampusIds( i.CampusId, name ), !i.IsFull || i.WaitListEnabled ),
-                        Title = name.Title,
-                        RoleText = name.RoleText,
-                        TemplateIdKey = t.Template.IdKey,
-                        IsFull = i.IsFull
-                    } );
+                    continue;
                 }
+
+                options.Add( new Option
+                {
+                    Choice = Choice( i, name ),
+                    Title = name.Title,
+                    RoleText = name.RoleText,
+                    TemplateIdKey = Rock.Utility.IdHasher.Instance.GetHash( i.TemplateId ),
+                    IsFull = i.IsFull
+                } );
             }
 
             var personIds = family.Select( p => p.Id ).ToList();
             // The campus a calendar event gives an option on the catalog; other options go by their name.
-            var linkedCampusIds = catalog.SelectMany( t => t.Instances ).ToDictionary( i => i.Instance.Id, i => i.CampusId );
+            var linkedCampusIds = catalog.ToDictionary( i => i.InstanceId, i => i.CampusId );
             var having = InCart( cart, linkedCampusIds, campuses, out var cartCampusIds );
             foreach ( var held in Pending( personIds, cart?.Id ?? 0, linkedCampusIds, campuses ).Concat( Registered( personIds, catalog, linkedCampusIds, campuses ) ) )
             {
@@ -150,6 +148,14 @@ namespace org.secc.RegistrationCart.Services
 
             return members;
         }
+
+        /// <summary>
+        /// A camper option of the catalog as <see cref="FamilyCamps"/> judges it: its campus is
+        /// its calendar event's, else its name's, and it can be registered for while it has a
+        /// seat or a wait list.
+        /// </summary>
+        public static CampChoice Choice( CatalogService.CatalogOption option, CampName name ) =>
+            new CampChoice( name.CampKey, option.InstanceId, option.Bands, name.MinAge, name.MaxAge, CampusIds( option.CampusId, name ), !option.IsFull || option.WaitListEnabled );
 
         /// <summary>A campus the linked calendar event names wins over the ones in the name; none = every campus.</summary>
         private static List<int> CampusIds( int? linkedCampusId, CampName name ) =>
@@ -257,7 +263,7 @@ namespace org.secc.RegistrationCart.Services
         /// the seasons it offers whose own registration has since closed
         /// (<see cref="FamilyCamps.IsCurrent"/>).
         /// </summary>
-        private Dictionary<int, List<FamilyCampBag>> Registered( List<int> personIds, List<CatalogService.CatalogTemplate> catalog, Dictionary<int, int?> linkedCampusIds, List<CampusName> campuses )
+        private Dictionary<int, List<FamilyCampBag>> Registered( List<int> personIds, List<CatalogService.CatalogOption> catalog, Dictionary<int, int?> linkedCampusIds, List<CampusName> campuses )
         {
             if ( !personIds.Any() || !catalog.Any() )
             {
@@ -275,9 +281,11 @@ namespace org.secc.RegistrationCart.Services
                 ? registrants.Where( r => !settings.Any( s => s.RegistrationTemplateId == r.Registration.RegistrationInstance.RegistrationTemplateId && !s.IsVisible ) )
                 : registrants.Where( r => settings.Any( s => s.RegistrationTemplateId == r.Registration.RegistrationInstance.RegistrationTemplateId && s.IsVisible ) );
 
-            var openTemplateIds = new HashSet<int>( catalog.Select( t => t.Template.Id ) );
+            var openTemplateIds = new HashSet<int>( catalog.Select( i => i.TemplateId ) );
             var openYears = catalog
-                .Select( t => CampNames.Parse( t.Template.Name, null, campuses )?.Year )
+                .Select( i => i.TemplateName )
+                .Distinct()
+                .Select( n => CampNames.Parse( n, null, campuses )?.Year )
                 .Where( y => !string.IsNullOrEmpty( y ) )
                 .Distinct()
                 .ToList();
