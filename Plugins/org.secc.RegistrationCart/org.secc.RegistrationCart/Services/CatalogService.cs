@@ -131,6 +131,35 @@ namespace org.secc.RegistrationCart.Services
             public bool WaitListEnabled { get; set; }
         }
 
+        /// <summary>
+        /// An open instance as <see cref="GetCatalogSummary"/> reads it, with the columns of its
+        /// template that a page listing the catalog shows.
+        /// </summary>
+        internal class SummaryRow
+        {
+            public RegistrationInstance Instance { get; set; }
+            public string TemplateName { get; set; }
+            public string TemplateDescription { get; set; }
+            public int? CategoryId { get; set; }
+            public string CategoryName { get; set; }
+            public decimal Cost { get; set; }
+            public bool? SetCostOnInstance { get; set; }
+            public bool WaitListEnabled { get; set; }
+        }
+
+        /// <summary>What a catalog read looks up about its templates and instances before it shapes them (<see cref="ShownTemplate"/>).</summary>
+        internal class Lookups
+        {
+            public IReadOnlyDictionary<int, InstanceSetting> InstanceSettings { get; set; }
+            public IReadOnlyDictionary<int, LinkedEvent> Linkages { get; set; }
+            public IReadOnlyDictionary<int, SeatCounts> SeatCounts { get; set; }
+            public Model.Cart ViewerCart { get; set; }
+            /// <summary>The moment the read asked which registration windows are open.</summary>
+            public DateTime Now { get; set; }
+            /// <summary>A campus's name by id.</summary>
+            public Func<int, string> CampusName { get; set; }
+        }
+
         private readonly RockContext _rockContext;
 
         public CatalogService( RockContext rockContext )
@@ -144,16 +173,97 @@ namespace org.secc.RegistrationCart.Services
         /// <summary>Templates with at least one open, visible instance — what shoppers see.</summary>
         public List<CatalogTemplate> GetCatalog()
         {
-            return Build( includeClosed: false, includeHidden: false, templateId: null )
-                .Where( t => t.Instances.Any() )
+            return Build( includeClosed: false, includeHidden: false, templateId: null );
+        }
+
+        /// <summary>
+        /// <see cref="GetCatalog"/> for a page that lists the catalog and shows no fees (the camps
+        /// page): the same templates and instances in the same order, with the same price, event
+        /// dates, campus, image, grade bands and seats left. It reads the instances with a few
+        /// columns of their template and no fees, where the catalog's read returns a row for
+        /// every fee item of every instance, each carrying the whole template.
+        /// <para>
+        /// Each template here is a stand-in for the record. It has only its id, name,
+        /// description, category name, cost and wait-list setting, and no fees, so nothing may be
+        /// priced, added to a cart or saved from it: use <see cref="GetTemplate"/> for that.
+        /// </para>
+        /// </summary>
+        public List<CatalogTemplate> GetCatalogSummary()
+        {
+            var now = RockDateTime.Now;
+            var rows = InCatalogOrder( OpenInstances( new RegistrationInstanceService( _rockContext ).Queryable().AsNoTracking(), includeClosed: false, includeHidden: false, templateId: null, now: now ) )
+                .Select( i => new SummaryRow
+                {
+                    Instance = i,
+                    TemplateName = i.RegistrationTemplate.Name,
+                    TemplateDescription = i.RegistrationTemplate.Description,
+                    CategoryId = i.RegistrationTemplate.CategoryId,
+                    CategoryName = i.RegistrationTemplate.Category.Name,
+                    Cost = i.RegistrationTemplate.Cost,
+                    SetCostOnInstance = i.RegistrationTemplate.SetCostOnInstance,
+                    WaitListEnabled = i.RegistrationTemplate.WaitListEnabled
+                } )
                 .ToList();
+            if ( !rows.Any() )
+            {
+                return new List<CatalogTemplate>();
+            }
+
+            var instances = rows.Select( r => r.Instance ).ToList();
+            var instanceIds = instances.Select( i => i.Id ).ToList();
+            var templateIds = instances.Select( i => i.RegistrationTemplateId ).Distinct().ToList();
+
+            return Summary( rows, TemplateSettings( templateIds ), new Lookups
+            {
+                InstanceSettings = InstanceSettings( instanceIds ),
+                Linkages = LinkedEvents( instanceIds ),
+                SeatCounts = new SeatCounter( _rockContext ).Count( instances, ViewerCart?.Id ),
+                ViewerCart = ViewerCart,
+                Now = now,
+                CampusName = CampusName
+            } );
+        }
+
+        /// <summary>
+        /// The catalog those rows make, shaped and arranged as the full catalog is
+        /// (<see cref="ShownTemplate"/>, <see cref="Arrange"/>). Each instance is given its
+        /// template's stand-in, so nothing that asks an instance for its template reads the record.
+        /// </summary>
+        internal static List<CatalogTemplate> Summary( IEnumerable<SummaryRow> rows, IReadOnlyDictionary<int, TemplateSetting> templateSettings, Lookups lookups )
+        {
+            var catalog = rows
+                .GroupBy( r => r.Instance.RegistrationTemplateId )
+                .Select( g =>
+                {
+                    var first = g.First();
+                    var template = new RegistrationTemplate
+                    {
+                        Id = g.Key,
+                        Name = first.TemplateName,
+                        Description = first.TemplateDescription,
+                        CategoryId = first.CategoryId,
+                        Category = first.CategoryId.HasValue ? new Category { Id = first.CategoryId.Value, Name = first.CategoryName } : null,
+                        Cost = first.Cost,
+                        SetCostOnInstance = first.SetCostOnInstance,
+                        WaitListEnabled = first.WaitListEnabled
+                    };
+                    foreach ( var row in g )
+                    {
+                        row.Instance.RegistrationTemplate = template;
+                    }
+
+                    templateSettings.TryGetValue( g.Key, out var templateSetting );
+                    return ShownTemplate( template, g.Select( r => r.Instance ), templateSetting, lookups );
+                } )
+                .ToList();
+
+            return Arrange( catalog, includeHidden: false );
         }
 
         /// <summary>One template with its open, visible instances and fees (null if none).</summary>
         public CatalogTemplate GetTemplate( int templateId )
         {
-            return Build( includeClosed: false, includeHidden: false, templateId: templateId )
-                .FirstOrDefault( t => t.Instances.Any() );
+            return Build( includeClosed: false, includeHidden: false, templateId: templateId ).FirstOrDefault();
         }
 
         /// <summary>
@@ -172,9 +282,7 @@ namespace org.secc.RegistrationCart.Services
                 instanceQuery = instanceQuery.Where( i => ofTemplateIds.Contains( i.RegistrationTemplateId ) );
             }
 
-            // Ids last, as the catalog's read orders instances of the same name.
-            var rows = OpenInstances( instanceQuery, includeClosed: false, includeHidden: false, templateId: null, now: RockDateTime.Now )
-                .OrderBy( i => i.RegistrationTemplate.Name ).ThenBy( i => i.Name ).ThenBy( i => i.RegistrationTemplateId ).ThenBy( i => i.Id )
+            var rows = InCatalogOrder( OpenInstances( instanceQuery, includeClosed: false, includeHidden: false, templateId: null, now: RockDateTime.Now ) )
                 .Select( i => new OptionRow { Instance = i, TemplateName = i.RegistrationTemplate.Name, WaitListEnabled = i.RegistrationTemplate.WaitListEnabled } )
                 .ToList();
             if ( !rows.Any() )
@@ -239,11 +347,53 @@ namespace org.secc.RegistrationCart.Services
             };
 
         /// <summary>
+        /// A template of the catalog with its instances as a page lists them, before any fees:
+        /// each instance's price (the template's cost, or its own when the template sets cost on
+        /// the instance), event dates (the cart's settings, else its calendar event's), campus
+        /// and seats, and the template's image (the cart's setting, else the first calendar
+        /// event photo among its instances). The one place those are decided, for the full
+        /// catalog and for <see cref="GetCatalogSummary"/>. Hidden instances are still here:
+        /// <see cref="Arrange"/> drops them.
+        /// </summary>
+        internal static CatalogTemplate ShownTemplate( RegistrationTemplate template, IEnumerable<RegistrationInstance> instances, TemplateSetting templateSetting, Lookups lookups )
+        {
+            var shown = new CatalogTemplate { Template = template, Setting = templateSetting };
+
+            int? photoId = null;
+            foreach ( var instance in instances )
+            {
+                lookups.InstanceSettings.TryGetValue( instance.Id, out var instanceSetting );
+                lookups.Linkages.TryGetValue( instance.Id, out var linkage );
+                photoId = photoId ?? linkage?.PhotoId;
+
+                var (eventStart, eventEnd) = EventDates( instanceSetting?.EventStartDate, instanceSetting?.EventEndDate, linkage?.Start, linkage?.End );
+                var ci = ShownInstance( instance, instanceSetting, linkage?.CampusId, lookups.SeatCounts[instance.Id], lookups.ViewerCart );
+                ci.Price = template.SetCostOnInstance == true ? ( instance.Cost ?? 0m ) : template.Cost;
+                ci.CampusName = linkage?.CampusId != null ? lookups.CampusName( linkage.CampusId.Value ) : null;
+                ci.EventStart = eventStart;
+                ci.EventEnd = eventEnd;
+                ci.EventDateSource = instanceSetting?.EventStartDate != null ? "setting" : ( linkage?.Start != null ? "linked" : null );
+                ci.RegisteredCount = lookups.SeatCounts[instance.Id].Registrants;
+                ci.IsOpen = CheckoutRules.IsWindowOpen( instance.StartDateTime, instance.EndDateTime, lookups.Now );
+                shown.Instances.Add( ci );
+            }
+
+            shown.ImageUrl = templateSetting?.ImageUrl.IsNotNullOrWhiteSpace() == true
+                ? templateSetting.ImageUrl
+                : ( photoId.HasValue ? $"/GetImage.ashx?id={photoId.Value}&maxwidth=600" : null );
+
+            return shown;
+        }
+
+        private static string CampusName( int campusId ) => CampusCache.Get( campusId )?.Name;
+
+        /// <summary>
         /// Puts a catalog as it is shown: templates by their order then name, each with its
-        /// instances by their order then name, and without the hidden ones unless
-        /// <paramref name="includeHidden"/>. The one place that decides it, for the catalog and
-        /// for <see cref="GetOptions"/>. It changes the templates it is given: each keeps only
-        /// the instances shown.
+        /// instances by their order then name. Unless <paramref name="includeHidden"/>, the hidden
+        /// ones are left out, and so is a template left with no instance. The one place that
+        /// decides it, for the catalog, <see cref="GetCatalogSummary"/> and
+        /// <see cref="GetOptions"/>. It changes the templates it is given: each keeps only the
+        /// instances shown.
         /// </summary>
         internal static List<CatalogTemplate> Arrange( IEnumerable<CatalogTemplate> templates, bool includeHidden )
         {
@@ -256,7 +406,10 @@ namespace org.secc.RegistrationCart.Services
                     .ToList();
             }
 
-            return shown.OrderBy( t => t.Order ).ThenBy( t => t.Template.Name ).ToList();
+            return shown
+                .Where( t => includeHidden || t.Instances.Any() )
+                .OrderBy( t => t.Order ).ThenBy( t => t.Template.Name )
+                .ToList();
         }
 
         /// <summary>The options of a catalog already arranged (<see cref="Arrange"/>), in its order.</summary>
@@ -357,7 +510,7 @@ namespace org.secc.RegistrationCart.Services
             settingStart.HasValue ? (settingStart, settingEnd) : (linkedStart, linkedEnd);
 
         /// <summary>An instance's first calendar linkage: its campus, occurrence dates and event photo.</summary>
-        private class LinkedEvent
+        internal class LinkedEvent
         {
             public int InstanceId { get; set; }
             public int? CampusId { get; set; }
@@ -428,6 +581,14 @@ namespace org.secc.RegistrationCart.Services
             return instanceQuery;
         }
 
+        /// <summary>
+        /// The order the catalog's read gives its instances, for a read that loads no fees: by
+        /// template name then instance name, and ids last, which is how the catalog's read orders
+        /// instances of the same name.
+        /// </summary>
+        private static IOrderedQueryable<RegistrationInstance> InCatalogOrder( IQueryable<RegistrationInstance> instances ) =>
+            instances.OrderBy( i => i.RegistrationTemplate.Name ).ThenBy( i => i.Name ).ThenBy( i => i.RegistrationTemplateId ).ThenBy( i => i.Id );
+
         private Dictionary<int, TemplateSetting> TemplateSettings( List<int> templateIds ) =>
             new TemplateSettingService( _rockContext ).Queryable()
                 .Where( s => templateIds.Contains( s.RegistrationTemplateId ) ).ToList()
@@ -482,43 +643,23 @@ namespace org.secc.RegistrationCart.Services
             // own campers for each option.
             var seatCounts = new SeatCounter( _rockContext ).Count( instances, ViewerCart?.Id );
             var feeItemsRemaining = new FeeItemUsage( _rockContext ).Remaining( instances, ViewerCart?.Id );
+            var lookups = new Lookups { InstanceSettings = instanceSettings, Linkages = linkages, SeatCounts = seatCounts, ViewerCart = ViewerCart, Now = now, CampusName = CampusName };
 
             var result = new List<CatalogTemplate>();
             foreach ( var group in instances.GroupBy( i => i.RegistrationTemplateId ) )
             {
                 var template = group.First().RegistrationTemplate;
                 templateSettings.TryGetValue( template.Id, out var templateSetting );
-                var catalogTemplate = new CatalogTemplate { Template = template, Setting = templateSetting };
+                var catalogTemplate = ShownTemplate( template, group, templateSetting, lookups );
 
-                int? photoId = null;
-                foreach ( var instance in group )
+                foreach ( var ci in catalogTemplate.Instances )
                 {
-                    instanceSettings.TryGetValue( instance.Id, out var instanceSetting );
-                    linkages.TryGetValue( instance.Id, out var linkage );
-                    photoId = photoId ?? linkage?.PhotoId;
-
-                    var (eventStart, eventEnd) = EventDates( instanceSetting?.EventStartDate, instanceSetting?.EventEndDate, linkage?.Start, linkage?.End );
-                    var ci = ShownInstance( instance, instanceSetting, linkage?.CampusId, seatCounts[instance.Id], ViewerCart );
-                    ci.Price = template.SetCostOnInstance == true ? ( instance.Cost ?? 0m ) : template.Cost;
-                    ci.CampusName = linkage?.CampusId != null ? CampusCache.Get( linkage.CampusId.Value )?.Name : null;
-                    ci.EventStart = eventStart;
-                    ci.EventEnd = eventEnd;
-                    ci.EventDateSource = instanceSetting?.EventStartDate != null ? "setting" : ( linkage?.Start != null ? "linked" : null );
-                    ci.RegisteredCount = seatCounts[instance.Id].Registrants;
-                    ci.IsOpen = CheckoutRules.IsWindowOpen( instance.StartDateTime, instance.EndDateTime, now );
-
-                    foreach ( var item in feeItemsRemaining[instance.Id] )
+                    foreach ( var item in feeItemsRemaining[ci.Instance.Id] )
                     {
-                        var own = ViewerCart?.LineItems.Where( l => l.RegistrationInstanceId == instance.Id ).Sum( l => l.AddOns.Count( a => a.RegistrationTemplateFeeItemId == item.Key ) ) ?? 0;
+                        var own = ViewerCart?.LineItems.Where( l => l.RegistrationInstanceId == ci.Instance.Id ).Sum( l => l.AddOns.Count( a => a.RegistrationTemplateFeeItemId == item.Key ) ) ?? 0;
                         ci.FeeItemsRemaining[item.Key] = Math.Max( 0, item.Value - own );
                     }
-
-                    catalogTemplate.Instances.Add( ci );
                 }
-
-                catalogTemplate.ImageUrl = templateSetting?.ImageUrl.IsNotNullOrWhiteSpace() == true
-                    ? templateSetting.ImageUrl
-                    : ( photoId.HasValue ? $"/GetImage.ashx?id={photoId.Value}&maxwidth=600" : null );
 
                 foreach ( var fee in template.Fees.Where( f => f.IsActive ).OrderBy( f => f.Order ).ThenBy( f => f.Name ) )
                 {

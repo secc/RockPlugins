@@ -308,12 +308,17 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   registrations still count; the list of people chosen together: who follows a page, and
   which entries are kept), `CatalogOptionsTests` (the cart's family panel reads the catalog's
   options without its fees: the same options in the same order as the catalog, the same
-  seats left, and the same camps offered to a family member). `PricingEngineTests` covers
+  seats left, and the same camps offered to a family member), `CatalogSummaryTests` (the
+  catalog page reads the catalog without its fees: the same templates and instances in the
+  same order as the full catalog, with the same price, event dates, campus, image,
+  description and seats left, and each instance knows its template without reading the
+  record). `PricingEngineTests` covers
   one code per line: it never reaches another line, a shared code applies to each line on its
   own, *Discount Applies*, caps, wait list, and postings adding up to the charge over 500
   random carts. No RockContext. The test project targets net472; on a Mac without Mono,
   compile the `Domain/` sources and these tests into a throwaway net8 xunit project to run
-  them, leaving out `GradeBandsTests` and `CatalogOptionsTests`, which need Rock's entities
+  them, leaving out `GradeBandsTests`, `CatalogOptionsTests` and `CatalogSummaryTests`, which
+  need Rock's entities
   (and `DotLiquid.dll` from `RockWeb\Bin` beside the tests).
 - **End to end (2026-11-15, PR #336 review fixes):** on a throwaway copy of a local Rock 1.16.12
   database with the plugin's objects removed first: migrations 001–013 from clean; then, through
@@ -556,6 +561,15 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `RockWeb\Bin`. Schema changes go in a **new numbered migration**; never change GUIDs in
   `SystemGuid.cs`. Entities need `[DataContract]` + `IRockEntity`; blocks override
   `ObsidianFileUrl`; bags use ints for enums.
+- **Catalog reads** (`Services/CatalogService`): a page reads only what it shows.
+  `GetCatalogSummary` is for a page that lists the catalog and shows no fees (the catalog
+  page); its templates are stand-ins with a few columns and no fees, so nothing is priced,
+  added to a cart or saved from them. `GetOptions` is for the cart's family panel.
+  `GetTemplate` and `GetOpenInstance` read one template with its fees, and `GetCatalog` and
+  `GetAdminCatalog` (the settings page) read every template with its fees, which is by far
+  the largest read. The rules are each in one place that every read uses: which instances
+  are open (`OpenInstances`), price, event dates, campus and image (`ShownTemplate`), what is
+  hidden and the order (`Arrange`). Change a rule there, not in one read.
 - **Pricing rules** live in `Domain/Pricing` (pure, unit-tested) — `Services/CartPricing`
   projects the Rock cart into it. Keep `Domain/` free of Rock types.
 - **Frontend:** edit `src/**` in `org.secc.RegistrationCart.Obsidian`, then `npm run deploy`
