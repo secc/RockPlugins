@@ -45,10 +45,28 @@ public class EligibilityService
     /// its name gives (when it gives any), and of an age its name gives. An age limit only
     /// counts when a birth date is on file, and a grade range only for an option that is open
     /// to students: one ticked for adults alone (a camp's volunteers) is not for its campers.
+    /// A child with no grade on file may take any option open to students: their band and grade
+    /// can't be checked, so only its age limit holds them (<see cref="CamperStanding.IsGradeUnknown"/>).
     /// </summary>
     public CamperStanding Check( CamperFacts camper, OptionLimits option, GradeTransition transition )
     {
+        // An event is for the grade its campers are going into, so one dated on the transition
+        // day itself is judged in the new grade. Any other basis keeps Rock's reading (grades
+        // move up the day after), so the cart agrees with the grade Rock shows today.
+        if ( option.Basis == EligibilityBasis.EventStart )
+        {
+            transition = transition with { MovesUpOnTheDay = true };
+        }
+
         var band = BandOn( camper, option.AsOf, transition );
+
+        // A child with no grade on file is taken for a student of whatever student option the
+        // family picks, which also decides the extras they are offered.
+        var isGradeUnknown = camper.GraduationYear == null && band == GradeBand.None;
+        if ( isGradeUnknown )
+        {
+            band = option.Bands & GradeBand.All;
+        }
 
         // The class that has just graduated is both: High School for one last summer and, once
         // 18, adults. An option only adults may take (leading at camp, an adults' retreat)
@@ -60,24 +78,25 @@ public class EligibilityService
         }
 
         var age = AgeOn( camper.BirthDate, option.AsOf );
-        int? grade = ( band & GradeBand.All ) != 0
+        int? grade = !isGradeUnknown && ( band & GradeBand.All ) != 0
             ? Math.Min( 12, 12 - ( camper.GraduationYear!.Value - transition.GraduationYearOn( option.AsOf ) ) )
             : null;
         var hasGradeLimit = ( option.MinGrade.HasValue || option.MaxGrade.HasValue ) && ( option.Bands & GradeBand.All ) != 0;
 
-        // No band: a child with no grade on file, or one whose grade is outside school (not
-        // started yet, or graduated in an earlier year while still under 18).
-        var problem = band == GradeBand.None ? ( camper.GraduationYear == null ? EligibilityProblem.NoGrade : EligibilityProblem.Band )
+        // No band: a child whose grade is outside school (not started yet, or graduated in an
+        // earlier year while still under 18), or one with no grade on file and an option that
+        // is not open to students.
+        var problem = band == GradeBand.None ? EligibilityProblem.Band
             : !IsVariantEligible( new OfferingVariant { EligibleGradeBands = option.Bands }, band ) ? EligibilityProblem.Band
-            // A grade range is for students in those grades: nobody without a grade is in it.
-            : hasGradeLimit && grade == null ? EligibilityProblem.Band
+            // A grade range is for students in those grades: an adult is not in it.
+            : hasGradeLimit && grade == null && !isGradeUnknown ? EligibilityProblem.Band
             : hasGradeLimit && grade < option.MinGrade ? EligibilityProblem.GradeTooLow
             : hasGradeLimit && grade > option.MaxGrade ? EligibilityProblem.GradeTooHigh
             : age < option.MinAge ? EligibilityProblem.TooYoung
             : age > option.MaxAge ? EligibilityProblem.TooOld
             : EligibilityProblem.None;
 
-        return new CamperStanding( band, grade, age, problem );
+        return new CamperStanding( band, grade, age, problem, isGradeUnknown );
     }
 
     /// <summary>

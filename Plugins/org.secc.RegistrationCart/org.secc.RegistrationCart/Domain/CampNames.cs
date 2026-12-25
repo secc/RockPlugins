@@ -32,7 +32,7 @@ public record CampusName( int Id, string Name, string ShortCode );
 /// <param name="IsServing">A leader or ops-team registration, not a camper's.</param>
 /// <param name="CampusId">The one campus the instance (or its template) is for; null = every campus, or several (<see cref="CampusIds"/>).</param>
 /// <param name="MinAge">Youngest age the role names ("18 AND OVER"), if any.</param>
-/// <param name="MaxAge">Oldest age the role names ("UNDER 18"), if any.</param>
+/// <param name="MaxAge">Oldest age the role names ("UNDER 18", or 17 for "MINOR"), if any.</param>
 public record CampName( string CampKey, string Title, string Year, string RoleText, bool IsServing, int? CampusId, int? MinAge, int? MaxAge )
 {
     /// <summary>Every campus the name gives ("SL/BT", "CW, LA, PR"), in the name's order; empty = every campus.</summary>
@@ -61,6 +61,7 @@ public static class CampNames
     private static readonly Regex AndOver = new Regex( @"\b(\d{1,2})\s*(AND|&)\s*(OVER|UP|OLDER)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase );
     private static readonly Regex Plus = new Regex( @"\b(\d{1,2})\s*\+", RegexOptions.Compiled );
     private static readonly Regex Under = new Regex( @"\bUNDER\s*(\d{1,2})\b", RegexOptions.Compiled | RegexOptions.IgnoreCase );
+    private static readonly Regex Minor = new Regex( @"\bMINORS?\b", RegexOptions.Compiled | RegexOptions.IgnoreCase );
 
     /// <summary>
     /// Parses a template name with one of its instance names. Returns null when the template
@@ -95,6 +96,9 @@ public static class CampNames
 
         var under = Under.Match( role );
 
+        // "MINOR LEADER", "MINOR STUDENT": under 18. An age the role spells out wins.
+        var isMinor = !over.Success && !under.Success && Minor.IsMatch( role );
+
         // "3RD-5TH", "K-2ND": the grades the camp is for. Its leaders and ops team are not in them.
         var grades = isServing ? Match.Empty : GradeRange.Match( camp );
 
@@ -106,7 +110,7 @@ public static class CampNames
             IsServing: isServing,
             CampusId: campusIds.Count == 1 ? campusIds[0] : ( int? ) null,
             MinAge: over.Success ? int.Parse( over.Groups[1].Value ) : ( int? ) null,
-            MaxAge: under.Success ? int.Parse( under.Groups[1].Value ) - 1 : ( int? ) null )
+            MaxAge: under.Success ? int.Parse( under.Groups[1].Value ) - 1 : isMinor ? Pricing.EligibilityService.AdultAge - 1 : ( int? ) null )
         {
             CampusIds = campusIds,
             MinGrade = grades.Success ? ( grades.Groups["min"].Success ? int.Parse( grades.Groups["min"].Value ) : 0 ) : ( int? ) null,

@@ -104,7 +104,7 @@
                                     <span v-if="i.bag.eventDateSource === 'linked'">Shown: {{ i.bag.eventDateText }} (from the linked calendar event)</span>
                                     <span v-else-if="i.bag.eventDateSource === 'setting'">Shown: {{ i.bag.eventDateText }}</span>
                                     <span v-else-if="i.bag.eventStartDate">Entered here. Save to apply.</span>
-                                    <span v-else class="text-warning"><i class="fa fa-exclamation-triangle"></i> No dates — enter them here or link the instance to a calendar event.</span>
+                                    <span v-else>No dates — enter them here or link the instance to a calendar event.</span>
                                 </div>
                                 <div v-if="judgedText(i)" class="text-muted small regcart-judged">{{ judgedText(i) }}</div>
                             </td>

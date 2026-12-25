@@ -79,8 +79,6 @@ namespace org.secc.RegistrationCart.Services
             {
                 case EligibilityProblem.None:
                     return null;
-                case EligibilityProblem.NoGrade:
-                    return $"{person.FullName} doesn't have a grade on file, so they can't be registered for {optionName}. Please contact the office to update their record.";
                 case EligibilityProblem.GradeTooLow:
                 case EligibilityProblem.GradeTooHigh:
                     return $"{person.FullName} {( isLater ? "will be" : "is" )} in {GradeName( standing.Grade.Value )}{when}, so they are not eligible for {optionName}.";

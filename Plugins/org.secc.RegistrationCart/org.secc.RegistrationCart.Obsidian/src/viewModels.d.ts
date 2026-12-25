@@ -299,6 +299,8 @@ export type CampPersonBag = {
     inCartInstanceIds?: number[] | null;
 
     eligibleInstanceIds?: number[] | null;
+
+    gradeUnknownInstanceIds?: number[] | null;
 };
 
 export type CampRegistrationBag = {
@@ -485,6 +487,8 @@ export type RegistrantOptionBag = {
     personAliasId: number;
 
     eligibleInstanceBands?: Record<number, number> | null;
+
+    isGradeUnknown: boolean;
 
     notEligibleText?: string | null;
 };

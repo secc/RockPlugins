@@ -172,6 +172,12 @@ namespace org.secc.RegistrationCart.ViewModels
         /// grade and age on the day each starts), which adding to the cart checks again.
         /// </summary>
         public List<int> EligibleInstanceIds { get; set; } = new List<int>();
+        /// <summary>
+        /// Those of <see cref="EligibleInstanceIds"/> that take this person only because their
+        /// grade can't be checked (a child with no grade on file). The family may pick them;
+        /// the page never picks or suggests one for the person.
+        /// </summary>
+        public List<int> GradeUnknownInstanceIds { get; set; } = new List<int>();
     }
 
     /// <summary>A registration a family member already has for one of the catalog's camps.</summary>
@@ -343,6 +349,11 @@ namespace org.secc.RegistrationCart.ViewModels
         /// decision; adding to the cart checks it again.
         /// </summary>
         public Dictionary<int, int> EligibleInstanceBands { get; set; } = new Dictionary<int, int>();
+        /// <summary>
+        /// A child with no grade on file: the options are open to them unchecked, so the family
+        /// is told to pick the camp for the grade they are going into.
+        /// </summary>
+        public bool IsGradeUnknown { get; set; }
         /// <summary>Why, when the offering has nothing this person may register for.</summary>
         public string NotEligibleText { get; set; }
     }

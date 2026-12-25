@@ -218,6 +218,11 @@ namespace org.secc.RegistrationCart.Blocks
                     .Select( p =>
                     {
                         var band = GradeBands.ForPerson( p );
+                        // Who each option is for is decided here (and again when a line is
+                        // added), for the day it is judged on; the page only shows the answer.
+                        var eligible = options.Select( i => new { i.Instance.Id, Standing = GradeBands.Standing( p, i.Limits ) } )
+                            .Where( s => s.Standing.IsEligible )
+                            .ToList();
                         return new CampPersonBag
                         {
                             PersonAliasId = p.PrimaryAliasId.Value,
@@ -230,9 +235,8 @@ namespace org.secc.RegistrationCart.Blocks
                             IsSelf = p.Id == self?.Id,
                             Registrations = registered.TryGetValue( p.Id, out var list ) ? list : new List<CampRegistrationBag>(),
                             InCartInstanceIds = inCart?.Where( l => l.PersonAliasId == p.PrimaryAliasId.Value ).Select( l => l.RegistrationInstanceId ).Distinct().ToList() ?? new List<int>(),
-                            // Who each option is for is decided here (and again when a line is
-                            // added), for the day it is judged on; the page only shows the answer.
-                            EligibleInstanceIds = options.Where( i => GradeBands.Standing( p, i.Limits ).IsEligible ).Select( i => i.Instance.Id ).ToList()
+                            EligibleInstanceIds = eligible.Select( s => s.Id ).ToList(),
+                            GradeUnknownInstanceIds = eligible.Where( s => s.Standing.IsGradeUnknown ).Select( s => s.Id ).ToList()
                         };
                     } )
                     .ToList();

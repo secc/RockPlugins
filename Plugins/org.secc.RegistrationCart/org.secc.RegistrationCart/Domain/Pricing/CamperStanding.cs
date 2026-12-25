@@ -26,12 +26,21 @@ public record GradeTransition( int Month, int Day )
     /// <summary>
     /// The graduation year of the class in 12th grade on <paramref name="date"/>, as Rock works
     /// out its current graduation year: the transition day itself still belongs to the school
-    /// year that is ending.
+    /// year that is ending, unless <see cref="MovesUpOnTheDay"/> says otherwise.
     /// </summary>
     public int GraduationYearOn( DateTime date )
     {
-        return In( date.Year ) < date.Date ? date.Year + 1 : date.Year;
+        var transition = In( date.Year );
+        return transition < date.Date || ( MovesUpOnTheDay && transition == date.Date ) ? date.Year + 1 : date.Year;
     }
+
+    /// <summary>
+    /// Counts the transition day itself as the first day of the new school year. Rock does
+    /// not (grades move up the day after), so this is off wherever the answer has to match the
+    /// grade Rock shows for a person; it is on for an event dated on the transition day, which
+    /// is for the grade its campers are going into (<see cref="EligibilityService.Check"/>).
+    /// </summary>
+    public bool MovesUpOnTheDay { get; init; }
 
     /// <summary>The transition date in a year.</summary>
     public DateTime In( int year ) => new DateTime( year, Month, Math.Min( Day, DateTime.DaysInMonth( year, Month ) ) );
@@ -81,8 +90,6 @@ public record OptionLimits( GradeBand Bands, DateTime AsOf, int? MinAge = null, 
 public enum EligibilityProblem
 {
     None = 0,
-    /// <summary>A child with no grade on file: the cart can't tell what they may register for.</summary>
-    NoGrade = 1,
     /// <summary>Not in a band the option is open to.</summary>
     Band = 2,
     GradeTooLow = 3,
@@ -92,10 +99,15 @@ public enum EligibilityProblem
 }
 
 /// <summary>Where a person stands for one option, on the day it is judged on.</summary>
-/// <param name="Band">Their band that day.</param>
-/// <param name="Grade">Their school grade that day (0 = Kindergarten, 12 for the class that has just graduated), if they are a student.</param>
+/// <param name="Band">Their band that day. For a child with no grade on file: the student bands the option is open to, as they are taken for one of its students.</param>
+/// <param name="Grade">Their school grade that day (0 = Kindergarten, 12 for the class that has just graduated), if they are a student with a grade on file.</param>
 /// <param name="Age">Their age that day, when a birth date is on file.</param>
-public record CamperStanding( GradeBand Band, int? Grade, int? Age, EligibilityProblem Problem )
+/// <param name="IsGradeUnknown">
+/// A child with no grade on file. A student option takes them unchecked (the family picks the
+/// camp for the grade they are going into), so being eligible does not mean the option fits
+/// them: nothing may be chosen or suggested for them on the strength of it.
+/// </param>
+public record CamperStanding( GradeBand Band, int? Grade, int? Age, EligibilityProblem Problem, bool IsGradeUnknown = false )
 {
     public bool IsEligible => Problem == EligibilityProblem.None;
 }

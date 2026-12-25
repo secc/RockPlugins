@@ -276,9 +276,11 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    goes to the 3rd-5th camp. **An event held in the same school year its registration opens
    in (a fall or winter retreat) needs its start date**, or its students are judged a grade
    too high; so does a camp whose registration opens after the Grade Transition Date for
-   that same summer, and an option with an age in its name (`UNDER 18`, `18 AND OVER`), whose
+   that same summer, and an option with an age in its name (`UNDER 18`, `18 AND OVER`, `MINOR`), whose
    age is otherwise checked at the start of the school year instead of on the camp's first
-   day. Under each instance's dates the page says which day it is judged on and why, each
+   day. Do not date a summer camp before the Grade Transition Date (a camp that starts in
+   late May): it would be judged in the grade its campers are leaving. Leave its dates blank;
+   the cart then shows families no dates for it. Under each instance's dates the page says which day it is judged on and why, each
    template's header notes how many of its instances shown in the cart have no event date,
    and the page can fill one pair of dates into every instance of a template that has none
    entered (it fills the form; Save stores them). A calendar link only supplies the date
@@ -390,18 +392,25 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `YEAR | CAMP | ROLE | CAMPUS`. The campus part may list several short codes (`SL/BT`,
   `CW, LA, PR`): the option then shows under each of those campuses. A list counts only when
   every entry is a campus; otherwise (and for `ALL`) the option is for every campus. A role's
-  age limit is read from `UNDER 18`, `18 AND OVER`, `18 & OVER` and `18+`, and a camp's grades
-  from a camp part such as `3RD-5TH` or `K-2ND`.
+  age limit is read from `UNDER 18`, `18 AND OVER`, `18 & OVER` and `18+`, and from the word
+  `MINOR` (`MINOR LEADER`, `MINOR STUDENT`: under 18; an age the role spells out wins, and a
+  word that only contains "minor" is not one). A camp's grades are read from a camp part such
+  as `3RD-5TH` or `K-2ND`.
 - **Who can register:** an instance is for the bands ticked on the settings page, and its
-  template's name can narrow that: an age (`UNDER 18`, `18 AND OVER`) and, for campers, the
+  template's name can narrow that: an age (`UNDER 18`, `18 AND OVER`, `MINOR`) and, for campers, the
   camp's grades (`3RD-5TH`; leaders and ops teams are not held to them, nor is an option ticked
   for Adults alone). All of it is judged on
   **the day the instance's event starts** (the dates on the settings page, else its linked
   calendar event; today once it has started), because camps go by the grade
   a child is going into: a 2nd grader in December is a 3rd grader at a July camp. Rock's Grade
-  Transition Date decides when the school year turns: as in Rock, grades move up the day after
-  it, so with a June 1 transition a camp that starts on June 1 is still judged in the grade
-  being left and one that starts on June 2 in the new one. **An instance with no event start
+  Transition Date decides when the school year turns. An event dated on the transition date
+  itself (June 1) is judged in the new grade, because a camp is for the grade its campers are
+  going into; Rock itself moves grades up the day after, and the cart keeps to that whenever it
+  judges as of today, so it never disagrees with the grade Rock shows for a person. An event
+  dated before the transition date is judged in the grade of that day. That is what makes a
+  retreat during the school year right, and it means **a summer camp dated before the
+  transition date would be judged in the grade its campers are leaving: leave its dates blank**
+  and the coming-school-year rule below applies. **An instance with no event start
   date is judged on the first day of the school year that follows the day its registration
   opens** (`EligibilityService.JudgedOn`): the day after the first Grade Transition Date on or
   after the instance's registration start date (the day the instance was created when it has
@@ -417,8 +426,16 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   High School Camp; one who is 18 counts as an adult for an option only adults may take (an
   adult leader's). Child or adult goes by age that day when Rock has a birth date (under 18 is
   a child; Rock's "lock as child" wins), and by Rock's age classification only without one. An
-  adult with no grade on file is in the Adults band; a child with none is in no band and can't
-  be registered until the office adds their grade. An age limit can't be checked without a
+  adult with no grade on file is in the Adults band. **A child with no grade on file can be
+  registered for any option open to students:** their band and the grades in a camp's name
+  can't be checked, so only an age in the name holds them, and an option for Adults alone
+  still refuses them (the registration form asks the grade they are going into). They count
+  as a student of the option for its extras. Nothing is chosen for them: the catalog does not
+  select them when a camp opens or mark an option as theirs, lists them after the family
+  members the camp fits, and says "No grade on file for (name). Choose the camp for the grade
+  they are going into." (`CamperStanding.IsGradeUnknown`). A child whose grade is on file but
+  outside school (not started, or graduated in an earlier year while under 18) is still
+  refused. An age limit can't be checked without a
   birth date, so it lets the person through. The server decides (`EligibilityService.Check`,
   `GradeBands.Standing`): the pages show only what it sent, adding or changing a line checks
   again, and so does checkout (a camper who no longer fits is a problem on the cart until the

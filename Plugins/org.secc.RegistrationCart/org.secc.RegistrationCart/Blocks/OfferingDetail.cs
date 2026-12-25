@@ -444,6 +444,7 @@ namespace org.secc.RegistrationCart.Blocks
                         IsSelf = p.Id == self?.Id,
                         IsInCart = inCart.Contains( p.Id ),
                         EligibleInstanceBands = eligible.ToDictionary( s => s.Option.Instance.Id, s => ( int ) s.Standing.Band ),
+                        IsGradeUnknown = eligible.Any( s => s.Standing.IsGradeUnknown ),
                         NotEligibleText = eligible.Any() || standings.Select( s => s.Standing ).Distinct().Count() != 1 ? null
                             : GradeBands.Refusal( p, offering.Template.Name, standings[0].Option.Limits, standings[0].Standing )
                     };

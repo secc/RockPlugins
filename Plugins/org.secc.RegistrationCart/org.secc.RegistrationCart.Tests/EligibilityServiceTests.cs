@@ -81,6 +81,13 @@ public class EligibilityServiceTests
     public void GraduationYearOn_turns_over_the_day_after_the_transition( int year, int month, int day, int expected ) =>
         Assert.Equal( expected, June1.GraduationYearOn( new DateTime( year, month, day ) ) );
 
+    [Theory]
+    [InlineData( 2027, 5, 31, 2027 )]
+    [InlineData( 2027, 6, 1, 2028 )]   // for a dated event the transition day is already the new school year
+    [InlineData( 2027, 6, 2, 2028 )]
+    public void GraduationYearOn_can_count_the_transition_day_as_moved_up( int year, int month, int day, int expected ) =>
+        Assert.Equal( expected, ( June1 with { MovesUpOnTheDay = true } ).GraduationYearOn( new DateTime( year, month, day ) ) );
+
     [Fact]
     public void GraduationYearOn_survives_a_leap_day_transition() =>
         Assert.Equal( 2028, new GradeTransition( 2, 29 ).GraduationYearOn( new DateTime( 2027, 3, 1 ) ) );
@@ -370,17 +377,57 @@ public class EligibilityServiceTests
     }
 
     [Fact]
-    public void A_camp_that_starts_on_the_transition_day_itself_is_still_in_the_old_grade()
+    public void A_camp_that_starts_on_the_transition_day_itself_is_for_the_new_grade()
     {
-        // As in Rock, grades move up the day after the Grade Transition Date: a camp that
-        // starts on June 1 is judged in the grade being left, one that starts June 2 in the new.
+        // Rock moves grades up the day after the Grade Transition Date, but a camp dated on
+        // the day itself is still for the grade its campers are going into.
         var june1 = new DateTime( 2027, 6, 1 );
-        Assert.Equal( EligibilityProblem.GradeTooLow, _svc.Check( SecondGrader, KidsCamp( 3, 5, june1 ), June1 ).Problem );
-        Assert.True( _svc.Check( SecondGrader, KidsCamp( 1, 2, june1 ), June1 ).IsEligible );
+        var thirdToFifth = _svc.Check( SecondGrader, KidsCamp( 3, 5, june1 ), June1 );
+        Assert.True( thirdToFifth.IsEligible );
+        Assert.Equal( 3, thirdToFifth.Grade );
+        Assert.Equal( EligibilityProblem.GradeTooHigh, _svc.Check( SecondGrader, KidsCamp( 1, 2, june1 ), June1 ).Problem );
 
         var june2 = new DateTime( 2027, 6, 2 );
         Assert.True( _svc.Check( SecondGrader, KidsCamp( 3, 5, june2 ), June1 ).IsEligible );
         Assert.Equal( EligibilityProblem.GradeTooHigh, _svc.Check( SecondGrader, KidsCamp( 1, 2, june2 ), June1 ).Problem );
+
+        // The class that graduates that year is High School at a camp dated on the day, as at
+        // any camp that summer.
+        var senior = Student( 2027 );
+        var highSchoolCamp = Dated( new( GradeBand.HighSchool, default ), june1, February16 );
+        Assert.Equal( GradeBand.HighSchool, _svc.Check( senior, highSchoolCamp, June1 ).Band );
+        Assert.Equal( 12, _svc.Check( senior, highSchoolCamp, June1 ).Grade );
+        // And this year's 8th graders have moved up to it.
+        Assert.True( _svc.Check( Student( 2031 ), highSchoolCamp, June1 ).IsEligible );
+    }
+
+    [Fact]
+    public void An_event_dated_before_the_transition_day_is_judged_in_the_grade_of_that_day()
+    {
+        // What makes a retreat during the school year right. A summer camp dated May 31 would
+        // be judged in the grade being left: staff leave its date blank instead.
+        var may31 = new DateTime( 2027, 5, 31 );
+        Assert.Equal( EligibilityProblem.GradeTooLow, _svc.Check( SecondGrader, KidsCamp( 3, 5, may31 ), June1 ).Problem );
+        Assert.True( _svc.Check( SecondGrader, KidsCamp( 1, 2, may31 ), June1 ).IsEligible );
+        Assert.True( _svc.Check( SecondGrader, KidsCamp( 3, 5, null ), June1 ).IsEligible );
+    }
+
+    [Fact]
+    public void Judged_as_of_today_the_transition_day_is_still_the_old_grade_as_Rock_shows_it()
+    {
+        // The camp starts today, June 1: judged as of today, and today Rock still shows 2nd grade.
+        var june1 = new DateTime( 2027, 6, 1 );
+        var startsToday = KidsCamp( 3, 5, june1, today: june1 );
+        Assert.Equal( EligibilityBasis.Today, startsToday.Basis );
+        var standing = _svc.Check( SecondGrader, startsToday, June1 );
+        Assert.Equal( EligibilityProblem.GradeTooLow, standing.Problem );
+        Assert.Equal( 2, standing.Grade );
+
+        // An option with no event date is never judged on the transition day: on June 1 it is
+        // still judged for the school year that starts June 2.
+        var undated = KidsCamp( 3, 5, null, today: june1 );
+        Assert.Equal( new DateTime( 2027, 6, 2 ), undated.AsOf );
+        Assert.True( _svc.Check( SecondGrader, undated, June1 ).IsEligible );
     }
 
     [Theory]
@@ -482,7 +529,9 @@ public class EligibilityServiceTests
         var earlyGraduate = Student( 2026, new DateTime( 2009, 9, 1 ) );
         Assert.Equal( EligibilityProblem.Band, _svc.Check( earlyGraduate, new OptionLimits( GradeBand.HighSchool, Camp ), June1 ).Problem );
 
-        Assert.Equal( EligibilityProblem.NoGrade, _svc.Check( new CamperFacts( null, new DateTime( 2018, 1, 1 ), IsChild: true ), kidsCamp, June1 ).Problem );
+        // Neither is a child with no grade on file: their grade is known, and it is not one of the camp's.
+        Assert.False( _svc.Check( preschooler, kidsCamp, June1 ).IsGradeUnknown );
+        Assert.False( _svc.Check( earlyGraduate, new OptionLimits( GradeBand.HighSchool, Camp ), June1 ).IsGradeUnknown );
     }
 
     [Fact]
@@ -518,11 +567,108 @@ public class EligibilityServiceTests
         Assert.True( _svc.Check( Student( 2029 ), under18, June1 ).IsEligible );
     }
 
+    // A child Rock has no grade for (born 2018, 9 at camp).
+    private static readonly CamperFacts NoGradeChild = new( null, new DateTime( 2018, 1, 1 ), IsChild: true );
+
     [Fact]
-    public void Check_cannot_place_a_child_with_no_grade()
+    public void A_child_with_no_grade_on_file_may_take_any_option_open_to_students()
     {
-        var standing = _svc.Check( new CamperFacts( null, new DateTime( 2016, 3, 3 ), IsChild: true ), new OptionLimits( GradeBand.Everyone, Camp ), June1 );
-        Assert.Equal( EligibilityProblem.NoGrade, standing.Problem );
+        // Neither the band nor the grades in the camp's name can be checked, so they don't apply.
+        var thirdToFifth = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
+        var standing = _svc.Check( NoGradeChild, thirdToFifth, June1 );
+        Assert.True( standing.IsEligible );
+        Assert.True( standing.IsGradeUnknown );
+        Assert.Null( standing.Grade );
+        Assert.Equal( 9, standing.Age );
+
+        Assert.True( _svc.Check( NoGradeChild, new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 1, MaxGrade: 2 ), June1 ).IsEligible );
+        Assert.True( _svc.Check( NoGradeChild, new OptionLimits( GradeBand.HighSchool, Camp ), June1 ).IsEligible );
+        Assert.True( _svc.Check( NoGradeChild, new OptionLimits( GradeBand.Everyone, Camp ), June1 ).IsEligible );
+
+        // With no event date too, and with no birth date (Rock's classification says child).
+        Assert.True( _svc.Check( NoGradeChild, KidsCamp( 3, 5, null ), June1 ).IsEligible );
+        var noBirthDate = _svc.Check( new CamperFacts( null, null, IsChild: true ), thirdToFifth, June1 );
+        Assert.True( noBirthDate.IsEligible );
+        Assert.True( noBirthDate.IsGradeUnknown );
+    }
+
+    [Fact]
+    public void A_child_with_no_grade_on_file_is_still_held_to_an_age_in_the_name()
+    {
+        // 17 at camp (born August 2009), no grade.
+        var teen = new CamperFacts( null, new DateTime( 2009, 8, 1 ), IsChild: true );
+        var under18 = _svc.Check( teen, new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 ), June1 );
+        Assert.True( under18.IsEligible );
+        Assert.True( under18.IsGradeUnknown );
+
+        var over18 = _svc.Check( teen, new OptionLimits( GradeBand.HighSchool, Camp, MinAge: 18 ), June1 );
+        Assert.Equal( EligibilityProblem.TooYoung, over18.Problem );
+        Assert.True( over18.IsGradeUnknown );
+
+        Assert.Equal( EligibilityProblem.TooOld, _svc.Check( NoGradeChild, new OptionLimits( GradeBand.Elementary, Camp, MaxAge: 8 ), June1 ).Problem );
+    }
+
+    [Fact]
+    public void A_child_with_no_grade_on_file_is_not_taken_by_an_option_for_adults_alone()
+    {
+        var leaders = _svc.Check( NoGradeChild, new OptionLimits( GradeBand.Adults, Camp ), June1 );
+        Assert.Equal( EligibilityProblem.Band, leaders.Problem );
+        Assert.Equal( GradeBand.None, leaders.Band );
+        Assert.True( leaders.IsGradeUnknown );
+
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( NoGradeChild, new OptionLimits( GradeBand.None, Camp ), June1 ).Problem );
+    }
+
+    [Fact]
+    public void A_child_with_no_grade_on_file_counts_as_a_student_of_the_option_for_its_extras()
+    {
+        // Their band is the option's student bands, so an extra for its students is offered
+        // and one for adults alone is not.
+        var standing = _svc.Check( NoGradeChild, new OptionLimits( GradeBand.Elementary | GradeBand.Adults, Camp ), June1 );
+        Assert.Equal( GradeBand.Elementary, standing.Band );
+        Assert.True( _svc.IsAddOnEligible( new AddOnItem { EligibleGradeBands = GradeBand.Elementary }, standing.Band ) );
+        Assert.True( _svc.IsAddOnEligible( new AddOnItem { EligibleGradeBands = GradeBand.All }, standing.Band ) );
+        Assert.False( _svc.IsAddOnEligible( new AddOnItem { EligibleGradeBands = GradeBand.Adults }, standing.Band ) );
+        Assert.False( _svc.IsAddOnEligible( new AddOnItem { EligibleGradeBands = GradeBand.HighSchool }, standing.Band ) );
+    }
+
+    [Fact]
+    public void Only_a_child_with_no_grade_on_file_is_grade_unknown()
+    {
+        var kidsCamp = new OptionLimits( GradeBand.Elementary, Camp, MinGrade: 3, MaxGrade: 5 );
+
+        // A student with a grade is checked as before.
+        Assert.False( _svc.Check( SecondGrader, kidsCamp, June1 ).IsGradeUnknown );
+        Assert.Equal( EligibilityProblem.GradeTooLow, _svc.Check( Student( 2038 ), kidsCamp, June1 ).Problem );
+
+        // An adult with no grade is an adult, and a student option still refuses them.
+        var parent = _svc.Check( Parent, kidsCamp, June1 );
+        Assert.False( parent.IsGradeUnknown );
+        Assert.Equal( EligibilityProblem.Band, parent.Problem );
+
+        // No grade, 17 today and 18 by camp: an adult that day, not a child with no grade.
+        var turning18 = new CamperFacts( null, new DateTime( 2009, 5, 20 ), IsChild: true );
+        var atCamp = _svc.Check( turning18, new OptionLimits( GradeBand.HighSchool, Camp ), June1 );
+        Assert.False( atCamp.IsGradeUnknown );
+        Assert.Equal( GradeBand.Adults, atCamp.Band );
+        Assert.Equal( EligibilityProblem.Band, atCamp.Problem );
+    }
+
+    [Fact]
+    public void A_minor_role_takes_those_under_18_on_the_day_it_is_judged()
+    {
+        // "MINOR LEADER": CampNames reads it as a top age of 17 (see CampNamesTests). Camp is July 12, 2027.
+        var minorLeader = new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 );
+
+        // 17 today and 18 by camp: refused, though still a minor while registering.
+        var turning18 = Student( 2027, new DateTime( 2009, 5, 20 ) );
+        Assert.Equal( 17, EligibilityService.AgeOn( turning18.BirthDate, Registering ) );
+        Assert.Equal( EligibilityProblem.TooOld, _svc.Check( turning18, minorLeader, June1 ).Problem );
+
+        // 17 on the camp's first day (18 the day after): taken.
+        var seventeen = Student( 2027, new DateTime( 2009, 7, 13 ) );
+        Assert.True( _svc.Check( seventeen, minorLeader, June1 ).IsEligible );
+        Assert.Equal( 17, _svc.Check( seventeen, minorLeader, June1 ).Age );
     }
 
     [Fact]

@@ -58,7 +58,10 @@
                         <p v-if="!eligibleVariants.length" class="rc-muted">
                             {{ selectedPerson.notEligibleText || `Nothing here is open to ${selectedPerson.fullName}.` }}
                         </p>
-                        <div v-else class="rc-options" role="radiogroup" aria-label="Choose an option">
+                        <p v-if="eligibleVariants.length && selectedPerson.isGradeUnknown" class="rc-muted">
+                            No grade on file for {{ firstName(selectedPerson.fullName) }}. Check this is the camp for the grade they are going into.
+                        </p>
+                        <div v-if="eligibleVariants.length" class="rc-options" role="radiogroup" aria-label="Choose an option">
                             <label v-for="v in allVariants" :key="v.id" class="rc-option" :class="{ 'rc-option-selected': v.id === selectedVariantId, 'rc-option-disabled': !v.eligible || isClosed(v) }">
                                 <input type="radio" name="regcart-variant" :value="v.id" :disabled="!v.eligible || isClosed(v)" v-model="selectedVariantId" />
                                 <span class="rc-option-main">

@@ -114,6 +114,43 @@ public class CampNamesTests
     }
 
     [Theory]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR LEADER | ALL" )]
+    [InlineData( "2027 | MIDDLE SCHOOL CAMP | MINOR STUDENT | ALL" )]
+    [InlineData( "2027 | 3RD-5TH | Minor Leader | BB" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | LEADER (MINOR) | ALL" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINORS | ALL" )]
+    public void MinorRoles_AreForThoseUnder18( string template )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Null( c.MinAge );
+        Assert.Equal( 17, c.MaxAge );
+    }
+
+    [Theory]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR LEADER UNDER 16 | ALL", null, 15 )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR LEADER 14 AND OVER | ALL", 14, null )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR 16+ | ALL", 16, null )]
+    public void MinorRoleWithAnAgeSpelledOut_KeepsThatAge( string template, int? minAge, int? maxAge )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Equal( minAge, c.MinAge );
+        Assert.Equal( maxAge, c.MaxAge );
+    }
+
+    [Theory]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINORITY LEADER | ALL" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | NONMINOR LEADER | ALL" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINORCA TRIP LEADER | ALL" )]
+    [InlineData( "2027 | MINOR PROPHETS RETREAT | STUDENT | ALL" )]   // the camp's name, not the role
+    [InlineData( "2027 | HIGH SCHOOL CAMP | ADULT LEADER | ALL" )]
+    public void WordsThatOnlyContainMinor_AreNotAnAgeLimit( string template )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Null( c.MinAge );
+        Assert.Null( c.MaxAge );
+    }
+
+    [Theory]
     [InlineData( "2026 | MIDDLE SCHOOL CAMP | ADULT LEADER | ALL" )]
     [InlineData( "2026 | MIDDLE SCHOOL CAMP | MINOR LEADER | ALL" )]
     [InlineData( "2026 | HIGH SCHOOL CAMP | OPS TEAM | ALL" )]
