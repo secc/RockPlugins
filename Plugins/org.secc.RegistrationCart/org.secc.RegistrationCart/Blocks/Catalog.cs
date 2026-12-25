@@ -222,15 +222,20 @@ namespace org.secc.RegistrationCart.Blocks
                     .Select( p =>
                     {
                         var band = GradeBands.ForPerson( p );
+                        var ageGroup = AgeGroupOf( p );
                         return new CampPersonBag
                         {
                             PersonAliasId = p.PrimaryAliasId.Value,
                             FullName = p.FullName,
                             GradeBand = ( int ) band,
-                            GradeText = band == GradeBand.Adults || band == GradeBand.None
-                                ? GradeBands.Friendly( band )
-                                : ( p.GradeFormatted.IsNotNullOrWhiteSpace() ? p.GradeFormatted : GradeBands.Friendly( band ) ),
-                            AgeGroupText = AgeGroupText( p ),
+                            // Someone shown as a child whom Rock classes as an adult (an adult
+                            // family role) has no grade: say that, not "Adult" beside "Child".
+                            GradeText = band == GradeBand.None || ( band == GradeBand.Adults && ageGroup == AgeGroup.Child )
+                                ? GradeBands.Friendly( GradeBand.None )
+                                : band == GradeBand.Adults
+                                    ? GradeBands.Friendly( band )
+                                    : ( p.GradeFormatted.IsNotNullOrWhiteSpace() ? p.GradeFormatted : GradeBands.Friendly( band ) ),
+                            AgeGroupText = AgeGroupText( ageGroup ),
                             Age = p.Age,
                             IsSelf = p.Id == self?.Id,
                             Registrations = registered.TryGetValue( p.Id, out var list ) ? list : new List<CampRegistrationBag>(),

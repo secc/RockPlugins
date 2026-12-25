@@ -430,7 +430,7 @@ namespace org.secc.RegistrationCart.Blocks
                         PersonAliasId = p.PrimaryAliasId.Value,
                         FullName = p.FullName,
                         GradeBand = ( int ) band,
-                        AgeGroupText = AgeGroupText( p ),
+                        AgeGroupText = AgeGroupText( AgeGroupOf( p ) ),
                         IsSelf = p.Id == self?.Id,
                         IsInCart = inCart.Contains( p.Id )
                     };

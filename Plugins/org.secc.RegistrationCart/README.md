@@ -304,7 +304,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   them; fee item limits), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages), `AgeGroupsTests` (the child or adult
-  label: age, then Rock's classification, then grade; the Child Label setting).
+  label: Rock's child lock, age, then Rock's classification, then grade; the Child Label
+  setting).
   `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
   *Discount Applies*, caps, wait list, and postings adding up to the charge over 500 random
@@ -328,7 +329,7 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
-- **Child or adult label (2026-12-24, ROCK-9591):** built, unit-tested (169 tests) and
+- **Child or adult label (2026-12-24, ROCK-9591):** built, unit-tested (171 tests) and
   type-checked, and the Obsidian bundle built. Not run in a browser or against a database.
 
 ## Observations
@@ -468,15 +469,21 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   person as **Child** or **Adult**, not their grade: the grade on file is this school year's,
   and the form then asks which grade they are going into. The server decides
   (`Domain/AgeGroups`) and sends only the word, never a birth date. The first of these that is
-  known decides: (1) the age from the birth date on file, under 18 a child, 18 and over an
-  adult; (2) Rock's age classification, which without a birth date comes from the family role
-  (an adult in any family is an adult); (3) a grade on file that hasn't graduated yet makes a
-  child; (4) otherwise an adult. Age comes first because Rock calls a teenager with their own
-  login an adult. The word for a child is the **Child Label** setting on the Catalog and
-  Offering blocks (default "Child"; "Minor" was also suggested; blank means "Child"); set it
-  on both blocks. It is only a label: who may register is still decided by grade band and
+  known decides: (1) a person Rock has *locked as a child* is a child, whatever their age;
+  (2) the age today from the birth date on file (not Rock's stored age, which the nightly
+  cleanup job refreshes), under 18 a child, 18 and over an adult; (3) Rock's age
+  classification, which without a birth date comes from the family role (an adult in any
+  family is an adult); (4) a grade on file that hasn't graduated yet makes a child;
+  (5) otherwise an adult. Age comes before Rock's classification because Rock calls anyone
+  with an adult role in any family an adult, whatever their age. The word for a child is the
+  **Child Label** setting on the Catalog and Offering blocks (default "Child"; "Minor" was
+  also suggested; blank means "Child"); set it on both blocks. It is only a label: who may register is still decided by grade band and
   age, and people a camp isn't open to stay grayed out on the catalog page. The catalog's
-  "nothing is open to" note still names the person's grade, since that is the reason.
+  "nothing is open to" note still names the person's grade (it is not part of the list), or
+  "Grade not set" for someone shown as a child whom Rock classes as an adult with no grade.
+  The note names the grade even when an option's age limit is what rules the person out. The
+  band itself is unchanged, so the offering page can still tell such a person "Nothing here is
+  open to adults".
 - **Add child:** asks for first and last name, birthday and the child's actual grade (Rock's
   School Grades, or "not in school yet"), and creates a Pending person with the registration
   template's connection status, else Prospect (as Rock's registration does). A name the family

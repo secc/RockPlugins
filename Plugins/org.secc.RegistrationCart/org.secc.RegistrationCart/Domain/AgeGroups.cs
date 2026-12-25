@@ -36,16 +36,23 @@ public static class AgeGroups
 
     /// <summary>
     /// The first of these that is known decides:
-    /// 1. the age from the birth date on file: under 18 is a child, 18 and over an adult;
-    /// 2. Rock's age classification, which without a birth date comes from the family role;
-    /// 3. a grade on file that has not graduated yet makes a child;
-    /// 4. otherwise an adult.
+    /// 1. a person Rock has locked as a child is a child, whatever their age;
+    /// 2. the age from the birth date on file: under 18 is a child, 18 and over an adult;
+    /// 3. Rock's age classification, which without a birth date comes from the family role;
+    /// 4. a grade on file that has not graduated yet makes a child;
+    /// 5. otherwise an adult.
     /// </summary>
+    /// <param name="isLockedAsChild">Rock's "locked as child" flag, which staff set on an adult who stays in a child's place.</param>
     /// <param name="age">Age in whole years, null without a birth date.</param>
     /// <param name="isRockChild">Rock's age classification: true for Child, false for Adult, null for Unknown.</param>
     /// <param name="gradeOffset">Rock's grade offset (years until graduation; 0 = 12th grade, negative once graduated).</param>
-    public static AgeGroup Classify( int? age, bool? isRockChild, int? gradeOffset )
+    public static AgeGroup Classify( bool isLockedAsChild, int? age, bool? isRockChild, int? gradeOffset )
     {
+        if ( isLockedAsChild )
+        {
+            return AgeGroup.Child;
+        }
+
         if ( age.HasValue )
         {
             return age.Value >= AdultAge ? AgeGroup.Adult : AgeGroup.Child;

@@ -41,16 +41,20 @@ namespace org.secc.RegistrationCart.Blocks
         protected const string ChildLabelAttributeKey = "ChildLabel";
 
         /// <summary>
-        /// The block's Child Label or "Adult", shown beside a family member where the family
-        /// picks who is going. <see cref="AgeGroups.Classify"/> holds the rule.
+        /// Whether a family member shows as a child or an adult where the family picks who is
+        /// going. <see cref="AgeGroups.Classify"/> holds the rule.
         /// </summary>
-        protected string AgeGroupText( Person person )
+        protected static AgeGroup AgeGroupOf( Person person )
         {
             var isRockChild = person.AgeClassification == AgeClassification.Unknown
                 ? ( bool? ) null
                 : person.AgeClassification == AgeClassification.Child;
-            return AgeGroups.Label( AgeGroups.Classify( person.Age, isRockChild, person.GradeOffset ), GetAttributeValue( ChildLabelAttributeKey ) );
+            // The age as of today: Rock's stored Person.Age is only refreshed by the nightly cleanup job.
+            return AgeGroups.Classify( person.IsLockedAsChild, Person.GetAge( person.BirthDate, null ), isRockChild, person.GradeOffset );
         }
+
+        /// <summary>The block's Child Label, or "Adult".</summary>
+        protected string AgeGroupText( AgeGroup group ) => AgeGroups.Label( group, GetAttributeValue( ChildLabelAttributeKey ) );
 
         protected const string OfferingKeyParameter = "OfferingKey";
 
