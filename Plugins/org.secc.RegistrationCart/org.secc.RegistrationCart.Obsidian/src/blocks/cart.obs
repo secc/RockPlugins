@@ -50,6 +50,31 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- The family: who is going, who isn't yet, and a link to each remaining child's camp. -->
+                <section v-if="family.length > 1" class="rc-panel rc-registrant" aria-label="Your family">
+                    <h2>Your family</h2>
+                    <p class="rc-small rc-muted" style="margin: 0;">Who's in your cart or registered, and who isn't yet.</p>
+                    <div v-for="member in family" :key="member.personAliasId" class="rc-line">
+                        <div>
+                            <b>{{ member.fullName }}</b>
+                            <div v-for="(camp, index) in (member.camps ?? [])" :key="index" class="rc-small rc-muted">{{ campText(camp) }}</div>
+                            <div v-if="!member.camps?.length" class="rc-small rc-muted">
+                                {{ member.suggestions?.length ? "Not registered yet" : "Not registered. Nothing is open for " + firstName(member.fullName) + " right now." }}
+                            </div>
+                        </div>
+                        <div v-if="member.suggestions?.length" class="rc-line-side">
+                            <template v-for="suggestion in member.suggestions" :key="suggestion.url ?? ''">
+                                <a class="rc-btn" :href="suggestion.url ?? ''">
+                                    {{ suggestion.isWaitList ? "Join wait list:" : "Register " + firstName(member.fullName) + " for" }} {{ suggestion.title }}
+                                    <svg class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                                </a>
+                                <span v-if="suggestion.detailText" class="rc-small rc-muted">{{ suggestion.detailText }}</span>
+                            </template>
+                        </div>
+                    </div>
+                </section>
+
                 <a v-if="navigation.catalogUrl" class="rc-btn" :href="navigation.catalogUrl">
                     <svg class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
                     Add another registration
@@ -79,13 +104,14 @@
     import OrderSummary from "../shared/orderSummary.partial.obs";
     import SignInNotice from "../shared/signInNotice.partial.obs";
     import { initials, money } from "../shared/registrationCart.partial";
-    import { CartInitializationBox, CartResultBag, NavigationBag, PricedCartBag, PricedLineBag } from "../viewModels";
+    import { CartInitializationBox, CartResultBag, FamilyCampBag, FamilyMemberBag, NavigationBag, PricedCartBag, PricedLineBag } from "../viewModels";
 
     const config = useConfigurationValues<CartInitializationBox>();
     const invokeBlockAction = useInvokeBlockAction();
 
     const navigation = ref<NavigationBag>(config.navigation ?? { isSignedIn: false, cartItemCount: 0 });
     const cart = ref<PricedCartBag>(config.cart ?? { subtotal: 0, discountTotal: 0, total: 0, itemCount: 0 });
+    const family = ref<FamilyMemberBag[]>(config.family ?? []);
     const cartError = ref("");
     const isBusy = ref(false);
 
@@ -108,6 +134,7 @@
             if (result.isSuccess && result.data) {
                 if (result.data.cart) {
                     cart.value = result.data.cart;
+                    family.value = result.data.family ?? [];
                     navigation.value = { ...navigation.value, cartItemCount: result.data.cart.itemCount };
                 }
                 cartError.value = result.data.errorMessage ?? "";
@@ -119,6 +146,14 @@
         finally {
             isBusy.value = false;
         }
+    }
+
+    const firstName = (fullName?: string | null): string => (fullName ?? "").split(" ")[0] || "them";
+
+    function campText(camp: FamilyCampBag): string {
+        const status = camp.isInCart ? (camp.isWaitList ? "In your cart (wait list)" : "In your cart")
+            : camp.isWaitList ? "On wait list" : "Registered";
+        return `${status}: ${[camp.title, camp.campusName].filter(t => !!t).join(" · ")}`;
     }
 
     function removeLine(lineItemId: number): Promise<void> { return callCart("RemoveLineItem", { lineItemId }); }

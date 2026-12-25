@@ -42,6 +42,21 @@ namespace org.secc.RegistrationCart.Blocks
         /// <summary>The offering page edits this cart line instead of adding a new one.</summary>
         protected const string LineIdParameter = "LineId";
 
+        /// <summary>The person (alias id) a link to the offering page or to a camp on the catalog has chosen.</summary>
+        protected const string PersonParameter = "Person";
+
+        /// <summary>The option (registration instance id) a link to the offering page has chosen.</summary>
+        protected const string OptionParameter = "Option";
+
+        /// <summary>The camp (its key) a link to the catalog opens.</summary>
+        protected const string CampParameter = "Camp";
+
+        /// <summary>The campus a link to a camp on the catalog has chosen, instead of the family's own.</summary>
+        protected const string CampusParameter = "Campus";
+
+        /// <summary>The people still to register after the offering page's camper (<see cref="Domain.RegistrationQueue"/>).</summary>
+        protected const string NextParameter = "Next";
+
         /// <summary>Where a cart line's Edit link goes; none unless the block links the offering page.</summary>
         protected virtual string LineEditUrl( Model.CartLineItem line ) => null;
 

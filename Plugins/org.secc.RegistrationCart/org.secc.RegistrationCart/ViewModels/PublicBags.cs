@@ -213,6 +213,11 @@ namespace org.secc.RegistrationCart.ViewModels
         public string ErrorMessage { get; set; }
         /// <summary>Set when the page edits a line already in the cart (LineId page parameter).</summary>
         public EditLineBag EditLine { get; set; }
+        /// <summary>
+        /// The offering page of the next person the family chose with this one on the camp's
+        /// page (the Next page parameter), or empty: where the page goes once this camper is added.
+        /// </summary>
+        public string NextUrl { get; set; }
     }
 
     /// <summary>A cart line's choices, to edit them on the offering page.</summary>
@@ -368,6 +373,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public bool? IsWaitList { get; set; }
         /// <summary>The typed code wasn't used because the discount code workflow applied the registration's code.</summary>
         public string DiscountNotice { get; set; }
+        /// <summary>See <see cref="OfferingDetailInitializationBox.NextUrl"/>, now that this camper is in the cart.</summary>
+        public string NextUrl { get; set; }
     }
 
     /// <summary>What UpdateCartLine returns: the navigation once saved, why not, or that a new signature is needed first.</summary>
@@ -413,6 +420,8 @@ namespace org.secc.RegistrationCart.ViewModels
     {
         public NavigationBag Navigation { get; set; }
         public PricedCartBag Cart { get; set; }
+        /// <summary>The family, once something is in the cart: who is going and who isn't yet (empty when the block's setting is off).</summary>
+        public List<FamilyMemberBag> Family { get; set; } = new List<FamilyMemberBag>();
     }
 
     /// <summary>What a cart page action returns: the cart as it is now, or why the action failed.</summary>
@@ -420,6 +429,44 @@ namespace org.secc.RegistrationCart.ViewModels
     {
         public string ErrorMessage { get; set; }
         public PricedCartBag Cart { get; set; }
+        /// <summary>See <see cref="CartInitializationBox.Family"/>; sent with <see cref="Cart"/>.</summary>
+        public List<FamilyMemberBag> Family { get; set; } = new List<FamilyMemberBag>();
+    }
+
+    /// <summary>A family member on the cart page: what they're going to, or what they could be registered for.</summary>
+    public class FamilyMemberBag
+    {
+        public int PersonAliasId { get; set; }
+        public string FullName { get; set; }
+        /// <summary>What they have in the cart or are registered for.</summary>
+        public List<FamilyCampBag> Camps { get; set; } = new List<FamilyCampBag>();
+        /// <summary>For someone with nothing yet: the camps they could be registered for, each with its link.</summary>
+        public List<FamilySuggestionBag> Suggestions { get; set; } = new List<FamilySuggestionBag>();
+    }
+
+    /// <summary>A registration a family member has: a line in the cart, or one already made.</summary>
+    public class FamilyCampBag
+    {
+        public string Title { get; set; }
+        public string CampusName { get; set; }
+        /// <summary>In the cart, not paid for yet (else registered).</summary>
+        public bool IsInCart { get; set; }
+        public bool IsWaitList { get; set; }
+    }
+
+    /// <summary>A camp a family member could be registered for.</summary>
+    public class FamilySuggestionBag
+    {
+        public string Title { get; set; }
+        /// <summary>The campus and who the option is for, e.g. "Blankenbaker · Student Under 18"; or what is left to choose.</summary>
+        public string DetailText { get; set; }
+        /// <summary>
+        /// The option's offering page with the person and option chosen, when one option is
+        /// theirs; else the camp's page on the catalog with the person (and campus) chosen.
+        /// </summary>
+        public string Url { get; set; }
+        /// <summary>The option is full: the link adds them to its wait list.</summary>
+        public bool IsWaitList { get; set; }
     }
 
     public class CheckoutInitializationBox
