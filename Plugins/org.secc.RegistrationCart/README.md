@@ -19,7 +19,8 @@ cart's settings; nothing is configured twice. The plugin stores only what Rock l
 
 Parents sign in with their Rock login; registrants come from their Rock family (and the
 Offering block can add a new child to the family). Eligibility uses coarse **grade bands**
-(Elementary, Middle School, High School, Adults) derived from Rock's `GradeOffset`.
+(Elementary, Middle School, High School, Adults) derived from Rock's `GradeOffset`. The list of
+family members shows each one as a child or an adult, not their grade (see *Who's going*).
 
 **Seats are counted the way Rock counts them** (`Services/SeatCounter`, the same count for the
 catalog, adding to the cart and checkout): a blank *Max Attendees* is unlimited and 0 means no
@@ -148,6 +149,7 @@ org.secc.RegistrationCart/              C# plugin assembly
   Domain/                               Pure pricing/eligibility engine (no Rock types): Enums,
                                         CheckoutRules (seats, fee limits, checkout outcomes),
                                         AnswerRules, DiscountRules (template discount codes),
+                                        AgeGroups (the child or adult label),
                                         Entities (pricing model), Pricing/PricingEngine,
                                         Pricing/EligibilityService, Pricing/PricedCart
   Jobs/CartMaintenance                  Abandons idle carts, reopens checkouts that stopped
@@ -169,7 +171,7 @@ org.secc.RegistrationCart.Obsidian/     Vue 3 / Obsidian frontend
                                         order summary, tokenizer, ...)
   src/viewModels.d.ts                   Generated from the C# bags (npm run viewmodels)
 org.secc.RegistrationCart.Tests/        xunit: pricing, eligibility, grade bands, checkout
-                                        rules, answer rules, discount rules
+                                        rules, answer rules, discount rules, age groups
 plugin.json / BuildPlugin.ps1           Rock plugin packaging
 ```
 
@@ -179,8 +181,8 @@ plugin.json / BuildPlugin.ps1           Rock plugin packaging
 
 | Block | Page (created by migration) | What it does | Settings |
 |-------|-----------------------------|--------------|----------|
-| Registration Cart Catalog (`Catalog`) | Public site › Registration (`/registrations`), hidden from navigation | Lists templates turned on in the cart's settings that have an open instance. | Heading, Intro, Offering Detail Page, Cart Page |
-| Registration Cart Offering (`OfferingDetail`) | `/registrations/offering/{OfferingKey}` | Pick a family member (or add a child, with their birthday and grade), an instance and fees, fill in the template's registration forms, and enter the camper's discount code; add to cart. With `?LineId=` it edits that cart line instead (see *Editing a line*). | Allow Adding Family Members, Maximum Family Members Added Per Day, Discount Code Workflow, Cart Page, Catalog Page |
+| Registration Cart Catalog (`Catalog`) | Public site › Registration (`/registrations`), hidden from navigation | Lists templates turned on in the cart's settings that have an open instance. | Heading, Intro, Offering Detail Page, Cart Page, Child Label |
+| Registration Cart Offering (`OfferingDetail`) | `/registrations/offering/{OfferingKey}` | Pick a family member (or add a child, with their birthday and grade), an instance and fees, fill in the template's registration forms, and enter the camper's discount code; add to cart. With `?LineId=` it edits that cart line instead (see *Editing a line*). | Allow Adding Family Members, Maximum Family Members Added Per Day, Discount Code Workflow, Child Label, Cart Page, Catalog Page |
 | Registration Cart (`Cart`) | `/registrations/cart` | Cart with pricing (each line's discount code); edit or remove lines; shows what would stop a line checking out. | Checkout Page, Catalog Page, Offering Detail Page |
 | Registration Cart Checkout (`Checkout`) | `/registrations/checkout` | Payment + checkout. Uses the gateway's Obsidian hosted control when it has one, else a My Well tokenizer iframe. Lines that need fixing show with an Edit link. | Financial Gateway, Batch Name Prefix, Tokenizer Script URL / Gateway URL / Public Key, Cart Page, Catalog Page, Offering Detail Page |
 | Registration Cart Settings (`AdminCatalogSettings`) | Admin Tools › Installed Plugins › Registration Cart (`/admin/registration-cart`) | Per template/instance/fee item visibility, eligibility, image, order. When there are any, lists the **checkouts needing a payment check** with *reopen* and *close* (see *Unconfirmed checkouts*). Saves, that list and its actions require block EDIT. | Catalog Page |
@@ -301,7 +303,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
   them; fee item limits), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
-  Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
+  Usage, Minimum/Maximum Registrants, matching, messages), `AgeGroupsTests` (the child or adult
+  label: age, then Rock's classification, then grade; the Child Label setting).
+  `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
   *Discount Applies*, caps, wait list, and postings adding up to the charge over 500 random
   carts. No RockContext. The test project targets net472; on a Mac without Mono, compile the
@@ -324,6 +328,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
+- **Child or adult label (2026-12-24, ROCK-9591):** built, unit-tested (169 tests) and
+  type-checked, and the Obsidian bundle built. Not run in a browser or against a database.
 
 ## Observations
 
@@ -458,6 +464,19 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   Removing and re-adding a camper makes a new code. A line with an FA code takes no other code
   (one code per registration). 725 has no branch for the 1st–2nd "$25" tier, so it gets the
   cost-less-$20 amount, as it does on prod today.
+- **Who's going (ROCK-9591):** the family list on the catalog and offering pages shows each
+  person as **Child** or **Adult**, not their grade: the grade on file is this school year's,
+  and the form then asks which grade they are going into. The server decides
+  (`Domain/AgeGroups`) and sends only the word, never a birth date. The first of these that is
+  known decides: (1) the age from the birth date on file, under 18 a child, 18 and over an
+  adult; (2) Rock's age classification, which without a birth date comes from the family role
+  (an adult in any family is an adult); (3) a grade on file that hasn't graduated yet makes a
+  child; (4) otherwise an adult. Age comes first because Rock calls a teenager with their own
+  login an adult. The word for a child is the **Child Label** setting on the Catalog and
+  Offering blocks (default "Child"; "Minor" was also suggested; blank means "Child"); set it
+  on both blocks. It is only a label: who may register is still decided by grade band and
+  age, and people a camp isn't open to stay grayed out on the catalog page. The catalog's
+  "nothing is open to" note still names the person's grade, since that is the reason.
 - **Add child:** asks for first and last name, birthday and the child's actual grade (Rock's
   School Grades, or "not in school yet"), and creates a Pending person with the registration
   template's connection status, else Prospect (as Rock's registration does). A name the family
@@ -491,4 +510,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-24

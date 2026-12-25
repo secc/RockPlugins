@@ -40,7 +40,7 @@
                             <svg v-if="p.statusText === 'Registered' || p.statusText === 'On wait list'" class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
                             <template v-else>{{ initials(p.fullName) }}</template>
                         </span>
-                        <span class="rc-chip-text"><b>{{ p.fullName }}</b><span>{{ p.gradeText }}{{ p.statusText ? " · " + p.statusText : "" }}</span></span>
+                        <span class="rc-chip-text"><b>{{ p.fullName }}</b><span>{{ p.ageGroupText }}{{ p.statusText ? " · " + p.statusText : "" }}</span></span>
                     </button>
                     <button v-if="config.canAddFamilyMembers" type="button" class="rc-btn rc-dashed" @click="isAddPersonOpen = true">
                         <svg class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>

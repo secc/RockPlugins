@@ -37,6 +37,21 @@ namespace org.secc.RegistrationCart.Blocks
             public const string OfferingDetailPage = "OfferingDetailPage";
         }
 
+        /// <summary>Key of the Child Label setting, declared by the blocks that list the family.</summary>
+        protected const string ChildLabelAttributeKey = "ChildLabel";
+
+        /// <summary>
+        /// The block's Child Label or "Adult", shown beside a family member where the family
+        /// picks who is going. <see cref="AgeGroups.Classify"/> holds the rule.
+        /// </summary>
+        protected string AgeGroupText( Person person )
+        {
+            var isRockChild = person.AgeClassification == AgeClassification.Unknown
+                ? ( bool? ) null
+                : person.AgeClassification == AgeClassification.Child;
+            return AgeGroups.Label( AgeGroups.Classify( person.Age, isRockChild, person.GradeOffset ), GetAttributeValue( ChildLabelAttributeKey ) );
+        }
+
         protected const string OfferingKeyParameter = "OfferingKey";
 
         /// <summary>The offering page edits this cart line instead of adding a new one.</summary>

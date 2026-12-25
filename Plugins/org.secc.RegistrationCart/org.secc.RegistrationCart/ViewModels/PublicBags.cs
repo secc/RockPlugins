@@ -163,7 +163,10 @@ namespace org.secc.RegistrationCart.ViewModels
         public int PersonAliasId { get; set; }
         public string FullName { get; set; }
         public int GradeBand { get; set; }
+        /// <summary>The person's grade, for the note saying a camp isn't open to them. Not shown in the who's-going list.</summary>
         public string GradeText { get; set; }
+        /// <summary>"Child" (the block's Child Label) or "Adult", shown in the who's-going list.</summary>
+        public string AgeGroupText { get; set; }
         public int? Age { get; set; }
         public bool IsSelf { get; set; }
         /// <summary>What this person is already registered for among the catalog's camps.</summary>
@@ -333,7 +336,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public int PersonAliasId { get; set; }
         public string FullName { get; set; }
         public int GradeBand { get; set; }
-        public string GradeText { get; set; }
+        /// <summary>"Child" (the block's Child Label) or "Adult", shown in the who's-going list.</summary>
+        public string AgeGroupText { get; set; }
         public bool IsSelf { get; set; }
         public bool IsInCart { get; set; }
     }

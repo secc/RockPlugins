@@ -39,6 +39,8 @@ namespace org.secc.RegistrationCart.Blocks
         Description = "Runs when a camper is added to the cart, when the template has no automatic discount that applies, to apply a registration template discount code, e.g. financial assistance. Passes an entity which is a Dictionary containing \"RegistrationInstance\" and \"RegistrationInfo\" keys, as SECC's RegistrationEntry did. The code is that camper's registration's code and the family can't change it.", Order = 3 )]
     [IntegerField( "Maximum Family Members Added Per Day", Key = AttributeKey.MaxFamilyMembersPerDay, IsRequired = false, DefaultIntegerValue = 5,
         Description = "How many new people a family can gain in a day before this page stops adding more (they are told to contact the office). 0 for no limit.", Order = 4 )]
+    [TextField( "Child Label", Key = ChildLabelAttributeKey, IsRequired = false, DefaultValue = AgeGroups.DefaultChildLabel,
+        Description = "The word shown beside children where the family picks who is going, e.g. Child or Minor. Adults show as Adult.", Order = 5 )]
 
     [Rock.SystemGuid.EntityTypeGuid( SystemGuid.EntityType.BLOCK_OFFERING_DETAIL )]
     [Rock.SystemGuid.BlockTypeGuid( SystemGuid.BlockType.OFFERING_DETAIL )]
@@ -428,9 +430,7 @@ namespace org.secc.RegistrationCart.Blocks
                         PersonAliasId = p.PrimaryAliasId.Value,
                         FullName = p.FullName,
                         GradeBand = ( int ) band,
-                        GradeText = band == GradeBand.Adults || band == GradeBand.None
-                            ? GradeBands.Friendly( band )
-                            : ( p.GradeFormatted.IsNotNullOrWhiteSpace() ? p.GradeFormatted : GradeBands.Friendly( band ) ),
+                        AgeGroupText = AgeGroupText( p ),
                         IsSelf = p.Id == self?.Id,
                         IsInCart = inCart.Contains( p.Id )
                     };
