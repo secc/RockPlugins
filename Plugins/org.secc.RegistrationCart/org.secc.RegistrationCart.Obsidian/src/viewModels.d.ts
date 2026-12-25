@@ -570,6 +570,8 @@ export type CheckoutInitializationBox = {
 
     navigation?: NavigationBag | null;
 
+    nextSteps?: NextStepsBag | null;
+
     notices?: string[] | null;
 
     payerEmail?: string | null;
@@ -579,6 +581,18 @@ export type CheckoutInitializationBox = {
     problems?: string[] | null;
 
     tokenizer?: TokenizerSettingsBag | null;
+};
+
+export type NextStepsBag = {
+    heading?: string | null;
+
+    intro?: string | null;
+
+    items?: string[] | null;
+
+    linkText?: string | null;
+
+    linkUrl?: string | null;
 };
 
 export type TokenizerSettingsBag = {
@@ -603,6 +617,8 @@ export type CheckoutResultBag = {
     cart?: PricedCartBag | null;
 
     cartChanged: boolean;
+
+    confirmationEmail?: string | null;
 
     errorMessage?: string | null;
 

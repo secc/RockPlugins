@@ -149,7 +149,8 @@ org.secc.RegistrationCart/              C# plugin assembly
                                         CheckoutRules (seats, fee limits, checkout outcomes),
                                         AnswerRules, DiscountRules (template discount codes),
                                         Entities (pricing model), Pricing/PricingEngine,
-                                        Pricing/EligibilityService, Pricing/PricedCart
+                                        Pricing/EligibilityService, Pricing/PricedCart,
+                                        ConfirmationRules (the page shown after checkout)
   Jobs/CartMaintenance                  Abandons idle carts, reopens checkouts that stopped
                                         before payment, retries signed-document PDFs, warns
                                         about unconfirmed checkouts
@@ -187,6 +188,42 @@ plugin.json / BuildPlugin.ps1           Rock plugin packaging
 
 Every public page shows a warning while the signed-in person has an unconfirmed checkout (see
 *Unconfirmed checkouts*).
+
+### After checkout: the confirmation page (ROCK-9594)
+
+When a checkout succeeds, the Checkout block shows the payment, the registrations and:
+
+- **Where the confirmation email is going.** The address is read back from the saved
+  registrations (`Registration.ConfirmationEmail`: the payer's email on file at checkout), which
+  is the field Rock's confirmation task sends to, so it is not worked out again in the browser.
+  It shows only when Rock sends a confirmation: the registration has an address and its template
+  has a *Confirmation Email* (`Domain/ConfirmationRules`). A window that finds the checkout
+  already completed in another window shows it too. With no address on file, or a template
+  with no confirmation email, the page says nothing about an email. Rock queues the email, so
+  the page says it is "on its way", not that it arrived.
+- **What's left to do.** A panel with a heading, an intro, a list of things to check and a link
+  to where the family updates them. Staff word it in the Checkout block's settings (category
+  *Confirmation Next Steps*), so it changes without a release. It is shown as plain text (no
+  HTML or Lava).
+
+| Setting | Default | What |
+|---------|---------|------|
+| Show Next Steps | Yes | Turns the panel off. Rock puts a blank block setting back to its default, so clearing the text below does not hide it. |
+| Next Steps Heading | What's left to do | The panel's heading. |
+| Next Steps Intro | Camp leaders rely on each camper's profile. Please check that these are up to date: | Shown above the items. |
+| Next Steps Items | Medications, Allergies, Emergency contact (one per line) | What the family should check, one item per line. |
+| Profile Link Text | Review your family's profile | The link's text. |
+| Profile Link URL | `~/MyAccount` | Where families update those items: a path on this site (`~/MyAccount`, `/page/123`) or a full `https://` address. On the SECC public site `/MyAccount` is the My Account page. Anything else (a `javascript:` address, say) shows no link. |
+
+The defaults stand in until staff supply the final wording and the profile section for
+medications, allergies and emergency contact is built (ROCK-9415); point *Profile Link URL* at
+it then.
+
+Tested (2026-12-24): `ConfirmationRulesTests` (when Rock sends a confirmation email; items one
+per line; which link addresses are allowed), 179 unit tests in all, type-checked and bundled.
+The address lookup (`CheckoutProcessor.ConfirmationEmailFor`, and through it the "already
+completed in another window" answer) was run read-only against a copy of production data. Not
+run in a browser: the confirmation page itself and the new block settings.
 
 ### Job
 
@@ -491,4 +528,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-24

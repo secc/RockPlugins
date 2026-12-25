@@ -64,6 +64,8 @@ namespace org.secc.RegistrationCart.Services
             public List<string> ItemDescriptions { get; set; } = new List<string>();
             /// <summary>Why the cart can't check out as it is (nothing was charged), by line.</summary>
             public List<CheckoutProblem> Problems { get; set; } = new List<CheckoutProblem>();
+            /// <summary>Where Rock is emailing the confirmation (<see cref="ConfirmationEmailFor"/>); null when it sends none.</summary>
+            public string ConfirmationEmail { get; set; }
         }
 
         private readonly RockContext _rockContext;
@@ -587,8 +589,38 @@ namespace org.secc.RegistrationCart.Services
                 .Where( l => l.RegistrationId.HasValue )
                 .ToDictionary( l => l.RegistrationId.Value );
             RunPostSave( result.RegistrationIds, payer, lines );
+            result.ConfirmationEmail = ConfirmationEmailFor( result.RegistrationIds );
 
             return result;
+        }
+
+        /// <summary>
+        /// The address Rock emails these registrations' confirmation to, or null when it sends
+        /// none (<see cref="ConfirmationRules.SendsConfirmationEmail"/>). Read back from the saved
+        /// registrations, which is where Rock's confirmation task reads it, so the page names
+        /// where the email goes and not an address worked out again. One checkout has one payer,
+        /// so one address. The registrations stand whatever happens here: a failure is logged and
+        /// the page leaves the address out.
+        /// </summary>
+        private string ConfirmationEmailFor( IEnumerable<int> registrationIds )
+        {
+            try
+            {
+                var ids = registrationIds.ToList();
+                return new RegistrationService( _rockContext ).Queryable().AsNoTracking()
+                    .Where( r => ids.Contains( r.Id ) )
+                    .OrderBy( r => r.Id )
+                    .Select( r => new { r.ConfirmationEmail, r.RegistrationInstance.RegistrationTemplate.ConfirmationEmailTemplate } )
+                    .ToList()
+                    .Where( r => ConfirmationRules.SendsConfirmationEmail( r.ConfirmationEmail, r.ConfirmationEmailTemplate ) )
+                    .Select( r => r.ConfirmationEmail.Trim() )
+                    .FirstOrDefault();
+            }
+            catch ( Exception ex )
+            {
+                ExceptionLogService.LogException( new Exception( "Registration Cart: the confirmation email's address could not be read for the page shown after checkout. The registrations and payment stand.", ex ) );
+                return null;
+            }
         }
 
         /// <summary>
@@ -841,6 +873,15 @@ namespace org.secc.RegistrationCart.Services
                     result.AlreadyProcessed = false;
                     result.ErrorMessage = CartUnavailableMessage;
                     break;
+            }
+
+            if ( result.Success )
+            {
+                // The other request's registrations are saved (the cart is CheckedOut), so this
+                // window can name the confirmation email's address too.
+                result.ConfirmationEmail = ConfirmationEmailFor( new CartLineItemService( _rockContext ).Queryable()
+                    .Where( l => l.CartId == cartId && l.RegistrationId.HasValue )
+                    .Select( l => l.RegistrationId.Value ) );
             }
 
             return result;
