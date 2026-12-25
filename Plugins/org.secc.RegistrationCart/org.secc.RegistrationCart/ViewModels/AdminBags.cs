@@ -96,7 +96,7 @@ namespace org.secc.RegistrationCart.ViewModels
         public string EventDateSource { get; set; }
         /// <summary>
         /// The day who may register is judged on, and why, in words for staff. Null when the day
-        /// makes no difference (no band ticked, so nobody may register).
+        /// makes no difference (every band ticked and no age or grades in its name, or no band).
         /// </summary>
         public string EligibilityDayText { get; set; }
         /// <summary>

@@ -459,9 +459,14 @@ public class EligibilityServiceTests
     [InlineData( GradeBand.Adults, null, 17, true )]
     [InlineData( GradeBand.Adults, null, null, true )]                              // who is an adult goes by age that day
     [InlineData( GradeBand.Adults, null, null, true, 3, 5 )]                        // a grade-range camp's volunteers too
+    [InlineData( GradeBand.All | GradeBand.Adults, null, null, false )]             // open to everyone, no limit in its name: the same any day
+    [InlineData( GradeBand.Everyone, 18, null, true )]                              // everyone ticked, but "18 AND OVER"
+    [InlineData( GradeBand.Everyone, null, 17, true )]
+    [InlineData( GradeBand.Everyone, null, null, true, 3, 5 )]                      // everyone ticked, but a "3RD-5TH" camp
+    [InlineData( GradeBand.Elementary | GradeBand.MiddleSchool | GradeBand.Adults, null, null, true )]   // only some bands
     [InlineData( GradeBand.None, null, null, false )]                               // nobody may take it
     [InlineData( GradeBand.None, 18, null, false )]
-    public void DependsOnDay_is_for_every_option_someone_may_take( GradeBand bands, int? minAge, int? maxAge, bool expected, int? minGrade = null, int? maxGrade = null )
+    public void DependsOnDay_is_for_options_whose_eligibility_hangs_on_the_day( GradeBand bands, int? minAge, int? maxAge, bool expected, int? minGrade = null, int? maxGrade = null )
     {
         var option = new OptionLimits( bands, February16, minAge, maxAge, minGrade, maxGrade );
         Assert.Equal( expected, EligibilityService.DependsOnDay( option ) );

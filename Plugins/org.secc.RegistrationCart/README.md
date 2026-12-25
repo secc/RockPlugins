@@ -421,7 +421,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   2026 for a January retreat is also judged as of June 2, 2027), and a year out for
   registration that opens after the transition date for a camp that same summer; those need
   the start date. The settings page shows the day each instance is judged on and why
-  (`EligibilityService.DescribeDay`). The class graduating in the event's
+  (`EligibilityService.DescribeDay`), except for one open to every band with no age or grades
+  in its name, which reads the same on any day. The class graduating in the event's
   calendar year still counts as High School until that year ends, so new graduates can go to
   High School Camp; one who is 18 counts as an adult for an option only adults may take (an
   adult leader's). Child or adult goes by age that day when Rock has a birth date (under 18 is

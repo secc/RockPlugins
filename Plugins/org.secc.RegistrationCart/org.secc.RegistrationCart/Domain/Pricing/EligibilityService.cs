@@ -187,16 +187,21 @@ public class EligibilityService
     }
 
     /// <summary>
-    /// Whether who may register for an option depends on the day it is judged on. It does for
-    /// any option someone may take: students move up a grade, and child or adult goes by age
-    /// that day, which is also who an option for adults alone takes (a 17-year-old who is 18 by
-    /// camp, the class that has just graduated).
+    /// Whether who may register for an option depends on the day it is judged on. It does when
+    /// the option is for some bands and not others: students move up a grade, and child or
+    /// adult goes by age that day, which is also who an option for adults alone takes (a
+    /// 17-year-old who is 18 by camp, the class that has just graduated). It does when its name
+    /// gives an age or grades. It does not for an option open to every band with no limit from
+    /// its name, nor for one with no band, which nobody may take.
     /// </summary>
-    public static bool DependsOnDay( OptionLimits option ) => option.Bands != GradeBand.None;
+    public static bool DependsOnDay( OptionLimits option ) =>
+        option.Bands != GradeBand.None
+        && ( ( option.Bands & GradeBand.Everyone ) != GradeBand.Everyone
+            || option.MinAge.HasValue || option.MaxAge.HasValue || option.MinGrade.HasValue || option.MaxGrade.HasValue );
 
     /// <summary>
     /// For staff: the day an option is judged on and why, or null when the day makes no
-    /// difference to it (<see cref="DependsOnDay"/>: nobody may take it).
+    /// difference to it (<see cref="DependsOnDay"/>).
     /// </summary>
     /// <param name="hasEventDate">The option has an event start date (the cart setting or a linked calendar event).</param>
     public static string? DescribeDay( OptionLimits option, bool hasEventDate )
