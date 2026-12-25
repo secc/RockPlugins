@@ -106,7 +106,7 @@
                                            :disabled="g.group.isLocked || (isSoldOut(item) && !isSelected(g.group.id, item.id))"
                                            @change="toggleMulti(g.group.id, item.id, ($event.target as HTMLInputElement).checked)" />
                                     <span>{{ item.name }}<span v-if="isSoldOut(item)" class="rc-muted"> (none remaining)</span></span>
-                                    <span v-if="item.price === 0" class="rc-addon-included">Included</span>
+                                    <span v-if="item.price === 0" class="rc-addon-no-cost">No cost</span>
                                     <span v-else class="rc-addon-price">+ {{ money(item.price) }}</span>
                                 </label>
                             </div>
@@ -127,7 +127,7 @@
                         </div>
                         <dl class="rc-totals">
                             <div><dt>Registration</dt><dd>{{ money(selectedVariant.basePrice) }}</dd></div>
-                            <div v-for="item in chosenItems" :key="item.id"><dt class="rc-muted">{{ item.name }}</dt><dd>{{ item.price > 0 ? money(item.price) : "Included" }}</dd></div>
+                            <div v-for="item in chosenItems" :key="item.id"><dt class="rc-muted">{{ item.name }}</dt><dd>{{ item.price > 0 ? money(item.price) : "No cost" }}</dd></div>
                             <div class="rc-grand"><dt>{{ joiningWaitList ? "Due now" : "Line total" }}</dt><dd>{{ money(joiningWaitList ? 0 : lineTotal) }}</dd></div>
                         </dl>
                         <div v-if="offering.hasDiscountCodes">

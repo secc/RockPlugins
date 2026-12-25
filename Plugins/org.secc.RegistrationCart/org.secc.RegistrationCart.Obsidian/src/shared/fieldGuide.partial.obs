@@ -184,7 +184,7 @@
 .regcart .rc-addon-row input { margin: 0; accent-color: var(--charcoal); width: 17px; height: 17px; }
 .regcart .rc-addon-row input[disabled] { opacity: .6; }
 .regcart .rc-addon-price { color: var(--black); font-weight: 600; font-variant-numeric: tabular-nums; }
-.regcart .rc-addon-included { color: var(--mid-gray); font-size: .875rem; }
+.regcart .rc-addon-no-cost { color: var(--mid-gray); font-size: .875rem; }
 
 /* Catalog */
 .regcart .rc-feature { display: grid; grid-template-columns: 280px 1fr; background: var(--white); border: 1px solid var(--hairline); border-radius: var(--radius-card); overflow: hidden; margin-bottom: 20px; }
