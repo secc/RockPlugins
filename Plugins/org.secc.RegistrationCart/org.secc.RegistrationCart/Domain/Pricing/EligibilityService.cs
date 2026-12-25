@@ -154,10 +154,13 @@ public class EligibilityService
         return GradeBand.None;
     }
 
-    /// <summary>Age in whole years on a day (null without a birth date, or before it).</summary>
+    /// <summary>
+    /// Age in whole years on a day (null without a birth date, or before it). Rock gives a
+    /// birthday with no year on file the year 1; as in Rock, no age can be told from that.
+    /// </summary>
     public static int? AgeOn( DateTime? birthDate, DateTime date )
     {
-        if ( birthDate == null || birthDate.Value.Date > date.Date )
+        if ( birthDate == null || birthDate.Value.Year == DateTime.MinValue.Year || birthDate.Value.Date > date.Date )
         {
             return null;
         }
@@ -184,19 +187,19 @@ public class EligibilityService
     }
 
     /// <summary>
-    /// Whether who may register for an option depends on the day it is judged on: it is open
-    /// to students (they move up a grade and come of age), or its name gives an age. An option
-    /// for adults with no age in its name reads the same any day.
+    /// Whether who may register for an option depends on the day it is judged on. It does for
+    /// any option someone may take: students move up a grade, and child or adult goes by age
+    /// that day, which is also who an option for adults alone takes (a 17-year-old who is 18 by
+    /// camp, the class that has just graduated).
     /// </summary>
-    public static bool DependsOnDay( OptionLimits option ) =>
-        ( option.Bands & GradeBand.All ) != 0 || option.MinAge.HasValue || option.MaxAge.HasValue;
+    public static bool DependsOnDay( OptionLimits option ) => option.Bands != GradeBand.None;
 
     /// <summary>
     /// For staff: the day an option is judged on and why, or null when the day makes no
-    /// difference to it (<see cref="DependsOnDay"/>).
+    /// difference to it (<see cref="DependsOnDay"/>: nobody may take it).
     /// </summary>
     /// <param name="hasEventDate">The option has an event start date (the cart setting or a linked calendar event).</param>
-    public static string? DescribeDay(OptionLimits option, bool hasEventDate )
+    public static string? DescribeDay( OptionLimits option, bool hasEventDate )
     {
         if ( !DependsOnDay( option ) )
         {

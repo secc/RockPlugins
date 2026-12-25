@@ -169,6 +169,27 @@ public class EligibilityServiceTests
     }
 
     [Fact]
+    public void A_birthday_with_no_year_gives_no_age()
+    {
+        // Rock's Person.BirthDate for a birthday with month and day only: year 1.
+        var april2 = new DateTime( 1, 4, 2 );
+        Assert.Null( EligibilityService.AgeOn( april2, Camp ) );
+
+        // A child by Rock's classification stays a child: no grade, so a student option takes
+        // them unchecked and an option for adults alone refuses them.
+        var child = new CamperFacts( null, april2, IsChild: true );
+        Assert.True( EligibilityService.IsChildOn( child, Camp ) );
+        Assert.True( _svc.Check( child, new OptionLimits( GradeBand.Elementary, Camp ), June1 ).IsGradeUnknown );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( child, new OptionLimits( GradeBand.Adults, Camp ), June1 ).Problem );
+
+        // And an age limit can't be checked, as with no birth date at all.
+        var senior = Student( 2027, april2 );
+        var minors = _svc.Check( senior, new OptionLimits( GradeBand.HighSchool, Camp, MaxAge: 17 ), June1 );
+        Assert.True( minors.IsEligible );
+        Assert.Null( minors.Age );
+    }
+
+    [Fact]
     public void JudgedOn_is_the_event_start_date_or_today_once_it_has_started()
     {
         // With an event date, the day registration opens plays no part.
@@ -436,21 +457,30 @@ public class EligibilityServiceTests
     [InlineData( GradeBand.HighSchool | GradeBand.Adults, 18, null, true )]
     [InlineData( GradeBand.Adults, 18, null, true )]                                // "18 AND OVER": an age on a day
     [InlineData( GradeBand.Adults, null, 17, true )]
-    [InlineData( GradeBand.Adults, null, null, false )]                             // adults, no age in the name: the same any day
-    [InlineData( GradeBand.None, null, null, false )]
-    public void DependsOnDay_is_for_options_whose_eligibility_hangs_on_the_day( GradeBand bands, int? minAge, int? maxAge, bool expected )
+    [InlineData( GradeBand.Adults, null, null, true )]                              // who is an adult goes by age that day
+    [InlineData( GradeBand.Adults, null, null, true, 3, 5 )]                        // a grade-range camp's volunteers too
+    [InlineData( GradeBand.None, null, null, false )]                               // nobody may take it
+    [InlineData( GradeBand.None, 18, null, false )]
+    public void DependsOnDay_is_for_every_option_someone_may_take( GradeBand bands, int? minAge, int? maxAge, bool expected, int? minGrade = null, int? maxGrade = null )
     {
-        var option = new OptionLimits( bands, February16, minAge, maxAge );
+        var option = new OptionLimits( bands, February16, minAge, maxAge, minGrade, maxGrade );
         Assert.Equal( expected, EligibilityService.DependsOnDay( option ) );
         Assert.Equal( expected, EligibilityService.DescribeDay( option, hasEventDate: false ) != null );
     }
 
     [Fact]
-    public void DependsOnDay_ignores_a_grade_range_nobody_is_held_to()
+    public void An_option_for_adults_alone_depends_on_the_day_too()
     {
-        // Adults alone on a grade-range camp (its volunteers): the grades aren't applied to them.
-        var volunteers = new OptionLimits( GradeBand.Adults, February16, MinGrade: 3, MaxGrade: 5 );
-        Assert.False( EligibilityService.DependsOnDay( volunteers ) );
+        // No grade on file, 18 on June 20, 2027. Adult leaders, no event date: judged June 2,
+        // when they are 17. With the camp's July 12 start date they are an adult for it.
+        var almost18 = new CamperFacts( null, new DateTime( 2009, 6, 20 ), IsChild: true );
+        var undated = Dated( new( GradeBand.Adults, default ), null, February16 );
+        Assert.Equal( EligibilityProblem.Band, _svc.Check( almost18, undated, June1 ).Problem );
+        Assert.True( _svc.Check( almost18, Dated( undated, Camp, February16 ), June1 ).IsEligible );
+
+        // So staff are told the day for such an option as well.
+        Assert.Equal( "Ages judged as of Jun 2, 2027: the start of the school year after registration opens. For an event held before then, enter its start date.",
+            EligibilityService.DescribeDay( undated, hasEventDate: false ) );
     }
 
     [Fact]

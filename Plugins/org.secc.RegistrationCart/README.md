@@ -436,7 +436,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   they are going into." (`CamperStanding.IsGradeUnknown`). A child whose grade is on file but
   outside school (not started, or graduated in an earlier year while under 18) is still
   refused. An age limit can't be checked without a
-  birth date, so it lets the person through. The server decides (`EligibilityService.Check`,
+  birth date (or with a birthday that has no year), so it lets the person through; child or
+  adult then goes by Rock's age classification. The server decides (`EligibilityService.Check`,
   `GradeBands.Standing`): the pages show only what it sent, adding or changing a line checks
   again, and so does checkout (a camper who no longer fits is a problem on the cart until the
   line is removed, and an extra their band no longer allows until the line is edited). Ticking **Adults** next to a student band lets any adult in the family
@@ -556,4 +557,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
