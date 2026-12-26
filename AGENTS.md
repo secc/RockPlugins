@@ -5,7 +5,8 @@ Read and follow [.github/copilot-instructions.md](.github/copilot-instructions.m
 standards, copyright headers and README requirements.
 
 `Plugins/README.md` indexes every plugin; each `Plugins/org.secc.*/README.md` describes that
-plugin. Read the plugin's README before changing it.
+plugin. Read the plugin's README before changing it. If the README and the code disagree, trust
+the code and fix the README in the same change.
 
 ## Workspace layout
 
