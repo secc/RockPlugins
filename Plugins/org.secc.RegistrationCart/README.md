@@ -396,6 +396,11 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
 - **Fee item limits:** Rock's fee item *Maximum Usage* (per instance) is enforced: sold-out items
   show "(none remaining)", can't be added, and a required fee whose items are all sold out stops
   being required, as in Rock.
+- **Free fee items:** a fee item that costs nothing shows "No cost" where the price would be, on
+  the offering page (the list and the summary) and in the cart. That goes for every free fee
+  item, whatever its fee is called (the wording is in the plugin, not the template). A required
+  single-item fee is still headed "included with every registration": that says the family
+  can't leave it off, not what it costs.
 - **Gateway support:** works with Obsidian-hosted gateways (Rock NMI, Test Gateway) or the My
   Well tokenizer. The PayFlow Pro gateway (`org.secc.PayFlowPro`) supports neither.
 - **Registration forms:** the offering page shows the template's forms for the chosen camper
@@ -491,4 +496,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-24
