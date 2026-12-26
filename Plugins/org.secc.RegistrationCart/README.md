@@ -41,16 +41,19 @@ acceptable to Rock (an uploaded file must still exist), and each signed document
 (signed for this camper, option and answers, on the document as staff have it now, and checked
 against Rock's rules here, before the charge). If a camper moved onto or off the wait list, or
 the cart no longer prices to the total the page showed, nothing is charged and the page shows
-the cart as it is now → create the customer vault record an Obsidian-hosted gateway wants
+the cart as it is now → work out what is paid now (the total, or a **deposit**: see *Deposits*
+under Observations; an amount under the cart's minimum or over its total is refused the same
+way) → create the customer vault record an Obsidian-hosted gateway wants
 (nothing is charged by it, so a failure here hands the cart back) → stamp the cart
-(`PaymentSentDateTime`) and charge the gateway token once (`IGatewayComponent.Charge`) → save
+(`PaymentSentDateTime`, and the amount sent in `LastCheckoutError`) and charge the gateway token once (`IGatewayComponent.Charge`) → save
 **the payment by itself**: one `FinancialTransaction` in a batch named by the block's *Batch
 Name Prefix*, with a detail line per paying line posting to the instance's account, linked from
 the cart → in **one DB transaction**: one `Registration` + `RegistrationRegistrant`
 (+ `RegistrationRegistrantFee` rows, registrant attribute answers and the signed document) per
 line, each payment detail tied to its registration, and the cart marked **CheckedOut**. Each
 detail line (and the registration's `DiscountAmount`) is net of only that line's code, in whole
-cents, so the details add up exactly to the charge; the registration's `DiscountCode` is the
+cents, so the details add up exactly to the charge (when a deposit is paid, each detail is that
+line's share of it instead, and the registration keeps the rest as its balance due in Rock); the registration's `DiscountCode` is the
 line's code. The cart row is the idempotency record: a second request for the same cart is told
 the checkout is in progress or already done. The cart goes back to **Open** only when nothing
 was charged: the gateway answered with an error, or checkout stopped before the gateway call.
@@ -147,6 +150,8 @@ org.secc.RegistrationCart/              C# plugin assembly
   Blocks/                               4 public + 1 admin RockBlockType classes (+ base classes)
   Domain/                               Pure pricing/eligibility engine (no Rock types): Enums,
                                         CheckoutRules (seats, fee limits, checkout outcomes),
+                                        PaymentRules (deposits: minimum due, how a part
+                                        payment is split across registrations),
                                         AnswerRules, DiscountRules (template discount codes),
                                         Entities (pricing model), Pricing/PricingEngine,
                                         Pricing/EligibilityService, Pricing/PricedCart
@@ -156,7 +161,8 @@ org.secc.RegistrationCart/              C# plugin assembly
   Migrations/001–013                    Tables, entity/block types, pages, routes, blocks,
                                         settings, the job (see Migrations)
   Model/                                7 entities: 3 overlays, 4 cart tables
-  Services/                             CatalogService, CartManager, CartPricing, CartSettings,
+  Services/                             CatalogService, CartManager, CartPricing, CartPayments,
+                                        CartSettings,
                                         CheckoutProcessor, CheckoutProblem, DiscountCodeWorkflow,
                                         FeeItemUsage, GradeBands, PendingCheckouts,
                                         RegistrationForms, RegistrationSignatures, SeatCounter,
@@ -182,7 +188,7 @@ plugin.json / BuildPlugin.ps1           Rock plugin packaging
 | Registration Cart Catalog (`Catalog`) | Public site › Registration (`/registrations`), hidden from navigation | Lists templates turned on in the cart's settings that have an open instance. | Heading, Intro, Offering Detail Page, Cart Page |
 | Registration Cart Offering (`OfferingDetail`) | `/registrations/offering/{OfferingKey}` | Pick a family member (or add a child, with their birthday and grade), an instance and fees, fill in the template's registration forms, and enter the camper's discount code; add to cart. With `?LineId=` it edits that cart line instead (see *Editing a line*). | Allow Adding Family Members, Maximum Family Members Added Per Day, Discount Code Workflow, Cart Page, Catalog Page |
 | Registration Cart (`Cart`) | `/registrations/cart` | Cart with pricing (each line's discount code); edit or remove lines; shows what would stop a line checking out. | Checkout Page, Catalog Page, Offering Detail Page |
-| Registration Cart Checkout (`Checkout`) | `/registrations/checkout` | Payment + checkout. Uses the gateway's Obsidian hosted control when it has one, else a My Well tokenizer iframe. Lines that need fixing show with an Edit link. | Financial Gateway, Batch Name Prefix, Tokenizer Script URL / Gateway URL / Public Key, Cart Page, Catalog Page, Offering Detail Page |
+| Registration Cart Checkout (`Checkout`) | `/registrations/checkout` | Payment + checkout. Offers a deposit when the registrations' minimum initial payments in Rock allow one (see *Deposits*). Shows Rock's loading indicator over the page from the moment the family pays until the answer is shown. Uses the gateway's Obsidian hosted control when it has one, else a My Well tokenizer iframe. Lines that need fixing show with an Edit link. | Financial Gateway, Batch Name Prefix, Tokenizer Script URL / Gateway URL / Public Key, Cart Page, Catalog Page, Offering Detail Page |
 | Registration Cart Settings (`AdminCatalogSettings`) | Admin Tools › Installed Plugins › Registration Cart (`/admin/registration-cart`) | Per template/instance/fee item visibility, eligibility, image, order. When there are any, lists the **checkouts needing a payment check** with *reopen* and *close* (see *Unconfirmed checkouts*). Saves, that list and its actions require block EDIT. | Catalog Page |
 
 Every public page shows a warning while the signed-in person has an unconfirmed checkout (see
@@ -266,8 +272,12 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    defaults; card data never touches Rock).
 3. **Registration instances:** an instance needs an **Account** when something is due for it
    (free events can do without). Price is the instance cost when the template sets cost on
-   instance, else the template cost. Campus and event dates come from the instance's event
-   linkage when present.
+   instance, else the template cost. **Minimum Initial Payment** and **Default Payment** are
+   read the same way (instance when the template sets cost on instance, else template) and
+   decide whether a family may pay a deposit. A template that allows a deposit also needs its
+   own **Financial Gateway** set in Rock: the balance is paid on Rock's registration page,
+   which charges the template's gateway, not the Checkout block's. Campus and event dates come
+   from the instance's event linkage when present.
 4. **Catalog settings:** Admin Tools › Installed Plugins › Registration Cart.
    Turn on each template that should be sold through the cart, and set who each instance and
    extra is for. Link the catalog page from the site's navigation when it's ready.
@@ -299,7 +309,10 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `EligibilityServiceTests`, `GradeBandsTests`, `CheckoutRulesTests` (where a stopped
   checkout leaves the cart; what a gateway's answer means; unconfirmed checkouts and when one
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
-  them; fee item limits), `AnswerRulesTests` (when a stored answer
+  them; fee item limits), `PaymentRulesTests` (deposits: each line's minimum and default,
+  the cart's minimum, which amounts are allowed (never more than the total shown), and the split across lines adding up to the
+  charge with the extra shared evenly, changed splits, and nothing charged only when nothing
+  is owed), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
@@ -324,6 +337,19 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
+- **Deposits (2026-12-24, ROCK-9578):** 204 unit tests, and a browser run on a private copy of
+  a local Rock 1.16.12 site and database with the Test Gateway: a two-line cart with a 50%
+  code and a discountable extra (deposit, in full and another amount; an amount under the
+  minimum refused; the split per line), the loading indicator from the press to the answer
+  with one request sent after three presses, payment details per registration, the balance
+  paid on Rock's Registration Entry page from the confirmation link, a card form that reports
+  nothing invalid and sends no token, and a minimum raised in Rock behind an open page. For
+  the rule that nothing is charged only when nothing is owed: a $200 line with a minimum of
+  zero, then none (no choice offered, the full amount asked, a payment of $0 sent straight to
+  the block action refused), the same line beside a $100 line with a $25 deposit (minimum
+  $225; $0 and $25 refused; the deposit paid and split $200 / $25) and a line covered by a
+  100% code (no card form, no charge, no balance shown). Not covered: a real My Well charge,
+  and the balance page on a site that uses My Well.
 
 ## Observations
 
@@ -331,7 +357,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
 
 - **Unconfirmed checkouts:** a checkout that took, or may have taken, a payment without
   finishing. Either the cart is still **Processing** (the gateway call failed without an answer,
-  `LastCheckoutError` starting "Payment outcome unknown", or the site stopped mid-checkout), or
+  `LastCheckoutError` starting "Payment outcome unknown", or the site stopped mid-checkout and it
+  says only "Sent $300.00 to the gateway."), or
   it is **CheckedOut with `LastCheckoutError`** (charged, but the registrations failed; its
   payment is in Rock as `FinancialTransactionId`, with details not yet tied to a registration).
   Until it is dealt with, the payer sees a warning on every page, the cart's lines keep their
@@ -341,7 +368,8 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
     request died between the claim and the charge, so nothing can have been charged.
   - **Staff deal with the rest** on the settings page (Admin Tools › Installed Plugins ›
     Registration Cart › *Checkouts needing a payment check*), after looking the payment up at
-    the gateway. **Reopen** (nothing was charged): the cart is Open again and the family can
+    the gateway by the amount sent, shown under *What happened*. A deposit is less than the
+    *Cart total* column. **Reopen** (nothing was charged): the cart is Open again and the family can
     pay; only for a Processing cart with no payment recorded. **Close** (it was charged, and has
     been refunded or the campers registered by hand; the answers are on the cart lines): a
     Processing cart becomes Abandoned, a charged one stays CheckedOut, and who, when and the
@@ -393,6 +421,51 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   aren't written and don't use up a limited extra; the camper chooses and pays for them when
   staff move them off the list in Rock, which bills the balance. The confirmation email
   is Rock's, so the template's Lava decides what a wait-listed registrant is told.
+- **Deposits (ROCK-9578):** a family may pay part of the cart at checkout when Rock allows it.
+  Each line is its own registration, so each has Rock's own terms: the template's *Minimum
+  Initial Payment* and *Default Payment* (the instance's when the template sets cost on
+  instance), read when the checkout page loads and again at checkout, not kept on the cart. A
+  line's minimum is that amount or what the line owes after its discount code, whichever is
+  less; with no minimum set, or a minimum of zero, the line must be paid in full (Rock's own
+  page lets a registration with a minimum of zero pay nothing; the cart does not). So a
+  checkout charges nothing only when nothing is owed: a code that covers everything, a free
+  registration or the wait list. The cart's minimum is the sum of its
+  lines' minimums (a cart with one camp that takes a $100 deposit and one $200 camp with no
+  minimum has a minimum of $300), and the page offers *Pay the deposit*, *Pay in full* or another amount in
+  between, starting on the sum of the default payments (as Rock's registration does; a default
+  of zero counts as none, so that line starts on what it owes). When
+  every line must be paid in full the page shows no choice. If the cart comes back changed
+  (a camper moved onto the wait list, a minimum changed in Rock), the family's choice stands at
+  the new amounts: a deposit stays a deposit. What is paid is split so every line
+  gets its minimum first; anything more is **shared evenly** between the lines that still owe
+  something (a line never gets more than it owes: the rest of its share goes to the others;
+  odd cents go to the lines added first). The checkout page
+  shows the split per camper ("Paying today … · Balance …") as the amount is chosen. Before
+  charging, checkout recalculates the split and asks the family to review any change, even
+  when the cart total and minimum stay the same. The server refuses an amount under the
+  cart's minimum, zero included, before the gateway is called. Each registration keeps its full cost. Rock shows
+  the remaining balance, which the family can pay through the usual registration payment page.
+  The confirmation page links to it for each registration that still owes something
+  (`Registration?RegistrationId=…` under the *Public Application Root* global attribute).
+  Wait-listed lines owe nothing now and get nothing. Scheduled payment plans are not part of this.
+  The checkout page waits up to one minute for the card form to return a token. This timeout
+  ends when the token arrives and never interrupts a charge in progress. When the card form
+  reports nothing invalid and then sends no token (the My Well control does this when it
+  rejects a field it can't name, such as the billing address), the wait is ten seconds and the
+  card details stay on the page.
+  **Paying the balance** happens on Rock's page, with Rock's rules. Only the person who checked
+  out can open the registration there (they are its registrar), and the template must have a
+  Financial Gateway (see *Configuration*). Rock prices the registration again from the
+  template's discount code and saves the code's percentage or amount over what the cart
+  stored. The balance is the same for a percentage code and for an amount code no larger than
+  what it applies to. It can differ when an amount code is larger than the cost and
+  discountable extras of a line that also has non-discountable extras, when the code's value
+  was changed in Rock after checkout, or when the code's *Maximum Registrants* is 0 (nothing
+  is taken off on either page, but Rock then saves the code's value on the registration,
+  which lowers the total it shows afterward). Rock does the same to registrations made on its
+  own page. It prices extras the same way, from the template's price now and not the price
+  the cart charged, so an extra whose price was changed in Rock after checkout changes the
+  balance. Staff can correct the discount or the extra on the registration in Rock.
 - **Fee item limits:** Rock's fee item *Maximum Usage* (per instance) is enforced: sold-out items
   show "(none remaining)", can't be added, and a required fee whose items are all sold out stops
   being required, as in Rock.
@@ -491,4 +564,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-25

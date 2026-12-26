@@ -16,14 +16,14 @@
             <NotificationBox alertType="warning">
                 These checkouts stopped after the card may have been charged. Until one is dealt with, its campers keep their seats,
                 can't be registered for the same option again, and the family is told not to pay again.
-                Look the payment up at the gateway, then either <strong>reopen</strong> the cart (nothing was charged: the family can pay again)
+                Look the payment up at the gateway by the amount sent (a deposit is less than the cart total), then either <strong>reopen</strong> the cart (nothing was charged: the family can pay again)
                 or <strong>close</strong> it (it was charged and you have refunded it or registered the campers by hand).
             </NotificationBox>
             <NotificationBox v-if="pendingError" alertType="danger" dismissible @dismiss="pendingError = ''">{{ pendingError }}</NotificationBox>
             <div class="table-responsive">
                 <table class="table table-condensed regcart-settings-table">
                     <thead>
-                        <tr><th>Cart</th><th>Payer</th><th>Stopped</th><th class="text-right">Total</th><th>What happened</th><th>Campers</th><th style="min-width: 320px;">What you found and did</th></tr>
+                        <tr><th>Cart</th><th>Payer</th><th>Stopped</th><th class="text-right">Cart total</th><th>What happened</th><th>Campers</th><th style="min-width: 320px;">What you found and did</th></tr>
                     </thead>
                     <tbody>
                         <tr v-for="p in pending" :key="p.bag.cartId">

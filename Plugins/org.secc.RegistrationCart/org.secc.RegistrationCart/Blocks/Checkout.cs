@@ -12,17 +12,21 @@
 // limitations under the License.
 // </copyright>
 //
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Data.Entity;
 using System.Linq;
 using org.secc.RegistrationCart.Services;
 using org.secc.RegistrationCart.ViewModels;
 using Rock;
 using Rock.Attribute;
 using Rock.Blocks;
+using Rock.Data;
 using Rock.Financial;
 using Rock.Model;
 using Rock.ViewModels.Controls;
+using Rock.Web.Cache;
 
 namespace org.secc.RegistrationCart.Blocks
 {
@@ -93,7 +97,7 @@ namespace org.secc.RegistrationCart.Blocks
             var box = new CheckoutInitializationBox
             {
                 Navigation = BuildNavigation( cart ),
-                Cart = ToBag( manager?.Price( cart ) ?? global::org.secc.RegistrationCart.Domain.Pricing.PricedCart.Empty, cart, problems ),
+                Cart = CheckoutBag( manager, cart, problems ),
                 PayerName = person?.FullName,
                 PayerEmail = person?.Email,
                 Problems = problems.Select( p => p.Message ).Distinct().ToList(),
@@ -175,7 +179,7 @@ namespace org.secc.RegistrationCart.Blocks
                 {
                     CartChanged = true,
                     ErrorMessage = "Your cart changed since this page loaded. Please review it and try again.",
-                    Cart = ToBag( manager.Price( current ), current )
+                    Cart = CheckoutBag( manager, current )
                 } );
             }
 
@@ -184,7 +188,8 @@ namespace org.secc.RegistrationCart.Blocks
                 AppRoot = RequestContext.RootUrlPath.EnsureTrailingForwardslash(),
                 ThemeRoot = RequestContext.RootUrlPath + RequestContext.ResolveRockUrl( "~~/" )
             };
-            var result = processor.Process( cartId.Value, request.ExpectedTotal, person, GetFinancialGateway(), request.GatewayToken, GetAttributeValue( AttributeKey.BatchNamePrefix ) );
+            var result = processor.Process( cartId.Value, request.ExpectedTotal, request.AmountToPay, request.ExpectedAllocation,
+                person, GetFinancialGateway(), request.GatewayToken, GetAttributeValue( AttributeKey.BatchNamePrefix ) );
 
             var bag = new CheckoutResultBag
             {
@@ -195,19 +200,80 @@ namespace org.secc.RegistrationCart.Blocks
                 ErrorMessage = result.ErrorMessage,
                 TransactionId = result.TransactionId,
                 Total = result.Total,
+                BalanceDue = result.BalanceDue,
                 ItemDescriptions = result.ItemDescriptions
             };
+
+            if ( result.Success && result.BalanceDue > 0m )
+            {
+                bag.BalanceLinks = BalanceLinks( result.RegistrationIds );
+            }
 
             if ( result.CartChanged || result.Problems.Any() )
             {
                 // Nothing was charged: send the cart as it is now, with what stops it, so the page
                 // shows what would be charged and what to fix.
                 var cart = manager.GetOpenCart();
-                bag.Cart = ToBag( manager.Price( cart ), cart, result.Problems );
+                bag.Cart = CheckoutBag( manager, cart, result.Problems );
                 bag.Problems = result.Problems.Select( p => p.Message ).Distinct().ToList();
             }
 
             return ActionOk( bag );
+        }
+
+        /// <summary>
+        /// Rock's registration page for each registration that still owes something, as Rock's own
+        /// emails and My Account link it. The registrations are already saved, so a failure here
+        /// is logged and only leaves the links out.
+        /// </summary>
+        private List<BalanceLinkBag> BalanceLinks( List<int> registrationIds )
+        {
+            try
+            {
+                using ( var rockContext = new RockContext() )
+                {
+                    var publicRoot = GlobalAttributesCache.Get().GetValue( "PublicApplicationRoot" ).EnsureTrailingForwardslash();
+                    return new RegistrationService( rockContext ).Queryable().AsNoTracking()
+                        .Include( r => r.RegistrationInstance )
+                        .Include( r => r.Registrants.Select( x => x.Fees ) )
+                        .Include( r => r.Registrants.Select( x => x.PersonAlias.Person ) )
+                        .Where( r => registrationIds.Contains( r.Id ) )
+                        .OrderBy( r => r.Id )
+                        .ToList()
+                        .Select( r => new BalanceLinkBag
+                        {
+                            Text = $"{r.Registrants.Select( x => x.PersonAlias?.Person?.FullName ).JoinStrings( ", " )} — {r.RegistrationInstance.Name}",
+                            BalanceDue = r.BalanceDue,
+                            Url = $"{publicRoot}Registration?RegistrationId={r.Id}"
+                        } )
+                        .Where( l => l.BalanceDue > 0m )
+                        .ToList();
+                }
+            }
+            catch ( Exception ex )
+            {
+                ExceptionLogService.LogException( new Exception( "Registration Cart: the links to pay the remaining balances could not be made.", ex ) );
+                return new List<BalanceLinkBag>();
+            }
+        }
+
+        /// <summary>
+        /// The cart as the checkout page shows it: priced, with the least that may be paid now and
+        /// the amount to offer first (<see cref="Domain.PaymentRules"/>).
+        /// </summary>
+        private PricedCartBag CheckoutBag( CartManager manager, Model.Cart cart, IEnumerable<CheckoutProblem> problems = null )
+        {
+            var priced = manager?.Price( cart ) ?? global::org.secc.RegistrationCart.Domain.Pricing.PricedCart.Empty;
+            var bag = ToBag( priced, cart, problems );
+            var payments = new CartPayments( RockContext ).Lines( cart, priced );
+            bag.MinimumDue = Domain.PaymentRules.MinimumDue( payments );
+            bag.DefaultPayment = Domain.PaymentRules.DefaultPayment( payments );
+            var minimums = payments.ToDictionary( p => p.LineItemId, p => p.MinimumDue );
+            foreach ( var line in bag.Lines )
+            {
+                line.MinimumDue = minimums[line.LineItemId];
+            }
+            return bag;
         }
 
         private FinancialGateway GetFinancialGateway()

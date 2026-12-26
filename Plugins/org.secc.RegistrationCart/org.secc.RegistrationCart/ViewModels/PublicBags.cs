@@ -48,6 +48,10 @@ namespace org.secc.RegistrationCart.ViewModels
         public decimal Subtotal { get; set; }
         public decimal DiscountTotal { get; set; }
         public decimal Total { get; set; }
+        /// <summary>The least that may be paid at checkout: the sum of each registration's minimum initial payment in Rock. Equal to <see cref="Total"/> when the cart must be paid in full. Set on the checkout page only.</summary>
+        public decimal MinimumDue { get; set; }
+        /// <summary>The amount the checkout page offers first: the sum of each registration's default payment in Rock, between <see cref="MinimumDue"/> and <see cref="Total"/>. Set on the checkout page only.</summary>
+        public decimal DefaultPayment { get; set; }
         public int ItemCount { get; set; }
     }
 
@@ -73,6 +77,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public string DiscountCode { get; set; }
         /// <summary>What the line's code takes off.</summary>
         public decimal DiscountAmount { get; set; }
+        /// <summary>The least that must be paid for this line at checkout (its registration's minimum initial payment in Rock, never more than it owes; all it owes when Rock has none or zero). Set on the checkout page only.</summary>
+        public decimal MinimumDue { get; set; }
     }
 
     public class PricedAddOnBag
@@ -452,8 +458,21 @@ namespace org.secc.RegistrationCart.ViewModels
         public string GatewayToken { get; set; }
         /// <summary>The total the shopper was shown. Checkout is refused if the cart no longer prices to it.</summary>
         public decimal ExpectedTotal { get; set; }
+        /// <summary>What the shopper chose to pay now, when less than the total (a deposit); null pays the total. Checkout is refused if it is under the cart's minimum or over its total.</summary>
+        public decimal? AmountToPay { get; set; }
+        /// <summary>Partial payment shown for each cart line, checked against the server's allocation before charging.</summary>
+        public Dictionary<int, decimal> ExpectedAllocation { get; set; }
         /// <summary>The cart the shopper was shown (<see cref="PricedCartBag.CartId"/>). Checkout is refused if their open cart is another one.</summary>
         public int? CartId { get; set; }
+    }
+
+    /// <summary>A registration with a balance and Rock's registration page for it, where it can be paid.</summary>
+    public class BalanceLinkBag
+    {
+        /// <summary>e.g. "Riley Admin — Adventure Camp 2027".</summary>
+        public string Text { get; set; }
+        public decimal BalanceDue { get; set; }
+        public string Url { get; set; }
     }
 
     public class CheckoutResultBag
@@ -466,7 +485,12 @@ namespace org.secc.RegistrationCart.ViewModels
         public PricedCartBag Cart { get; set; }
         public string ErrorMessage { get; set; }
         public int? TransactionId { get; set; }
+        /// <summary>What was paid now.</summary>
         public decimal Total { get; set; }
+        /// <summary>What the registrations still owe after this payment (zero when paid in full).</summary>
+        public decimal BalanceDue { get; set; }
+        /// <summary>Where to pay the rest: one link per registration that still owes something.</summary>
+        public List<BalanceLinkBag> BalanceLinks { get; set; } = new List<BalanceLinkBag>();
         /// <summary>One line per registration, e.g. "Riley Admin — Adventure Camp: Elementary Adventure · Jul 5–9, 2027".</summary>
         public List<string> ItemDescriptions { get; set; } = new List<string>();
         /// <summary>What stops the cart checking out as it is now (nothing was charged); <see cref="Cart"/> shows them on the lines.</summary>
