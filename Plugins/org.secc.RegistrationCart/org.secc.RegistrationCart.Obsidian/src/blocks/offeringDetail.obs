@@ -55,13 +55,13 @@
                     <!-- 2. Option -->
                     <section v-if="selectedPerson" class="rc-step">
                         <div class="rc-step-title"><span class="rc-step-num">2</span><h2>Which option for {{ firstName(selectedPerson.fullName) }}?</h2></div>
-                        <p v-if="band === GradeBand.None" class="rc-muted">
-                            {{ selectedPerson.fullName }} doesn't have a grade on file, so no options can be shown. Please contact the office to update their record.
+                        <p v-if="!eligibleVariants.length" class="rc-muted">
+                            {{ selectedPerson.notEligibleText || `Nothing here is open to ${selectedPerson.fullName}.` }}
                         </p>
-                        <p v-else-if="!eligibleVariants.length" class="rc-muted">
-                            Nothing here is open to {{ band === GradeBand.Adults ? "adults" : gradeBandText(band) + " students" }}.
+                        <p v-if="eligibleVariants.length && selectedPerson.isGradeUnknown" class="rc-muted">
+                            No grade on file for {{ firstName(selectedPerson.fullName) }}. Check this is the camp for the grade they are going into.
                         </p>
-                        <div v-else class="rc-options" role="radiogroup" aria-label="Choose an option">
+                        <div v-if="eligibleVariants.length" class="rc-options" role="radiogroup" aria-label="Choose an option">
                             <label v-for="v in allVariants" :key="v.id" class="rc-option" :class="{ 'rc-option-selected': v.id === selectedVariantId, 'rc-option-disabled': !v.eligible || isClosed(v) }">
                                 <input type="radio" name="regcart-variant" :value="v.id" :disabled="!v.eligible || isClosed(v)" v-model="selectedVariantId" />
                                 <span class="rc-option-main">
@@ -209,7 +209,7 @@
     import CartNav from "../shared/cartNav.partial.obs";
     import PendingCheckoutNotice from "../shared/pendingCheckoutNotice.partial.obs";
     import SignInNotice from "../shared/signInNotice.partial.obs";
-    import { GradeBand, SelectionMode, gradeBandText, goTo, initials, isEligible, money } from "../shared/registrationCart.partial";
+    import { GradeBand, SelectionMode, goTo, initials, isEligible, money } from "../shared/registrationCart.partial";
     import { AddOnGroupBag, AddOnItemBag, AddToCartResultBag, NavigationBag, OfferingDetailInitializationBox, RegistrantOptionBag, StartingValuesBag, UpdateCartLineResultBag, VariantBag } from "../viewModels";
 
     const config = useConfigurationValues<OfferingDetailInitializationBox>();
@@ -294,13 +294,17 @@
     const gradeOptions = config.gradeOptions ?? [];
 
     const selectedPerson = computed(() => people.value.find(p => p.personAliasId === selectedPersonAliasId.value) ?? null);
-    const band = computed<number>(() => selectedPerson.value?.gradeBand ?? GradeBand.None);
+    // Which options the person may register for is the server's decision (their grade and age
+    // on the day each starts); adding to the cart checks it again.
+    const eligibleBands = computed<Record<number, number>>(() => selectedPerson.value?.eligibleInstanceBands ?? {});
     const otherPeople = computed<string[]>(() => people.value.filter(p => p.personAliasId !== selectedPersonAliasId.value && !p.isInCart).map(p => firstName(p.fullName)).slice(0, 3));
 
     type VariantRow = VariantBag & { eligible: boolean };
-    const allVariants = computed<VariantRow[]>(() => (offering.value?.variants ?? []).map(v => ({ ...v, eligible: isEligible(v.eligibleGradeBands, band.value) })));
+    const allVariants = computed<VariantRow[]>(() => (offering.value?.variants ?? []).map(v => ({ ...v, eligible: eligibleBands.value[v.id] !== undefined })));
     const eligibleVariants = computed<VariantRow[]>(() => allVariants.value.filter(v => v.eligible));
     const selectedVariant = computed<VariantBag | null>(() => eligibleVariants.value.find(v => v.id === selectedVariantId.value) ?? null);
+    // The person's grade band on the day the chosen option starts, which decides its extras.
+    const band = computed<number>(() => selectedVariant.value ? eligibleBands.value[selectedVariant.value.id] ?? GradeBand.None : GradeBand.None);
 
     type VisibleGroup = { group: AddOnGroupBag; items: AddOnItemBag[] };
     const visibleGroups = computed<VisibleGroup[]>(() => {
@@ -555,7 +559,7 @@
             request: {
                 personAliasId: selectedPerson.value.personAliasId,
                 registrationInstanceId: selectedVariant.value.id,
-                feeItemIds: Object.values(selections.value).flat(),
+                feeItemIds: chosenItems.value.map(i => i.id),
                 fieldValues: fieldValues.value,
                 discountCode: typedDiscountCode.value
             }
@@ -668,7 +672,7 @@
                     lineItemId: editLine.lineItemId,
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,
@@ -711,7 +715,7 @@
                 request: {
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,

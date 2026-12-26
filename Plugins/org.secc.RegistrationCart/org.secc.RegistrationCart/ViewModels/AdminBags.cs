@@ -94,6 +94,16 @@ namespace org.secc.RegistrationCart.ViewModels
         /// <summary>What the cart currently shows for this instance's dates, and where it came from.</summary>
         public string EventDateText { get; set; }
         public string EventDateSource { get; set; }
+        /// <summary>
+        /// The day who may register is judged on, and why, in words for staff. Null when the day
+        /// makes no difference (every band ticked and no age or grades in its name, or no band).
+        /// </summary>
+        public string EligibilityDayText { get; set; }
+        /// <summary>
+        /// The day matters and the instance has no event start date from either source, so it
+        /// is judged by the school year after its registration opens.
+        /// </summary>
+        public bool IsJudgedWithoutEventDate { get; set; }
     }
 
     public class AdminFeeBag

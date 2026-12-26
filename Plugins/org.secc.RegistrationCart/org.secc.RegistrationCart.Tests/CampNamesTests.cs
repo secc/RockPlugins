@@ -114,6 +114,43 @@ public class CampNamesTests
     }
 
     [Theory]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR LEADER | ALL" )]
+    [InlineData( "2027 | MIDDLE SCHOOL CAMP | MINOR STUDENT | ALL" )]
+    [InlineData( "2027 | 3RD-5TH | Minor Leader | BB" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | LEADER (MINOR) | ALL" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINORS | ALL" )]
+    public void MinorRoles_AreForThoseUnder18( string template )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Null( c.MinAge );
+        Assert.Equal( 17, c.MaxAge );
+    }
+
+    [Theory]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR LEADER UNDER 16 | ALL", null, 15 )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR LEADER 14 AND OVER | ALL", 14, null )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINOR 16+ | ALL", 16, null )]
+    public void MinorRoleWithAnAgeSpelledOut_KeepsThatAge( string template, int? minAge, int? maxAge )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Equal( minAge, c.MinAge );
+        Assert.Equal( maxAge, c.MaxAge );
+    }
+
+    [Theory]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINORITY LEADER | ALL" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | NONMINOR LEADER | ALL" )]
+    [InlineData( "2027 | HIGH SCHOOL CAMP | MINORCA TRIP LEADER | ALL" )]
+    [InlineData( "2027 | MINOR PROPHETS RETREAT | STUDENT | ALL" )]   // the camp's name, not the role
+    [InlineData( "2027 | HIGH SCHOOL CAMP | ADULT LEADER | ALL" )]
+    public void WordsThatOnlyContainMinor_AreNotAnAgeLimit( string template )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Null( c.MinAge );
+        Assert.Null( c.MaxAge );
+    }
+
+    [Theory]
     [InlineData( "2026 | MIDDLE SCHOOL CAMP | ADULT LEADER | ALL" )]
     [InlineData( "2026 | MIDDLE SCHOOL CAMP | MINOR LEADER | ALL" )]
     [InlineData( "2026 | HIGH SCHOOL CAMP | OPS TEAM | ALL" )]
@@ -145,6 +182,29 @@ public class CampNamesTests
         var c = CampNames.Parse( "2026 | Staff Kids Camp - Elementary | CAMPER", null, Campuses )!;
         Assert.Equal( "Staff Kids Camp - Elementary", c.Title );
         Assert.Equal( "Camper", c.RoleText );
+    }
+
+    [Theory]
+    [InlineData( "2026 | 3RD-5TH | CAMPER | LA", 3, 5 )]
+    [InlineData( "2026 | 1ST-2ND | CAMPER | ALL", 1, 2 )]
+    [InlineData( "2026 | K-2ND | CAMPER | ALL", 0, 2 )]
+    public void CamperRolesOfAGradeRangeCamp_HaveItsGrades( string template, int minGrade, int maxGrade )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Equal( minGrade, c.MinGrade );
+        Assert.Equal( maxGrade, c.MaxGrade );
+    }
+
+    [Theory]
+    [InlineData( "2026 | 3RD-5TH | ADULT LEADER | ALL" )]     // its leaders are not in those grades
+    [InlineData( "2026 | 1ST-2ND | MINOR LEADER | ALL" )]
+    [InlineData( "2026 | 1ST-5TH | OPS TEAM ADULT | ALL" )]
+    [InlineData( "2026 | MIDDLE SCHOOL CAMP | STUDENT | BB" )]  // no grades in the name: the bands decide
+    public void OtherRoles_HaveNoGradeRange( string template )
+    {
+        var c = CampNames.Parse( template, null, Campuses )!;
+        Assert.Null( c.MinGrade );
+        Assert.Null( c.MaxGrade );
     }
 
     [Theory]

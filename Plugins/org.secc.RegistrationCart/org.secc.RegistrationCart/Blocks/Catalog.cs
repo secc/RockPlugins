@@ -185,9 +185,6 @@ namespace org.secc.RegistrationCart.Blocks
                             CampusName = campusId.HasValue ? CampusCache.Get( campusId.Value )?.Name : null,
                             Price = i.Price,
                             SessionText = DateRangeText( i.EventStart, i.EventEnd ),
-                            EligibleGradeBands = ( int ) i.Bands,
-                            MinAge = name?.MinAge,
-                            MaxAge = name?.MaxAge,
                             SpotsRemaining = i.SpotsRemaining,
                             WaitListEnabled = i.WaitListEnabled
                         } );
@@ -216,10 +213,16 @@ namespace org.secc.RegistrationCart.Blocks
                 var registered = FamilyRegistrations( family.Select( p => p.Id ).ToList(), catalog, campuses );
                 var inCart = cart?.LineItems.Where( l => l.CartRegistrant != null )
                     .Select( l => new { l.CartRegistrant.PersonAliasId, l.RegistrationInstanceId } ).ToList();
+                var options = catalog.SelectMany( t => t.Instances ).ToList();
                 box.People = family
                     .Select( p =>
                     {
                         var band = GradeBands.ForPerson( p );
+                        // Who each option is for is decided here (and again when a line is
+                        // added), for the day it is judged on; the page only shows the answer.
+                        var eligible = options.Select( i => new { i.Instance.Id, Standing = GradeBands.Standing( p, i.Limits ) } )
+                            .Where( s => s.Standing.IsEligible )
+                            .ToList();
                         return new CampPersonBag
                         {
                             PersonAliasId = p.PrimaryAliasId.Value,
@@ -231,7 +234,9 @@ namespace org.secc.RegistrationCart.Blocks
                             Age = p.Age,
                             IsSelf = p.Id == self?.Id,
                             Registrations = registered.TryGetValue( p.Id, out var list ) ? list : new List<CampRegistrationBag>(),
-                            InCartInstanceIds = inCart?.Where( l => l.PersonAliasId == p.PrimaryAliasId.Value ).Select( l => l.RegistrationInstanceId ).Distinct().ToList() ?? new List<int>()
+                            InCartInstanceIds = inCart?.Where( l => l.PersonAliasId == p.PrimaryAliasId.Value ).Select( l => l.RegistrationInstanceId ).Distinct().ToList() ?? new List<int>(),
+                            EligibleInstanceIds = eligible.Select( s => s.Id ).ToList(),
+                            GradeUnknownInstanceIds = eligible.Where( s => s.Standing.IsGradeUnknown ).Select( s => s.Id ).ToList()
                         };
                     } )
                     .ToList();

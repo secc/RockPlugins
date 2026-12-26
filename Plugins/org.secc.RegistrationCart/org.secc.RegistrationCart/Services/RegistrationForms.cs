@@ -516,6 +516,40 @@ namespace org.secc.RegistrationCart.Services
             }
         }
 
+        /// <summary>
+        /// The person as checkout will leave them, in what decides who may register: a copy, never
+        /// saved, with the Birthdate and Grade answers of their registrations written to it in
+        /// turn by the code checkout writes them with (<see cref="ApplyToPerson"/>). So it follows
+        /// whatever checkout does: a locked field keeps the value on file, a birthday with no year
+        /// is not saved, a blank grade clears the grade of a person still in school, and the last
+        /// registration to give an answer wins. A grade asked as a registrant attribute is not one
+        /// of them: it stays on the registration and never reaches the person.
+        /// </summary>
+        /// <param name="registrations">Each registration's template and answers, in the order checkout writes them.</param>
+        public Person AsAnswered( Person person, IEnumerable<(RegistrationTemplate Template, Dictionary<Guid, object> Answers)> registrations )
+        {
+            var copy = new Person
+            {
+                BirthDay = person.BirthDay,
+                BirthMonth = person.BirthMonth,
+                BirthYear = person.BirthYear,
+                GraduationYear = person.GraduationYear,
+                AgeClassification = person.AgeClassification,
+                IsLockedAsChild = person.IsLockedAsChild
+            };
+
+            foreach ( var registration in registrations )
+            {
+                var fields = registration.Template.Forms.SelectMany( f => f.Fields )
+                    .Where( f => f.FieldSource == RegistrationFieldSource.PersonField
+                        && ( f.PersonFieldType == RegistrationPersonFieldType.Birthdate || f.PersonFieldType == RegistrationPersonFieldType.Grade ) )
+                    .ToList();
+                ApplyPersonFields( fields, copy, registration.Answers ?? new Dictionary<Guid, object>(), new History.HistoryChangeList() );
+            }
+
+            return copy;
+        }
+
         /// <summary>The person's membership in the instance's group, when they already have one.</summary>
         public GroupMember GroupMemberFor( Person person, int? groupId ) =>
             groupId.HasValue && person != null
@@ -634,6 +668,10 @@ namespace org.secc.RegistrationCart.Services
                     }
 
                     return LocationService.ValidateLocationAddressRequirements( location, out var addressError ) ? null : addressError;
+
+                case RegistrationPersonFieldType.Birthdate:
+                    // Checkout would save it, and no age can be told from a birthday still to come.
+                    return answer.FromJsonOrNull<BirthdayPickerBag>()?.ToDateTime() > RockDateTime.Today ? "must not be in the future." : null;
 
                 default:
                     return null;

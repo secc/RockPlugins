@@ -58,6 +58,10 @@
                     <span>{{ registeredText }}</span>
                 </div>
 
+                <div v-if="isGradeUnknown" class="rc-notice" style="margin-bottom: 4px;">
+                    <span>No grade on file for {{ firstName(selectedPerson.fullName) }}. Choose the camp for the grade they are going into.</span>
+                </div>
+
                 <div v-if="needsCampus" class="rc-notice">
                     <span>Choose a campus above to see {{ firstName(selectedPerson.fullName) }}'s registration.</span>
                 </div>
@@ -77,7 +81,7 @@
                         </div>
                         <span class="rc-option-price">{{ money(o.price) }}</span>
                         <span v-if="optionStatus(o)" class="rc-muted rc-small">{{ optionStatus(o) }}</span>
-                        <a v-else-if="canRegister(o)" :class="['rc-btn', matches.length === 1 ? 'rc-btn-primary' : '']" :href="registerUrl(o)">
+                        <a v-else-if="canRegister(o)" :class="['rc-btn', matches.length === 1 && !isGradeUnknown ? 'rc-btn-primary' : '']" :href="registerUrl(o)">
                             {{ isFull(o) ? "Join wait list" : "Register " + firstName(selectedPerson.fullName) }}
                             <svg class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                         </a>
@@ -148,7 +152,7 @@
     import CartNav from "../shared/cartNav.partial.obs";
     import PendingCheckoutNotice from "../shared/pendingCheckoutNotice.partial.obs";
     import SignInNotice from "../shared/signInNotice.partial.obs";
-    import { initials, isEligible, money } from "../shared/registrationCart.partial";
+    import { initials, money } from "../shared/registrationCart.partial";
     import { CampBag, CampCampusBag, CampOptionBag, CampPersonBag, CampRegistrationBag, CatalogInitializationBox, NavigationBag } from "../viewModels";
 
     // Families see one card per camp (High School Camp, 3rd-5th Grade Camp, ...), not one per
@@ -194,8 +198,9 @@
         selectedCampusId.value = campuses.some(c => c.id === config.familyCampusId) ? (config.familyCampusId ?? null)
             : campuses.length === 1 ? campuses[0].id : null;
         // The one family member the camp is for (right grade and age, not yet registered or in
-        // the cart) is chosen already; with several, the family picks.
-        const ready = campPeople.value.filter(p => p.canRegister && !p.statusText);
+        // the cart) is chosen already; with several, the family picks. A person whose grade
+        // can't be checked (none on file) is never chosen for them: nothing says this is their camp.
+        const ready = campPeople.value.filter(p => p.fits && !p.statusText);
         selectedPersonAliasId.value = ready.length === 1 ? ready[0].personAliasId : null;
     }
 
@@ -226,17 +231,25 @@
     });
     onBeforeUnmount(() => window.removeEventListener("popstate", fromUrl));
 
-    /** May this person register for the option, whatever its campus? */
+    /**
+     * May this person register for the option, whatever its campus? The server decides (their
+     * grade and age on the day the option is judged on) and checks again when they are added to the cart.
+     */
     function isFor(o: CampOptionBag, p: CampPersonBag): boolean {
-        if (!isEligible(o.eligibleGradeBands, p.gradeBand)) return false;
-        // The age a role names ("Under 18") only narrows the choice when the age is on file.
-        if (p.age === null || p.age === undefined) return true;
-        return (o.minAge === null || o.minAge === undefined || p.age >= o.minAge)
-            && (o.maxAge === null || o.maxAge === undefined || p.age <= o.maxAge);
+        return (p.eligibleInstanceIds ?? []).includes(o.instanceId);
     }
 
-    // The family as this camp sees them: who it is for, and who is already going.
-    type CampPerson = CampPersonBag & { canRegister: boolean; statusText: string };
+    /**
+     * Is the option open to the person only because their grade can't be checked (none on file:
+     * a child, or an 18 or 19 year old for a student option for 18 and over)? They may be
+     * registered for it, but the page doesn't treat it as theirs.
+     */
+    function isUnchecked(o: CampOptionBag, p: CampPersonBag): boolean {
+        return isFor(o, p) && (p.gradeUnknownInstanceIds ?? []).includes(o.instanceId);
+    }
+
+    // The family as this camp sees them: who it is for, who may be registered, and who is already going.
+    type CampPerson = CampPersonBag & { canRegister: boolean; fits: boolean; statusText: string };
     const campPeople = computed<CampPerson[]>(() => people.value
         .map(p => {
             const registrations = campRegistrations(p);
@@ -244,11 +257,13 @@
             return {
                 ...p,
                 canRegister: campOptions.value.some(o => isFor(o, p)),
+                fits: campOptions.value.some(o => isFor(o, p) && !isUnchecked(o, p)),
                 statusText: registrations.length ? (registrations.every(r => r.isWaitList) ? "On wait list" : "Registered") : inCart ? "In your cart" : ""
             };
         })
-        // Those the camp is for come first; the family's own order is kept within each group.
-        .sort((a, b) => Number(b.canRegister) - Number(a.canRegister)));
+        // Those the camp is for come first, then those who may be registered though their grade
+        // is not on file; the family's own order is kept within each group.
+        .sort((a, b) => (Number(b.fits) + Number(b.canRegister)) - (Number(a.fits) + Number(a.canRegister))));
 
     function campRegistrations(p: CampPersonBag): CampRegistrationBag[] {
         return (p.registrations ?? []).filter(r => r.campKey === openCampKey.value);
@@ -280,6 +295,8 @@
         o.campusId === null || o.campusId === undefined || campusId === null || o.campusId === campusId;
 
     const personOptions = computed<CampOptionBag[]>(() => selectedPerson.value ? campOptions.value.filter(o => isFor(o, selectedPerson.value as CampPersonBag)) : []);
+    /** The selected person's options here are open to them with no grade to check: the family is told to pick the right camp. */
+    const isGradeUnknown = computed<boolean>(() => personOptions.value.some(o => isUnchecked(o, selectedPerson.value as CampPersonBag)));
     // Several campuses and none chosen: ask, rather than list every campus's option.
     const needsCampus = computed<boolean>(() => campCampuses.value.length > 1 && selectedCampusId.value === null && personOptions.value.length > 0);
     const matches = computed<CampOptionBag[]>(() => personOptions.value.filter(o => isAtCampus(o, selectedCampusId.value)));
@@ -287,7 +304,7 @@
 
     const noMatchText = computed<string>(() => {
         const name = firstName(selectedPerson.value?.fullName);
-        if (!personOptions.value.length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${selectedPerson.value?.gradeText ?? "grade not set"}).`;
+        if (!personOptions.value.length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${selectedPerson.value?.gradeText ?? "grade not set"}). Who can register goes by the grade they will be in, and their age, when it is held.`;
         const campus = campCampuses.value.find(c => c.id === selectedCampusId.value)?.name ?? "that campus";
         return `Nothing is open for ${name} at ${campus}. It is open at:`;
     });

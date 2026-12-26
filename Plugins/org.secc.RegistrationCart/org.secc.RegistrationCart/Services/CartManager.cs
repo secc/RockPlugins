@@ -411,11 +411,16 @@ namespace org.secc.RegistrationCart.Services
                 return Refuse( result, "A registration can only move to another option of the same registration." );
             }
 
-            var band = GradeBands.ForPerson( registrantPerson );
-            if ( !Eligibility.IsVariantEligible( new global::org.secc.RegistrationCart.Domain.Entities.OfferingVariant { EligibleGradeBands = option.Bands }, band ) )
+            // Never the browser's word for it: who the option is for (the bands ticked in the
+            // cart's settings, the age and grades its names give) is checked here, for the day
+            // the option starts. The camper's band that day also decides their extras, below.
+            var standing = GradeBands.Standing( registrantPerson, option.Limits );
+            if ( !standing.IsEligible )
             {
-                return Refuse( result, $"{registrantPerson.FullName} ({GradeBands.Friendly( band )}) is not eligible for {option.Instance.Name}." );
+                return Refuse( result, GradeBands.Refusal( registrantPerson, option.Instance.Name, option.Limits, standing ) );
             }
+
+            var band = standing.Band;
 
             // The camper's cart registrant, if they have one already; a new one is saved with the line.
             var registrant = existing?.CartRegistrant ?? cart?.Registrants.FirstOrDefault( r => registrantAliasIds.Contains( r.PersonAliasId ) );
@@ -451,6 +456,17 @@ namespace org.secc.RegistrationCart.Services
             var forms = new RegistrationForms( _rockContext );
             var groupId = catalog.GetLinkedGroupId( option.Instance.Id );
             var answers = forms.Normalize( template.Template, registrantPerson, groupId, RegistrationForms.TemplateAnswers( template.Template, fieldValues ) );
+
+            // Checkout saves the birthday and grade on the form to the camper's record, so the
+            // camper has to fit the option as that will leave them too: the same check, before
+            // any payment. Checkout looks again, across all their registrations in the cart.
+            var asAnswered = forms.AsAnswered( registrantPerson, new[] { (template.Template, answers) } );
+            var answeredStanding = GradeBands.Standing( asAnswered, option.Limits );
+            if ( !answeredStanding.IsEligible )
+            {
+                return Refuse( result, $"{GradeBands.AnswerRefusal( registrantPerson, asAnswered, option.Instance.Name, option.Limits, answeredStanding )} If that is wrong, correct it on the form. If it is right, this is not the camp for them: register them for the camp for their age and the grade they are going into instead." );
+            }
+
             var addOns = new List<CartLineItemAddOn>();
             var requested = new HashSet<int>( feeItemIds ?? Enumerable.Empty<int>() );
 

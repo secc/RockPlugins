@@ -82,7 +82,8 @@ namespace org.secc.RegistrationCart.Services
         /// <summary>
         /// Problems that stop this cart checking out. Empty = OK. Re-checks at checkout what held
         /// when each line was added: the instance and its template are active and shown in the
-        /// cart, registration is open, the instance has an account, each line's extras are still
+        /// cart, registration is open, the instance has an account, each camper may still register
+        /// for it (band, grade and age on the day it starts), each line's extras are still
         /// offered, and its answers are complete for where it is placed (a camper who came off the
         /// wait list owes the answers wait-listed registrants skip) and are ones Rock will save, and
         /// each line's discount code can still be used.
@@ -213,6 +214,11 @@ namespace org.secc.RegistrationCart.Services
             var catalog = new CatalogService( _rockContext );
             var personAliasService = new PersonAliasService( _rockContext );
             var camperOptions = new HashSet<string>();
+            var limits = catalog.GetLimits( instances.Values );
+            var feeItemBands = new FeeItemSettingService( _rockContext ).Queryable().AsNoTracking()
+                .Where( s => feeItemIds.Contains( s.RegistrationTemplateFeeItemId ) )
+                .ToList()
+                .ToDictionary( s => s.RegistrationTemplateFeeItemId, s => s.EligibleGradeBands );
 
             // Who the payer may register now (themselves and their family), as when a line is
             // added: a camper who has left the family since can't be registered by them.
@@ -220,6 +226,7 @@ namespace org.secc.RegistrationCart.Services
             var familyPersonIds = payerPersonId.HasValue
                 ? new HashSet<int>( new PersonService( _rockContext ).GetFamilyMembers( payerPersonId.Value, true ).Select( m => m.PersonId ) )
                 : new HashSet<int>();
+            var asAnswered = new Dictionary<int, Person>();
             foreach ( var line in cart.LineItems.OrderBy( l => l.Id ) )
             {
                 if ( !instances.TryGetValue( line.RegistrationInstanceId, out var instance ) || line.CartRegistrant == null )
@@ -232,6 +239,47 @@ namespace org.secc.RegistrationCart.Services
                 {
                     problems.Add( new CheckoutProblem( $"{line.CartRegistrant.DisplayName} is no longer in your family, so you can't register them. Please remove the registration.", new[] { line.Id } ) );
                     continue;
+                }
+
+                // Who the option is for, as when the line was added: its settings, its dates or
+                // the camper's record may have changed since.
+                var standing = person != null ? GradeBands.Standing( person, limits[instance.Id] ) : null;
+                if ( standing != null && !standing.IsEligible )
+                {
+                    problems.Add( new CheckoutProblem( $"{GradeBands.Refusal( person, instance.Name, limits[instance.Id], standing )} Please remove the registration.", new[] { line.Id } ) );
+                    continue;
+                }
+
+                // And as their record will be once the birthday and grade on their forms are
+                // saved to it: by every registration of theirs in the cart, in the order
+                // checkout writes them, so one form can't leave a record another option refuses.
+                var answers = RegistrationForms.FromJson( line.FieldValuesJson );
+                if ( person != null )
+                {
+                    if ( !asAnswered.TryGetValue( line.CartRegistrantId, out var answeredPerson ) )
+                    {
+                        answeredPerson = asAnswered[line.CartRegistrantId] = forms.AsAnswered( person, cart.LineItems
+                            .Where( l => l.CartRegistrantId == line.CartRegistrantId && instances.ContainsKey( l.RegistrationInstanceId ) )
+                            .OrderBy( l => l.Id )
+                            .Select( l => (instances[l.RegistrationInstanceId].RegistrationTemplate, RegistrationForms.FromJson( l.FieldValuesJson )) ) );
+                    }
+
+                    var answeredStanding = GradeBands.Standing( answeredPerson, limits[instance.Id] );
+                    if ( !answeredStanding.IsEligible )
+                    {
+                        problems.Add( new CheckoutProblem( $"{GradeBands.AnswerRefusal( person, answeredPerson, instance.Name, limits[instance.Id], answeredStanding )} If that is wrong, edit the registration and correct the form. If it is right, remove this registration and add the camp for their age and the grade they are going into.", new[] { line.Id } ) );
+                        continue;
+                    }
+                }
+
+                // Their band that day also decides their extras, as when the line was added.
+                foreach ( var addOn in line.AddOns.Where( a => standing != null && offeredFeeItemIds.Contains( a.RegistrationTemplateFeeItemId ) ) )
+                {
+                    var bands = feeItemBands.TryGetValue( addOn.RegistrationTemplateFeeItemId, out var set ) ? set : CartSettings.DefaultGradeBands;
+                    if ( ( bands & standing.Band ) == 0 )
+                    {
+                        problems.Add( new CheckoutProblem( $"\"{addOn.SnapshotName}\" is not available for {line.CartRegistrant.DisplayName}. Please edit the registration.", new[] { line.Id } ) );
+                    }
                 }
 
                 var duplicate = person != null ? CartManager.DuplicateRegistration( _rockContext, person.Id, instance.Id, instance.Name, line.CartRegistrant.DisplayName, cart.Id ) : null;
@@ -249,7 +297,6 @@ namespace org.secc.RegistrationCart.Services
                     continue;
                 }
 
-                var answers = RegistrationForms.FromJson( line.FieldValuesJson );
                 var answerProblems = forms.CheckAnswers( instance.RegistrationTemplate, person, catalog.GetLinkedGroupId( instance.Id ), answers, line.IsWaitList );
                 if ( answerProblems.Any() )
                 {

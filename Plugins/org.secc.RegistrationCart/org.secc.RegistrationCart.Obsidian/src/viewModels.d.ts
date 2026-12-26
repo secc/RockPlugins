@@ -42,6 +42,8 @@ export type AdminTemplateBag = {
 export type AdminInstanceBag = {
     campusName?: string | null;
 
+    eligibilityDayText?: string | null;
+
     eligibleGradeBands: number;
 
     eventDateSource?: string | null;
@@ -55,6 +57,8 @@ export type AdminInstanceBag = {
     hasAccount: boolean;
 
     id: number;
+
+    isJudgedWithoutEventDate: boolean;
 
     isOpen: boolean;
 
@@ -272,12 +276,6 @@ export type CampOptionBag = {
 
     sessionText?: string | null;
 
-    eligibleGradeBands: number;
-
-    minAge?: number | null;
-
-    maxAge?: number | null;
-
     spotsRemaining?: number | null;
 
     waitListEnabled: boolean;
@@ -299,6 +297,10 @@ export type CampPersonBag = {
     registrations?: CampRegistrationBag[] | null;
 
     inCartInstanceIds?: number[] | null;
+
+    eligibleInstanceIds?: number[] | null;
+
+    gradeUnknownInstanceIds?: number[] | null;
 };
 
 export type CampRegistrationBag = {
@@ -434,8 +436,6 @@ export type VariantBag = {
 
     deadlineText?: string | null;
 
-    eligibleGradeBands: number;
-
     feeItemsRemaining?: Record<number, number> | null;
 
     id: number;
@@ -485,6 +485,12 @@ export type RegistrantOptionBag = {
     isSelf: boolean;
 
     personAliasId: number;
+
+    eligibleInstanceBands?: Record<number, number> | null;
+
+    isGradeUnknown: boolean;
+
+    notEligibleText?: string | null;
 };
 
 export type AddToCartRequestBag = {

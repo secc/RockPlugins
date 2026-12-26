@@ -270,7 +270,23 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    linkage when present.
 4. **Catalog settings:** Admin Tools › Installed Plugins › Registration Cart.
    Turn on each template that should be sold through the cart, and set who each instance and
-   extra is for. Link the catalog page from the site's navigation when it's ready.
+   extra is for. Who may register is judged on the day an instance's event starts. **A summer
+   camp needs no date for that:** an instance with no event start date is judged at the start
+   of the school year after its registration opens, so a 2nd grader registering in the spring
+   goes to the 3rd-5th camp. **An event held in the same school year its registration opens
+   in (a fall or winter retreat) needs its start date**, or its students are judged a grade
+   too high; so does a camp whose registration opens after the Grade Transition Date for
+   that same summer, and an option with an age in its name (`UNDER 18`, `18 AND OVER`, `MINOR`), whose
+   age is otherwise checked at the start of the school year instead of on the camp's first
+   day. Do not date a summer camp before the Grade Transition Date (a camp that starts in
+   late May): it would be judged in the grade its campers are leaving. Leave its dates blank;
+   the cart then shows families no dates for it. Under each instance's dates the page says which day it is judged on and why, each
+   template's header notes how many of its instances shown in the cart have no event date,
+   and the page can fill one pair of dates into every instance of a template that has none
+   entered (it fills the form; Save stores them). A calendar link only supplies the date
+   when it names an event occurrence with a schedule; SECC's camp linkages name a group
+   only, so a date that is needed has to be entered here. Link the catalog page from the
+   site's navigation when it's ready.
 5. **Discount codes:** set them up on each Rock registration template's Discounts, as before.
    **Financial assistance:** set the Offering block's *Discount Code Workflow* to WF 725
    (`fd55a10c-e44a-4a02-b347-37cb9f67be66`), as block 4171 had it for the fork. Leave the
@@ -376,7 +392,65 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `YEAR | CAMP | ROLE | CAMPUS`. The campus part may list several short codes (`SL/BT`,
   `CW, LA, PR`): the option then shows under each of those campuses. A list counts only when
   every entry is a campus; otherwise (and for `ALL`) the option is for every campus. A role's
-  age limit is read from `UNDER 18`, `18 AND OVER`, `18 & OVER` and `18+`.
+  age limit is read from `UNDER 18`, `18 AND OVER`, `18 & OVER` and `18+`, and from the word
+  `MINOR` (`MINOR LEADER`, `MINOR STUDENT`: under 18; an age the role spells out wins, and a
+  word that only contains "minor" is not one). A camp's grades are read from a camp part such
+  as `3RD-5TH` or `K-2ND`.
+- **Who can register:** an instance is for the bands ticked on the settings page, and its
+  template's name can narrow that: an age (`UNDER 18`, `18 AND OVER`, `MINOR`) and, for campers, the
+  camp's grades (`3RD-5TH`; leaders and ops teams are not held to them, nor is an option ticked
+  for Adults alone). All of it is judged on
+  **the day the instance's event starts** (the dates on the settings page, else its linked
+  calendar event; today once it has started), because camps go by the grade
+  a child is going into: a 2nd grader in December is a 3rd grader at a July camp. Rock's Grade
+  Transition Date decides when the school year turns. An event dated on the transition date
+  itself (June 1) is judged in the new grade, because a camp is for the grade its campers are
+  going into; Rock itself moves grades up the day after, and the cart keeps to that whenever it
+  judges as of today, so it never disagrees with the grade Rock shows for a person. An event
+  dated before the transition date is judged in the grade of that day. That is what makes a
+  retreat during the school year right, and it means **a summer camp dated before the
+  transition date would be judged in the grade its campers are leaving: leave its dates blank**
+  and the coming-school-year rule below applies. **An instance with no event start
+  date is judged on the first day of the school year that follows the day its registration
+  opens** (`EligibilityService.JudgedOn`): the day after the first Grade Transition Date on or
+  after the instance's registration start date (the day the instance was created when it has
+  none), and today once that day has passed. Registration that opens February 16, 2027 is
+  judged as of June 2, 2027, so a 3rd-5th camp takes the children who are in 2nd-4th grade
+  while they register. Ages go by the same day. That is right for a summer camp and a grade
+  too high for an event held before the school year turns (registration that opens October 1,
+  2026 for a January retreat is also judged as of June 2, 2027), and a year out for
+  registration that opens after the transition date for a camp that same summer; those need
+  the start date. The settings page shows the day each instance is judged on and why
+  (`EligibilityService.DescribeDay`), except for one open to every band with no age or grades
+  in its name, which reads the same on any day. The class graduating in the event's
+  calendar year still counts as High School until that year ends, so new graduates can go to
+  High School Camp; one who is 18 counts as an adult for an option only adults may take (an
+  adult leader's). Child or adult goes by age that day when Rock has a birth date (under 18 is
+  a child; Rock's "lock as child" wins), and by Rock's age classification only without one. An
+  adult with no grade on file is in the Adults band, with one exception: **a person with no
+  grade on file who is 18 or 19 on the day the option is judged on can be registered for a
+  student option whose name asks for 18 and over** (`STUDENT 18 AND OVER`, `18+`; not one that
+  is also ticked for Adults, which takes them as an adult anyway). That is a senior or new
+  graduate whose grade nobody entered; from 20 up a person with no grade is a parent and is
+  still refused (`EligibilityService.OldestStudentAgeWithoutGrade`), as is one with no birth
+  year on file whom Rock classifies an adult. Like a child with no grade, they are never
+  chosen or suggested by the page. **A child with no grade on file can be
+  registered for any option open to students:** their band and the grades in a camp's name
+  can't be checked, so only an age in the name holds them, and an option for Adults alone
+  still refuses them (the registration form asks the grade they are going into). They count
+  as a student of the option for its extras. Nothing is chosen for them: the catalog does not
+  select them when a camp opens or mark an option as theirs, lists them after the family
+  members the camp fits, and says "No grade on file for (name). Choose the camp for the grade
+  they are going into." (`CamperStanding.IsGradeUnknown`). A child whose grade is on file but
+  outside school (not started, or graduated in an earlier year while under 18) is still
+  refused. An age limit can't be checked without a
+  birth date (or with a birthday that has no year), so it lets the person through; child or
+  adult then goes by Rock's age classification. The server decides (`EligibilityService.Check`,
+  `GradeBands.Standing`): the pages show only what it sent, adding or changing a line checks
+  again, and so does checkout (a camper who no longer fits is a problem on the cart until the
+  line is removed, and an extra their band no longer allows until the line is edited). Ticking **Adults** next to a student band lets any adult in the family
+  register, a parent included, so the settings page warns about it; a `STUDENT 18 AND OVER`
+  option needs only High School.
 - **Seats go to whoever pays first:** open carts hold no seats; the catalog's "spots
   remaining" is what's left for the viewer's next camper. Claim, validate and seat placement run
   under a per-instance SQL app lock (`SeatLock`, held for milliseconds, not through the gateway
@@ -407,6 +481,25 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   The server checks the answers too, when a line is added or changed and before checkout
   charges: required fields for where the camper is placed (fields with visibility rules are left
   to the browser, as in Rock), and email, middle name, phone and address against Rock's rules.
+  A birthday in the future is refused.
+  **The birthday and grade on the form must fit the option as well.** Checkout saves Rock's
+  Birthdate and Grade person fields to the camper's record, so the same eligibility check runs
+  a second time on the record as those answers will leave it, when the line is saved and again
+  at checkout, before any payment. That record is worked out by the code checkout writes with,
+  on a copy that is never saved (`RegistrationForms.AsAnswered`), so it follows whatever
+  checkout does: a locked field keeps the value on file, a birthday with no year is not saved,
+  and a blank Grade clears the grade of a camper still in school. Checkout applies every
+  registration the camper has in the cart, in the order it writes them, so one form can't
+  leave a record another of their options refuses. The record as it stands and the record as
+  answered must both pass: an answer can't let in a camper their record keeps out, and can't
+  leave a record the option would refuse. The refusal names the camper, says what the form says
+  and why that does not fit, and tells the family to correct the form or register for the camp
+  for their age and the grade they are going into; nothing is saved to the person. Not
+  checked: **a grade asked as a registrant attribute**, which is how the camp templates ask it.
+  That answer stays on the registration and never changes the person, and the cart can't tell
+  which question is the grade question or which school year it means, so only its own list of
+  choices limits it. Rock's Grade person field reads the grade picked as the grade the camper
+  is in today, not the one they are going into. Extras still go by the band on the record.
   "Lock if values exist" fields with a value on file are shown disabled, and the value on file
   is what the cart keeps. Answers are stored on the cart line and written at checkout the way
   Rock writes them: registrant attributes with the registration; person fields (name excepted;
@@ -491,4 +584,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-25
