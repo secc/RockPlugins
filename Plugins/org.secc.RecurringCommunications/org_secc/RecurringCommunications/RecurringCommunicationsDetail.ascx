@@ -30,7 +30,7 @@
                     <asp:Panel runat="server" ID="pnlSMS" CssClass="well form-well">
                         <fieldset>
                             <legend>SMS Details</legend>
-                            <Rock:DefinedValuePicker runat="server" ID="dvpPhoneNumber" Label="From Number" />
+                            <Rock:SystemPhoneNumberPicker runat="server" ID="pnpPhoneNumber" Label="From Number" />
                             <Rock:RockTextBox runat="server" ID="tbSMSBody" Label="Text Message" TextMode="MultiLine"
                                 Height="200" />
                         </fieldset>

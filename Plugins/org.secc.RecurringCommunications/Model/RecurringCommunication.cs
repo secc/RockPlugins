@@ -52,9 +52,9 @@ namespace org.secc.RecurringCommunications.Model
         [DataMember]
         public string SMSBody { get; set; }
         [DataMember]
-        public int? PhoneNumberValueId { get; set; }
+        public int? SmsFromSystemPhoneNumberId { get; set; }
         [LavaVisible]
-        public virtual DefinedValue PhoneNumberValue { get; set; }
+        public virtual SystemPhoneNumber SmsFromSystemPhoneNumber { get; set; }
         [DataMember]
         public string PushMessage { get; set; }
         [DataMember]
@@ -74,7 +74,7 @@ namespace org.secc.RecurringCommunications.Model
         public RecurringCommunicationConfiguration()
         {
             this.HasRequired( rc => rc.DataView ).WithMany().HasForeignKey( dv => dv.DataViewId ).WillCascadeOnDelete( false );
-            this.HasOptional( rc => rc.PhoneNumberValue ).WithMany().HasForeignKey( dv => dv.PhoneNumberValueId ).WillCascadeOnDelete( false );
+            this.HasOptional( rc => rc.SmsFromSystemPhoneNumber ).WithMany().HasForeignKey( rc => rc.SmsFromSystemPhoneNumberId ).WillCascadeOnDelete( false );
             this.HasOptional( rc => rc.TransformationEntityType ).WithMany().HasForeignKey( et => et.TransformationEntityTypeId ).WillCascadeOnDelete( false );
             this.HasEntitySetName( "RecurringCommunications" );
         }
