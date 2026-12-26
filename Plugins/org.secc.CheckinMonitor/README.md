@@ -121,6 +121,11 @@ Keys in **bold** are the attribute keys used in code.
 - Manual check-in behavior (add person/phone/PIN, QR validation, reprint) is all in
   `SuperCheckin.ascx.cs`; the workflow activity names it drives come from the **Checkin Activity** /
   **Reprint Activity** block settings, so wiring it to a different check-in template is a config change.
+- **Canceling a mobile check-in:** Cancel on a mobile reservation ends the whole mobile check-in, for every
+  person on it. The Check-In Monitor (OZ) hides Cancel until the reservation hold ends. If a hold starts after
+  the button was drawn, clicking it shows a message with the time the hold ends. Super Check-in doesn't wait for
+  the hold. Once the family completes the check-in, or if the reservation has no active mobile record, Cancel
+  ends only that person's attendance.
 - **Label printing:** Super Checkin and the Mobile Check-in Viewer print server labels through FamilyCheckin's
   `LabelPrinter` (see [org.secc.FamilyCheckin](../org.secc.FamilyCheckin/README.md)). A printer that can't be
   reached or fails doesn't stop the check-in, and the failure is written to the Exception Log. Completing a mobile
@@ -156,4 +161,4 @@ Keys in **bold** are the attribute keys used in code.
 - Search input is seeded into the standard check-in workflow in `SuperSearch.ascx.cs`
   (`ProcessActivity`), so the matching/family logic lives in the configured workflow, not this block.
 
-Last updated: 2026-10-28
+Last updated: 2026-12-23

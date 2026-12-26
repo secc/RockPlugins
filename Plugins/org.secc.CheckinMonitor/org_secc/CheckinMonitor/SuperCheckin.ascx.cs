@@ -445,6 +445,8 @@ namespace RockWeb.Plugins.org_secc.CheckinMonitor
                 var attendanceItem = attendanceService.Get( attendanceItemId );
 
                 attendanceItem.EndDateTime = Rock.RockDateTime.Now;
+                //A later kiosk check-in can reuse this attendance, and must not look like a mobile reservation
+                attendanceItem.QualifierValueId = null;
                 AttendanceCache.AddOrUpdate( attendanceItem );
                 _rockContext.SaveChanges();
             }
