@@ -8,8 +8,8 @@ This plugin is Southeast's collection of custom Rock **scheduled jobs**. Each cl
 Quartz's `IJob` and is wired up as a Rock Job (Admin > System Settings > Jobs), configured entirely
 through Rock job attributes — no code change is needed to schedule or re-point one. The jobs span
 ongoing maintenance (closing workflows, syncing attendance, cleaning phone numbers) and targeted
-one-time data fixes (pickleball-credit migration, facilities-team relocation). It also ships two EF
-plugin migrations that stand up supporting data and a tracking table.
+one-time data fixes (pickleball-credit migration, facilities-team relocation). It also ships three EF
+plugin migrations that stand up supporting data and two tables.
 
 ## Project Info
 
@@ -25,7 +25,7 @@ plugin migrations that stand up supporting data and a tracking table.
 / (root)        Most jobs — workflow, communication, attendance, person/device maintenance
 /Event/         Event-area jobs: camp-placement import, event check-in relationships, GivesBack
 /Rock13/        Jobs targeting Rock v13 behavior (phone-number type cleanup)
-/Migrations/    Rock plugin migrations (group-type roles, camp-import tracking table)
+/Migrations/    Rock plugin migrations (group-type roles, camp-import and communication-override tables)
 ```
 
 ## Components
@@ -39,8 +39,8 @@ Rock job attributes (read from the `JobDataMap`).
 |-------------|---------|--------------|
 | `CloseDeseasedPastoralWorkflows` | Close Active pastoral-care workflows whose person is marked deceased (see [below](#closedeseasedpastoralworkflows)). | Hospital Admission / Nursing Home Resident / Homebound Person workflow types |
 | `CompleteWorkflows` | Bulk-close workflows of the selected type(s) past an expiration age. | Workflow Types, Close Status, Expiration Age, Expiration Calc Last Used |
-| `DisableCommunicationsForInactivePeople` | Turn off email/SMS for inactive people; snapshot original prefs to a DefinedType. | Inactive Person Communication Overrides Defined Type, Lookback Days, Dry Run |
-| `RestoreCommunicationsForReactivatedPeople` | Restore email/SMS prefs for re-activated people from the stored snapshots. | Inactive Person Communication Overrides Defined Type, Dry Run |
+| `DisableCommunicationsForInactivePeople` | Turn off email/SMS for inactive people; save original prefs to `_org_secc_Jobs_InactiveCommunicationOverride`. | Lookback Days, Dry Run |
+| `RestoreCommunicationsForReactivatedPeople` | Restore email/SMS prefs for re-activated people from the saved prefs. | Dry Run |
 | `EasterChildrensAttendance` | Pull Easter SEKids vs. worship-service attendance analytics. | Easter Sunday Date, SE!Kids / Worship Schedule Categories, Command Timeout |
 | `SendAttendanceReminderForCheckIns` | Rock's legacy group-type attendance reminder, except kiosk check-ins a leader has not confirmed do not count as attendance entered (see [below](#sendattendancereminderforcheckins)). | Group Type, System Communication, Send Reminders, Send Using, Campuses, Parent Group |
 | `SetFirstAttendanceDate` | Backfill each person's first-attendance date (batched SQL). | Command Timeout, Take |
@@ -56,6 +56,15 @@ Rock job attributes (read from the `JobDataMap`).
 | `Event.CopyCommunityGivesBackSchools` | Copy Community Gives Back school records into a new campaign. | Destination Campaign Name, Source Campaign, Copy Inactive Schools |
 | `Event.CampPlacementImportBackgroundJob` | Background runner for a camp-placement CSV import (driven by a `RunId`). | RunId (passed via JobDataMap, not a job attribute) |
 | `Rock13.PhoneNumberCleanup` | Clean up duplicate phone-number types (Rock v13). **Note: not in the `.csproj` `<Compile>` list, so it is not currently built.** | (none) |
+
+### Inactive communication preferences
+
+The disable job saves the current email preference and SMS flags for inactive people. The restore
+job applies them once the person is active again, only to phone numbers still on their record.
+Both jobs filter by saved person Id in SQL, recheck eligibility before changing a person and save
+the preferences and snapshot together. A cancelled save leaves both unchanged and is reported
+separately. An invalid saved email preference leaves the snapshot in place and raises a job warning.
+See [the deployment and rollback steps](../../Tools/ROCK-9642/README.md) before upgrading.
 
 ### SendAttendanceReminderForCheckIns
 
@@ -104,6 +113,7 @@ deploy. Tests live in `org.secc.Jobs.Tests`.
 |-----------|----------|
 | `001_EventRelationshipRoles` | "Event Can Checkin" / "Event Allow Checkin By" roles on the Known Relationships group type. |
 | `002_CampPlacementImportRun` | `_org_secc_CampPlacementImportRun` table tracking camp-import run status/progress. |
+| `003_InactiveCommunicationOverrides` | `_org_secc_Jobs_InactiveCommunicationOverride` table holding inactive people's original email/SMS preferences, filled from the old "Inactive Person Communication Overrides" Defined Type. |
 
 ## Dependencies & Integrations
 
@@ -121,6 +131,8 @@ Ships Rock plugin migrations under `/Migrations/`:
 
 - `001_EventRelationshipRoles` — adds the event check-in known-relationship roles (`MigrationNumber 1`).
 - `002_CampPlacementImportRun` — creates the camp-placement import tracking table (`MigrationNumber 2`).
+- `003_InactiveCommunicationOverrides` — creates the communication-override table and copies the old Defined
+  Values into it (`MigrationNumber 3`). Deploy steps, cleanup and rollback: `Tools/ROCK-9642/README.md`.
 
 ## Observations
 
@@ -154,4 +166,4 @@ Ships Rock plugin migrations under `/Migrations/`:
   [org.secc.PastoralCare](../org.secc.PastoralCare/README.md); attendance utilities live in
   [org.secc.FamilyCheckin](../org.secc.FamilyCheckin/README.md).
 
-Last updated: 2026-12-14
+Last updated: 2026-12-23
