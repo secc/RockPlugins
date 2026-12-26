@@ -148,6 +148,8 @@ org.secc.RegistrationCart/              C# plugin assembly
   Domain/                               Pure pricing/eligibility engine (no Rock types): Enums,
                                         CheckoutRules (seats, fee limits, checkout outcomes),
                                         AnswerRules, DiscountRules (template discount codes),
+                                        FamilyCamps (which camp a remaining family member is
+                                        offered; the list of people chosen together),
                                         Entities (pricing model), Pricing/PricingEngine,
                                         Pricing/EligibilityService, Pricing/PricedCart
   Jobs/CartMaintenance                  Abandons idle carts, reopens checkouts that stopped
@@ -158,7 +160,7 @@ org.secc.RegistrationCart/              C# plugin assembly
   Model/                                7 entities: 3 overlays, 4 cart tables
   Services/                             CatalogService, CartManager, CartPricing, CartSettings,
                                         CheckoutProcessor, CheckoutProblem, DiscountCodeWorkflow,
-                                        FeeItemUsage, GradeBands, PendingCheckouts,
+                                        FamilyOverview, FeeItemUsage, GradeBands, PendingCheckouts,
                                         RegistrationForms, RegistrationSignatures, SeatCounter,
                                         SeatLock, SeatPlanner, TemplateDiscounts
   ViewModels/                           Bags/boxes shared with the Obsidian blocks
@@ -169,7 +171,7 @@ org.secc.RegistrationCart.Obsidian/     Vue 3 / Obsidian frontend
                                         order summary, tokenizer, ...)
   src/viewModels.d.ts                   Generated from the C# bags (npm run viewmodels)
 org.secc.RegistrationCart.Tests/        xunit: pricing, eligibility, grade bands, checkout
-                                        rules, answer rules, discount rules
+                                        rules, answer rules, discount rules, family camps
 plugin.json / BuildPlugin.ps1           Rock plugin packaging
 ```
 
@@ -179,9 +181,9 @@ plugin.json / BuildPlugin.ps1           Rock plugin packaging
 
 | Block | Page (created by migration) | What it does | Settings |
 |-------|-----------------------------|--------------|----------|
-| Registration Cart Catalog (`Catalog`) | Public site › Registration (`/registrations`), hidden from navigation | Lists templates turned on in the cart's settings that have an open instance. | Heading, Intro, Offering Detail Page, Cart Page |
-| Registration Cart Offering (`OfferingDetail`) | `/registrations/offering/{OfferingKey}` | Pick a family member (or add a child, with their birthday and grade), an instance and fees, fill in the template's registration forms, and enter the camper's discount code; add to cart. With `?LineId=` it edits that cart line instead (see *Editing a line*). | Allow Adding Family Members, Maximum Family Members Added Per Day, Discount Code Workflow, Cart Page, Catalog Page |
-| Registration Cart (`Cart`) | `/registrations/cart` | Cart with pricing (each line's discount code); edit or remove lines; shows what would stop a line checking out. | Checkout Page, Catalog Page, Offering Detail Page |
+| Registration Cart Catalog (`Catalog`) | Public site › Registration (`/registrations`), hidden from navigation | Lists templates turned on in the cart's settings that have an open instance. On a camp's page a family can choose several people at once and go through their forms one after another (see *Registering several children*). | Heading, Intro, Offering Detail Page, Cart Page |
+| Registration Cart Offering (`OfferingDetail`) | `/registrations/offering/{OfferingKey}` | Pick a family member (or add a child, with their birthday and grade), an instance and fees, fill in the template's registration forms, and enter the camper's discount code; add to cart. With `?LineId=` it edits that cart line instead (see *Editing a line*). With `?Next=` it goes on to the next chosen person's page once this one is added, instead of the cart. | Allow Adding Family Members, Maximum Family Members Added Per Day, Discount Code Workflow, Cart Page, Catalog Page |
+| Registration Cart (`Cart`) | `/registrations/cart` | Cart with pricing (each line's discount code); edit or remove lines; shows what would stop a line checking out. Under the lines, **Your family**: who is in the cart or registered, who isn't yet, and a link to each remaining child's camp. | Checkout Page, Catalog Page, Offering Detail Page, Show Family Members |
 | Registration Cart Checkout (`Checkout`) | `/registrations/checkout` | Payment + checkout. Uses the gateway's Obsidian hosted control when it has one, else a My Well tokenizer iframe. Lines that need fixing show with an Edit link. | Financial Gateway, Batch Name Prefix, Tokenizer Script URL / Gateway URL / Public Key, Cart Page, Catalog Page, Offering Detail Page |
 | Registration Cart Settings (`AdminCatalogSettings`) | Admin Tools › Installed Plugins › Registration Cart (`/admin/registration-cart`) | Per template/instance/fee item visibility, eligibility, image, order. When there are any, lists the **checkouts needing a payment check** with *reopen* and *close* (see *Unconfirmed checkouts*). Saves, that list and its actions require block EDIT. | Catalog Page |
 
@@ -301,11 +303,18 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
   them; fee item limits), `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
-  Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
-  per line: it never reaches another line, a shared code applies to each line on its own,
-  *Discount Applies*, caps, wait list, and postings adding up to the charge over 500 random
-  carts. No RockContext. The test project targets net472; on a Mac without Mono, compile the
-  `Domain/` sources and these tests into a throwaway net8 xunit project to run them.
+  Usage, Minimum/Maximum Registrants, matching, messages), `FamilyCampsTests` (which camp
+  and option a remaining family member is linked to, by grade, age and campus; which earlier
+  registrations still count; the list of people chosen together: who follows a page, and
+  which entries are kept), `CatalogOptionsTests` (the cart's family panel reads the catalog's
+  options without its fees: the same options in the same order as the catalog, the same
+  seats left, and the same camps offered to a family member). `PricingEngineTests` covers
+  one code per line: it never reaches another line, a shared code applies to each line on its
+  own, *Discount Applies*, caps, wait list, and postings adding up to the charge over 500
+  random carts. No RockContext. The test project targets net472; on a Mac without Mono,
+  compile the `Domain/` sources and these tests into a throwaway net8 xunit project to run
+  them, leaving out `GradeBandsTests` and `CatalogOptionsTests`, which need Rock's entities
+  (and `DotLiquid.dll` from `RockWeb\Bin` beside the tests).
 - **End to end (2026-11-15, PR #336 review fixes):** on a throwaway copy of a local Rock 1.16.12
   database with the plugin's objects removed first: migrations 001–013 from clean; then, through
   the real block actions with the Test Gateway: add a child (birthday and grade required, a name
@@ -324,6 +333,25 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
+- **Registering several children (ROCK-9592, 2026-12-24):** built, unit-tested (200 tests) and
+  type-checked, then run in a browser on a private copy of the site with a throwaway copy of a
+  local Rock 1.16.12 database: two children chosen on a camp's page, the first one's form, then
+  straight on to the second's, then the cart with *Your family* (in the cart, on a wait list
+  from an existing registration, not registered with a link, nothing open); the link to a
+  sibling's camp with the person and option chosen; the link to a camp's page when the camp has
+  no option at the cart's campus; `?Camp=&Campus=&Person=` on the catalog; removing a line
+  (the panel follows without a reload); a child added with no grade; a registration whose
+  camp has since closed (still shown); another child added on a page opened for someone in a
+  list (the page goes back to that person); a listed option that closed (skipped); one spot
+  left with no wait list, and a child registered at another campus (neither is offered
+  "together"). After a second review (2026-12-25) the camp page was run again from its built
+  block with made-up data and no Rock site: a child in the cart for the camp at another campus
+  (not offered "together"), two options at a campus with one full (offered), and more people
+  than a list carries (20 follow the first). Not run: checkout, a
+  signature document or a discount notice in the middle of a list of people, a family member on
+  an unconfirmed checkout, and, since that second review, the offering page's own handling of a
+  list (family only, a hidden option, someone else added on the last page), which is
+  unit-tested only.
 
 ## Observations
 
@@ -466,6 +494,50 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   setting, default 5). It does not look for the child outside the family: adding a matched
   person to a family would let any account attach itself to someone else's child, so a child
   who already has a record elsewhere gets a second, Pending one for staff to merge.
+- **Registering several children:** each camper is still one cart line with their own answers,
+  signature and discount code, so "several at once" means choosing them together and then
+  answering for each in turn.
+  - *Choosing together:* on a camp's page **Who's going?** takes one person or several. Each
+    chosen person gets their own registration row (the option for their grade and age at the
+    chosen campus). When two or more of them have exactly one option open to them, **Register
+    … together** opens the first one's offering page with the others in the `Next` page
+    parameter (`personAliasId.instanceId`, comma separated). Adding a camper then goes on to
+    the next person's page instead of the cart, and the cart follows the last. The page says
+    who is next and has *Skip ahead*; anyone skipped or left out shows on the cart as not
+    registered. A person with several options they could register for, or none, isn't in the
+    list: they use their own Register button or the cart's link. Neither is someone already
+    registered for the camp or in the cart for it (at another campus, say), nor more people
+    than an option without a wait list has spots for, nor more than 20 after the first. If the
+    family adds someone else on a page opened for one of the list, that person's page comes
+    next so their turn isn't lost (the last page of a list carries `Next=0` so it still
+    counts as one), and an option that has closed or been hidden since it was chosen is
+    skipped. `Next` is a page parameter, so the server keeps only the family's own people from
+    it and links each under their current alias. The campus is one choice for the page, so changing
+    it changes every chosen person's row.
+  - *Your family (cart page):* once something is in the cart, the cart lists the payer's family
+    (`Services/FamilyOverview`): each person's lines in the cart, any line on an earlier
+    checkout whose payment hasn't been confirmed, and their registrations (wait list included),
+    and for a person with none of these, each camp they could be registered for
+    (`Domain/FamilyCamps`) with a link. Registrations counted are those of the templates on the
+    catalog now (every instance, as on the catalog page) and of camps of the seasons it offers
+    whose own registration has closed; a template that isn't a camp and has left the catalog
+    isn't counted, and one that is reused each year counts its earlier instances too. A person
+    with no camp to link to gets a link to the catalog instead, and a child with no grade on
+    file is told that is why. A campus shown beside a registration is the one its calendar
+    event gives while the option is on the catalog, else the one in its name. Camps here are the camper
+    registrations named in SECC's form; leader and ops-team registrations and templates that
+    aren't camps are left to the catalog. Who a camp is for is the option's grade band, and the
+    age its name gives when the person's age is on file, as on the catalog page. Adults with
+    nothing in the cart, no registration and no camp are left out; children always show. The
+    block's *Show Family Members* setting turns the list off.
+  - *Which campus:* the cart's own campuses (the options already in it), else the payer's
+    campus. One option for the person there: the link goes straight to its offering page with
+    the person and option chosen (`?Person=&Option=`). Several there, or none: the link opens
+    the camp on the catalog with the person chosen, and the campus when there is exactly one
+    (`?Camp=&Person=&Campus=`), for the family to finish the choice.
+  - *Campus on a link:* a link to a camp can now name the campus (`Campus`, a campus id) and
+    the people (`Person`, alias ids). Without `Campus` the catalog still starts from the
+    signed-in person's campus on their profile (not the child's), or the camp's only campus.
 - **The same camper twice:** adding refuses a camper already in the cart for the option, and
   checkout refuses a cart that somehow holds one twice (two adds at the same moment).
 - **Page placement:** see *Configuration* and migration 013. The admin page stays under
@@ -491,4 +563,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-25

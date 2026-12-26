@@ -144,14 +144,15 @@
                         <p v-if="joiningWaitList" class="rc-small">This option is full, so {{ firstName(selectedPerson.fullName) }} will go on the wait list. Nothing is due now; you'll be contacted if a spot opens.</p>
                         <p v-if="cartError" class="rc-error" role="alert">{{ cartError }}</p>
                         <div v-if="savedNotice" class="rc-notice" role="status">
-                            <span>{{ savedNotice }} <a v-if="navigation.cartUrl" :href="navigation.cartUrl">Go to your cart</a></span>
+                            <span>{{ savedNotice }} <a v-if="continueUrl" :href="continueUrl">{{ continueText }}</a></span>
                         </div>
                         <button v-else type="button" class="rc-btn rc-btn-primary rc-btn-block" :disabled="!canAddToCart" @click="onAddClicked">
                             {{ addButtonText }}
                         </button>
                     </template>
                     <p v-else class="rc-muted rc-small">Pick an option to see the price.</p>
-                    <p class="rc-muted rc-small" v-if="otherPeople.length && !editLine">You can add {{ otherPeople.join(" and ") }} next, then pay for everyone at once.</p>
+                    <p v-if="nextUrl && !savedNotice && isLinkedPerson" class="rc-small">After this you'll go on to {{ nextLabel }}. <a :href="nextUrl" :aria-label="`Skip ahead to ${nextLabel}`">Skip ahead</a></p>
+                    <p class="rc-muted rc-small" v-else-if="otherPeople.length && !editLine">You can add {{ otherPeople.join(" and ") }} next, then pay for everyone at once.</p>
                 </aside>
             </div>
 
@@ -170,7 +171,7 @@
                 <p v-if="signError" class="rc-error" role="alert">{{ signError }}</p>
                 <p v-if="cartError" class="rc-error" role="alert">{{ cartError }}</p>
                 <div v-if="savedNotice" class="rc-notice" role="status">
-                    <span>{{ savedNotice }} <a v-if="navigation.cartUrl" :href="navigation.cartUrl">Go to your cart</a></span>
+                    <span>{{ savedNotice }} <a v-if="continueUrl" :href="continueUrl">{{ continueText }}</a></span>
                 </div>
             </section>
         </template>
@@ -237,6 +238,21 @@
 
     // Saved, but the server applied a different code than the one typed: say so before leaving.
     const savedNotice = ref("");
+
+    // The family chose several people on the camp's page: once this one is in the cart, the page
+    // goes on to the next person's offering page (the server reads the "Next" page parameter)
+    // instead of the cart.
+    const nextUrl = ref<string>(editLine ? "" : (config.nextUrl ?? ""));
+    const nextLabel = computed<string>(() => {
+        const personAliasId = parseInt(new URL(nextUrl.value, window.location.href).searchParams.get("Person") ?? "", 10);
+        const person = people.value.find(p => p.personAliasId === personAliasId);
+        return person ? `${possessive(firstName(person.fullName))} registration` : "the next registration";
+    });
+    // The hint names who is next only while the person this page was opened for is the one
+    // chosen: when the family adds someone else here, the server sends them back to that person.
+    const isLinkedPerson = computed<boolean>(() => selectedPerson.value?.personAliasId === linkedPersonAliasId);
+    const continueUrl = computed<string>(() => nextUrl.value || (navigation.value.cartUrl ?? ""));
+    const continueText = computed<string>(() => nextUrl.value ? `Continue to ${nextLabel.value}` : "Go to your cart");
 
     // Answers to the template's forms, keyed by form field guid; reloaded per person and option.
     const fieldValues = ref<Record<Guid, unknown>>(editLine ? { ...(editLine.fieldValues ?? {}) } : {});
@@ -726,8 +742,10 @@
             }
             else {
                 navigation.value = result.data.navigation;
+                // Who is next, now that this camper is in the cart.
+                nextUrl.value = result.data.nextUrl ?? "";
                 if (result.data.discountNotice) { savedNotice.value = result.data.discountNotice; return; }
-                if (result.data.navigation.cartUrl) { goTo(result.data.navigation.cartUrl); return; }
+                if (continueUrl.value) { goTo(continueUrl.value); return; }
             }
         }
         finally {

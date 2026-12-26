@@ -15,7 +15,7 @@
         </header>
         <PendingCheckoutNotice :navigation="navigation" />
 
-        <!-- One camp: campus, then who is going, then what that person can register for. -->
+        <!-- One camp: campus, then who is going (one person or several), then what each can register for. -->
         <template v-if="openCamp">
             <p v-if="openCamp.description" class="rc-lead" style="margin-bottom: 24px;">{{ openCamp.description }}</p>
 
@@ -33,9 +33,9 @@
             <section class="rc-step">
                 <div class="rc-step-title"><span class="rc-step-num">{{ stepNumber("person") }}</span><h2>Who's going?</h2></div>
                 <SignInNotice v-if="!navigation.isSignedIn" :loginUrl="navigation.loginUrl" />
-                <div v-else class="rc-chips" role="radiogroup" aria-label="Family member">
-                    <button v-for="p in campPeople" :key="p.personAliasId" type="button" role="radio" :aria-checked="selectedPersonAliasId === p.personAliasId"
-                            :class="['rc-chip', selectedPersonAliasId === p.personAliasId ? 'rc-chip-selected' : '', p.canRegister ? '' : 'rc-chip-dim']" @click="selectedPersonAliasId = p.personAliasId">
+                <div v-else class="rc-chips" role="group" aria-label="Family members">
+                    <button v-for="p in campPeople" :key="p.personAliasId" type="button" role="checkbox" :aria-checked="isSelected(p)"
+                            :class="['rc-chip', isSelected(p) ? 'rc-chip-selected' : '', p.canRegister ? '' : 'rc-chip-dim']" @click="togglePerson(p.personAliasId)">
                         <span class="rc-avatar">
                             <svg v-if="p.statusText === 'Registered' || p.statusText === 'On wait list'" class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
                             <template v-else>{{ initials(p.fullName) }}</template>
@@ -47,43 +47,53 @@
                         Add a child
                     </button>
                 </div>
+                <p v-if="navigation.isSignedIn && campPeople.length > 1" class="rc-small rc-muted">Choose everyone who's going. You'll answer each person's questions in turn.</p>
                 <p v-if="navigation.isSignedIn && config.canAddFamilyMembers" class="rc-small rc-muted">Don't see your child? Use Add a child and they'll appear here.</p>
             </section>
 
-            <section v-if="selectedPerson" class="rc-step">
-                <div class="rc-step-title"><span class="rc-step-num">{{ stepNumber("option") }}</span><h2>{{ firstName(selectedPerson.fullName) }}'s registration</h2></div>
+            <section v-for="(person, index) in selectedPeople" :key="person.personAliasId" class="rc-step">
+                <div class="rc-step-title"><span class="rc-step-num">{{ stepNumber("option") + index }}</span><h2>{{ firstName(person.fullName) }}'s registration</h2></div>
 
-                <div v-if="registeredText" class="rc-notice" style="margin-bottom: 4px;">
+                <div v-if="registeredText(person)" class="rc-notice" style="margin-bottom: 4px;">
                     <svg class="rc-ico" style="margin-top: 3px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
-                    <span>{{ registeredText }}</span>
+                    <span>{{ registeredText(person) }}</span>
                 </div>
 
-                <div v-if="needsCampus" class="rc-notice">
-                    <span>Choose a campus above to see {{ firstName(selectedPerson.fullName) }}'s registration.</span>
+                <div v-if="needsCampus(person)" class="rc-notice">
+                    <span>Choose a campus above to see {{ firstName(person.fullName) }}'s registration.</span>
                 </div>
-                <div v-else-if="!matches.length" class="rc-notice">
+                <div v-else-if="!matches(person).length" class="rc-notice">
                     <div>
-                        <span>{{ noMatchText }}</span>
-                        <div v-if="otherCampuses.length" class="rc-chips" style="margin-top: 10px;">
-                            <button v-for="c in otherCampuses" :key="c.id" type="button" class="rc-chip rc-chip-plain" @click="selectedCampusId = c.id">{{ c.name }}</button>
+                        <span>{{ noMatchText(person) }}</span>
+                        <div v-if="otherCampuses(person).length" class="rc-chips" style="margin-top: 10px;">
+                            <button v-for="c in otherCampuses(person)" :key="c.id" type="button" class="rc-chip rc-chip-plain" @click="selectedCampusId = c.id">{{ c.name }}</button>
                         </div>
                     </div>
                 </div>
                 <div v-else class="rc-options">
-                    <div v-for="o in matches" :key="o.instanceId" class="rc-option rc-option-link">
+                    <div v-for="o in matches(person)" :key="o.instanceId" class="rc-option rc-option-link">
                         <div class="rc-option-main">
                             <b>{{ optionTitle(o) }}</b>
                             <span>{{ optionDetail(o) }}</span>
                         </div>
                         <span class="rc-option-price">{{ money(o.price) }}</span>
-                        <span v-if="optionStatus(o)" class="rc-muted rc-small">{{ optionStatus(o) }}</span>
-                        <a v-else-if="canRegister(o)" :class="['rc-btn', matches.length === 1 ? 'rc-btn-primary' : '']" :href="registerUrl(o)">
-                            {{ isFull(o) ? "Join wait list" : "Register " + firstName(selectedPerson.fullName) }}
+                        <span v-if="optionStatus(o, person)" class="rc-muted rc-small">{{ optionStatus(o, person) }}</span>
+                        <a v-else-if="canRegister(o)" :class="['rc-btn', matches(person).length === 1 && together.length < 2 ? 'rc-btn-primary' : '']" :href="registerUrl(o, person)">
+                            {{ isFull(o) ? "Join wait list" : "Register " + firstName(person.fullName) }}
                             <svg class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                         </a>
                         <span v-else class="rc-muted rc-small">Full</span>
                     </div>
                 </div>
+            </section>
+
+            <!-- Several people chosen, each with one registration to make: one after another. -->
+            <section v-if="together.length > 1" class="rc-step">
+                <a class="rc-btn rc-btn-primary" :href="registerUrl(together[0].option, together[0].person, together.slice(1))">
+                    Register {{ togetherNames }} together
+                    <svg class="rc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                </a>
+                <p class="rc-small rc-muted" style="margin-top: 8px;">You'll answer {{ possessive(firstName(together[0].person.fullName)) }} questions first, then go straight on to the next person's. Each one is added to your cart as you go.</p>
             </section>
         </template>
 
@@ -153,8 +163,10 @@
 
     // Families see one card per camp (High School Camp, 3rd-5th Grade Camp, ...), not one per
     // Rock template. A card opens the camp here: campus (the family's is preselected), then who
-    // is going, then the registration that person qualifies for, which links to its offering
-    // page with the person and option already chosen.
+    // is going (one person or several), then the registration each of them qualifies for, which
+    // links to its offering page with the person and option already chosen. A link can open a
+    // camp with its campus and people chosen too ("Camp", "Campus", "Person"): the cart page
+    // links each remaining family member to their camp that way.
     const config = useConfigurationValues<CatalogInitializationBox>();
 
     const navigation = computed<NavigationBag>(() => config.navigation ?? { isSignedIn: false, cartItemCount: 0 });
@@ -177,31 +189,40 @@
     // #region The open camp
 
     const campParameter = "Camp";
+    const campusParameter = "Campus";
+    const personParameter = "Person";
     const openCampKey = ref<string | null>(null);
     const selectedCampusId = ref<number | null>(null);
-    const selectedPersonAliasId = ref<number | null>(null);
+    const selectedPersonAliasIds = ref<number[]>([]);
 
     const openCamp = computed<CampBag | null>(() => camps.value.find(c => c.key === openCampKey.value) ?? null);
     const campCampuses = computed<CampCampusBag[]>(() => openCamp.value?.campuses ?? []);
     const campOptions = computed<CampOptionBag[]>(() => openCamp.value?.options ?? []);
-    const selectedPerson = computed<CampPersonBag | null>(() => people.value.find(p => p.personAliasId === selectedPersonAliasId.value) ?? null);
     const isFamilyCampusSelected = computed<boolean>(() => selectedCampusId.value !== null && selectedCampusId.value === config.familyCampusId);
 
-    function openCampState(key: string | null): void {
+    /** @param linked The campus and people a link to the camp has chosen already. */
+    function openCampState(key: string | null, linked?: { campusId: number; personAliasIds: number[] }): void {
         openCampKey.value = camps.value.some(c => c.key === key) ? key : null;
         const campuses = campCampuses.value;
-        // The family's campus when the camp is offered there; the only campus when there is one.
-        selectedCampusId.value = campuses.some(c => c.id === config.familyCampusId) ? (config.familyCampusId ?? null)
+        // The campus a link names; else the family's campus when the camp is offered there, or
+        // the only campus when there is one.
+        selectedCampusId.value = campuses.some(c => c.id === linked?.campusId) ? (linked?.campusId ?? null)
+            : campuses.some(c => c.id === config.familyCampusId) ? (config.familyCampusId ?? null)
             : campuses.length === 1 ? campuses[0].id : null;
-        // The one family member the camp is for (right grade and age, not yet registered or in
-        // the cart) is chosen already; with several, the family picks.
+        // The people a link names; else the one family member the camp is for (right grade and
+        // age, not yet registered or in the cart). With several, the family picks.
+        const named = campPeople.value.filter(p => (linked?.personAliasIds ?? []).includes(p.personAliasId));
         const ready = campPeople.value.filter(p => p.canRegister && !p.statusText);
-        selectedPersonAliasId.value = ready.length === 1 ? ready[0].personAliasId : null;
+        selectedPersonAliasIds.value = named.length ? named.map(p => p.personAliasId)
+            : ready.length === 1 ? [ready[0].personAliasId] : [];
     }
 
     function campUrl(key: string | null): string {
         const url = new URL(window.location.href);
         if (key) url.searchParams.set(campParameter, key); else url.searchParams.delete(campParameter);
+        // A campus and people a link chose were for the camp it opened.
+        url.searchParams.delete(campusParameter);
+        url.searchParams.delete(personParameter);
         return url.toString();
     }
 
@@ -217,7 +238,11 @@
     }
 
     function fromUrl(): void {
-        openCampState(new URL(window.location.href).searchParams.get(campParameter));
+        const parameters = new URL(window.location.href).searchParams;
+        openCampState(parameters.get(campParameter), {
+            campusId: parseInt(parameters.get(campusParameter) ?? "", 10),
+            personAliasIds: (parameters.get(personParameter) ?? "").split(",").map(id => parseInt(id, 10))
+        });
     }
 
     onMounted(() => {
@@ -250,13 +275,21 @@
         // Those the camp is for come first; the family's own order is kept within each group.
         .sort((a, b) => Number(b.canRegister) - Number(a.canRegister)));
 
+    // Several people can be going: each gets their own registration below.
+    const selectedPeople = computed<CampPerson[]>(() => campPeople.value.filter(p => selectedPersonAliasIds.value.includes(p.personAliasId)));
+    const isSelected = (p: CampPersonBag): boolean => selectedPersonAliasIds.value.includes(p.personAliasId);
+
+    function togglePerson(personAliasId: number): void {
+        selectedPersonAliasIds.value = selectedPersonAliasIds.value.includes(personAliasId)
+            ? selectedPersonAliasIds.value.filter(id => id !== personAliasId)
+            : [...selectedPersonAliasIds.value, personAliasId];
+    }
+
     function campRegistrations(p: CampPersonBag): CampRegistrationBag[] {
         return (p.registrations ?? []).filter(r => r.campKey === openCampKey.value);
     }
 
-    const registeredText = computed<string>(() => {
-        const p = selectedPerson.value;
-        if (!p) return "";
+    function registeredText(p: CampPersonBag): string {
         const registrations = campRegistrations(p);
         if (!registrations.length) return "";
         const campuses = registrations.map(r => r.campusName).filter(n => !!n);
@@ -264,12 +297,10 @@
         return registrations.every(r => r.isWaitList)
             ? `${firstName(p.fullName)} is already on the wait list for ${openCamp.value?.title ?? "this camp"}${where}.`
             : `${firstName(p.fullName)} is already registered for ${openCamp.value?.title ?? "this camp"}${where}.`;
-    });
+    }
 
-    /** Why the selected person can't be added for this option again ("" when they can). */
-    function optionStatus(o: CampOptionBag): string {
-        const p = selectedPerson.value;
-        if (!p) return "";
+    /** Why the person can't be added for this option again ("" when they can). */
+    function optionStatus(o: CampOptionBag, p: CampPersonBag): string {
         if ((p.inCartInstanceIds ?? []).includes(o.instanceId)) return "In your cart";
         const registration = (p.registrations ?? []).find(r => r.instanceId === o.instanceId);
         if (registration && config.preventDuplicateRegistrations) return registration.isWaitList ? "On wait list" : "Already registered";
@@ -279,17 +310,44 @@
     const isAtCampus = (o: CampOptionBag, campusId: number | null): boolean =>
         o.campusId === null || o.campusId === undefined || campusId === null || o.campusId === campusId;
 
-    const personOptions = computed<CampOptionBag[]>(() => selectedPerson.value ? campOptions.value.filter(o => isFor(o, selectedPerson.value as CampPersonBag)) : []);
+    const personOptions = (p: CampPersonBag): CampOptionBag[] => campOptions.value.filter(o => isFor(o, p));
     // Several campuses and none chosen: ask, rather than list every campus's option.
-    const needsCampus = computed<boolean>(() => campCampuses.value.length > 1 && selectedCampusId.value === null && personOptions.value.length > 0);
-    const matches = computed<CampOptionBag[]>(() => personOptions.value.filter(o => isAtCampus(o, selectedCampusId.value)));
-    const otherCampuses = computed<CampCampusBag[]>(() => campCampuses.value.filter(c => c.id !== selectedCampusId.value && personOptions.value.some(o => o.campusId === c.id)));
+    const needsCampus = (p: CampPersonBag): boolean => campCampuses.value.length > 1 && selectedCampusId.value === null && personOptions(p).length > 0;
+    const matches = (p: CampPersonBag): CampOptionBag[] => personOptions(p).filter(o => isAtCampus(o, selectedCampusId.value));
+    const otherCampuses = (p: CampPersonBag): CampCampusBag[] => campCampuses.value.filter(c => c.id !== selectedCampusId.value && personOptions(p).some(o => o.campusId === c.id));
 
-    const noMatchText = computed<string>(() => {
-        const name = firstName(selectedPerson.value?.fullName);
-        if (!personOptions.value.length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${selectedPerson.value?.gradeText ?? "grade not set"}).`;
+    function noMatchText(p: CampPersonBag): string {
+        const name = firstName(p.fullName);
+        if (!personOptions(p).length) return `Nothing in ${openCamp.value?.title ?? "this camp"} is open to ${name} (${p.gradeText ?? "grade not set"}).`;
         const campus = campCampuses.value.find(c => c.id === selectedCampusId.value)?.name ?? "that campus";
         return `Nothing is open for ${name} at ${campus}. It is open at:`;
+    }
+
+    // The chosen people who each have one registration to make here (the one option at this
+    // campus, open to them): the family can go through their forms one after another.
+    type Chosen = { person: CampPerson; option: CampOptionBag };
+    // Someone already going to this camp or in the cart for it (at another campus, say) is left
+    // to their own row, and an option without a wait list takes only as many of them as it has
+    // spots left. The list a page carries is capped (RegistrationQueue.MaxEntries, after the first).
+    const together = computed<Chosen[]>(() => {
+        const taken = new Map<number, number>();
+        return selectedPeople.value
+            .filter(p => !needsCampus(p) && !p.statusText)
+            .map(p => ({ person: p, options: matches(p).filter(canRegister) }))
+            .filter(c => c.options.length === 1)
+            .map(c => ({ person: c.person, option: c.options[0] }))
+            .filter(c => {
+                const count = (taken.get(c.option.instanceId) ?? 0) + 1;
+                const spots = c.option.spotsRemaining;
+                if (!c.option.waitListEnabled && spots !== null && spots !== undefined && count > spots) return false;
+                taken.set(c.option.instanceId, count);
+                return true;
+            })
+            .slice(0, 21);
+    });
+    const togetherNames = computed<string>(() => {
+        const names = together.value.map(c => firstName(c.person.fullName));
+        return names.length > 2 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names.join(" and ");
     });
 
     function stepNumber(step: "campus" | "person" | "option"): number {
@@ -313,11 +371,15 @@
         return parts.join(" · ");
     }
 
-    /** The option's offering page, with this person and option already chosen. */
-    function registerUrl(o: CampOptionBag): string {
+    /**
+     * The option's offering page, with this person and option already chosen. The people in
+     * `next` follow: once this one is in the cart, the offering page goes on to each of them.
+     */
+    function registerUrl(o: CampOptionBag, p: CampPersonBag, next: Chosen[] = []): string {
         const url = new URL(o.detailUrl ?? "", window.location.href);
-        url.searchParams.set("Person", String(selectedPersonAliasId.value));
+        url.searchParams.set("Person", String(p.personAliasId));
         url.searchParams.set("Option", String(o.instanceId));
+        if (next.length) url.searchParams.set("Next", next.map(c => `${c.person.personAliasId}.${c.option.instanceId}`).join(","));
         return url.toString();
     }
 
@@ -360,7 +422,7 @@
             });
             if (result.isSuccess && result.data) {
                 people.value = result.data.people ?? [];
-                if (result.data.newPersonAliasId) selectedPersonAliasId.value = result.data.newPersonAliasId;
+                if (result.data.newPersonAliasId && !selectedPersonAliasIds.value.includes(result.data.newPersonAliasId)) togglePerson(result.data.newPersonAliasId);
                 newFirstName.value = "";
                 newLastName.value = "";
                 newBirthDate.value = undefined;
@@ -379,6 +441,7 @@
     // #endregion
 
     const firstName = (fullName?: string | null): string => (fullName ?? "").split(" ")[0] || "them";
+    const possessive = (name: string): string => name.endsWith("s") ? `${name}'` : `${name}'s`;
 
     const hasOnePrice = (c: CampBag): boolean => (c.options ?? []).every(o => o.price === c.minPrice);
 
