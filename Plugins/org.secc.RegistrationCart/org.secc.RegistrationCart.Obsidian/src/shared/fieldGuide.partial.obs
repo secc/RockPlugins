@@ -47,6 +47,8 @@
     --rc-muted: var(--mid-gray);
     --rc-line: var(--hairline);
     --rc-line-soft: var(--hairline);
+    /* The edge of each form's card. The lightest neutral that reaches 3:1 on --page-bg (3.22:1). */
+    --rc-form-card-edge: var(--mid-gray);
     --rc-accent: var(--charcoal);
     --rc-accent-dark: var(--dark-gray);
     --rc-forest: var(--charcoal);
@@ -128,6 +130,13 @@
 .regcart .rc-form-html .row:not(:has(*:not(.row):not([class*="col-"]))) { display: none; }
 .regcart .rc-form-html [class*="col-"]:empty { display: none; }
 .regcart .rc-form-field { clear: both; }
+/* Each of the template's forms was a page of its own in Rock's registration. Here each is a white
+   card. A hairline card edge is 1.18:1 on the page background, so the edge uses --rc-form-card-edge.
+   The ::after gives every card the same space under its last line, whether that is a question
+   (whose own bottom margin collapses into it) or a template's closing text. */
+.regcart .rc-forms { display: flex; flex-direction: column; gap: var(--s4); }
+.regcart .rc-form-section { display: flow-root; background: var(--white); border: 1px solid var(--rc-form-card-edge); border-radius: var(--radius-card); padding: var(--s5) var(--s5) 0; }
+.regcart .rc-form-section::after { content: ""; display: block; margin-top: var(--s5); }
 
 /* Rock's own theme.css, which places an Obsidian modal over the page, is not loaded on the
    public site, so without these the modal renders below the footer behind its backdrop.
@@ -250,6 +259,22 @@
 .regcart .ant-select.form-control.ant-select-focused:not(.ant-select-disabled) { border-color: var(--charcoal); box-shadow: none; }
 .regcart .ant-select.form-control.ant-select-disabled { color: var(--light-gray); background-color: var(--page-bg); }
 .regcart .input-group-addon { color: var(--mid-gray); background: var(--page-bg); border-color: var(--hairline); }
+/* Inside a form's white card a white field had only its hairline border to mark it. The fields
+   there take the page background and a --mid-gray border (3.54:1 on the card) instead. What cannot
+   be typed in (a disabled field, the add-on beside a field) takes the card's white, the reverse of
+   the same pair outside a card; a disabled field also keeps the hairline border, so it recedes.
+   The resting border is set after the cart's focus and error borders, so both are set again. */
+.regcart .rc-form-section .form-control { background-color: var(--page-bg); border-color: var(--mid-gray); }
+.regcart .rc-form-section .form-control:focus { border-color: var(--charcoal); }
+.regcart .rc-form-section .has-error .form-control { border-color: var(--rc-danger); }
+.regcart .rc-form-section .input-group-addon { background-color: var(--white); border-color: var(--mid-gray); }
+.regcart .rc-form-section .form-control[disabled], .regcart .rc-form-section .ant-select.form-control.ant-select-disabled { background-color: var(--white); border-color: var(--hairline); }
+.regcart .rc-form-section .input-group:has(.form-control[disabled]) .input-group-addon { border-color: var(--hairline); }
+/* Rock validates a disabled field too (a locked answer that is no longer a valid choice), so its
+   error border has to win over the disabled one. */
+.regcart .rc-form-section .has-error .form-control[disabled], .regcart .rc-form-section .has-error .ant-select.form-control.ant-select-disabled { border-color: var(--rc-danger); }
+/* The drop-down's clear button is drawn over its arrow on a white square of its own. */
+.regcart .rc-form-section .ant-select-clear { background-color: var(--page-bg); }
 /* Signing: the document on its own, in a reading-width column. */
 .regcart .rc-sign { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--s3); scroll-margin-top: 110px; }
 .regcart .rc-sign h2 { margin: 0; }
@@ -288,6 +313,7 @@
     .regcart h1 { font-size: 1.75rem; letter-spacing: -.012em; }
     .regcart .rc-layout { grid-template-columns: 1fr; }
     .regcart .rc-rail { position: static; }
+    .regcart .rc-form-section { padding: var(--s5) var(--s4) 0; }
     .regcart .rc-feature { grid-template-columns: 1fr; }
     .regcart .rc-grid { grid-template-columns: 1fr; }
     .regcart .rc-option { grid-template-columns: 24px 1fr; }

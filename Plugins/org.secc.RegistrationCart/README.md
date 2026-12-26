@@ -401,7 +401,14 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
 - **Registration forms:** the offering page shows the template's forms for the chosen camper
   with Rock's own field controls, required-field validation and show/hide rules
   (`Services/RegistrationForms`, a port of Rock's RegistrationEntry form handling; Rock's form
-  bags are reused as-is). The page follows Rock's order: forms, then the fees (headed by the
+  bags are reused as-is). Each of the template's forms was a page of its own in Rock; here they
+  share one page, each in a white card of its own (edge colour: the `--rc-form-card-edge` token
+  in `src/shared/fieldGuide.partial.obs`, 3.22:1 on the page background). A form whose
+  questions are all hidden by their visibility rules draws no card until one of them shows.
+  Fields inside a card are filled with the page background colour (`--page-bg`) and have a
+  `--mid-gray` border (3.54:1 on the card); the add-on beside a field takes the card's white, and
+  so does a disabled field, which keeps the lighter `--hairline` border.
+  The page follows Rock's order: forms, then the fees (headed by the
   template's *Fee Term*, e.g. "Track Times"), then the signature, so text a template puts after
   its last form question (such as a fee disclosure) sits right above the fees, as in Rock.
   The server checks the answers too, when a line is added or changed and before checkout
@@ -491,4 +498,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-24
