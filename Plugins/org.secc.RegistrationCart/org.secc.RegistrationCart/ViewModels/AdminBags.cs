@@ -70,6 +70,10 @@ namespace org.secc.RegistrationCart.ViewModels
         public string ImageUrl { get; set; }
         public string CatalogDescription { get; set; }
         public int Order { get; set; }
+        /// <summary>What the template calls its fees (Rock's Fee Term), e.g. "Track Times".</summary>
+        public string FeeTerm { get; set; }
+        /// <summary>How many of the template's fee items each camper must choose, exactly (null = no rule).</summary>
+        public int? RequiredAddOnCount { get; set; }
         public List<AdminInstanceBag> Instances { get; set; } = new List<AdminInstanceBag>();
         public List<AdminFeeBag> Fees { get; set; } = new List<AdminFeeBag>();
     }

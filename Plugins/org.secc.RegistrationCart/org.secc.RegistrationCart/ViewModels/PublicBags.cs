@@ -224,6 +224,12 @@ namespace org.secc.RegistrationCart.ViewModels
         /// <summary>The line is on its option's wait list (it keeps its place while the option stays the same).</summary>
         public bool IsWaitList { get; set; }
         public List<int> FeeItemIds { get; set; } = new List<int>();
+        /// <summary>
+        /// Fee items with a Maximum Usage, by fee item id: how many are left for this line on its
+        /// own option (0 = sold out for it). The option's own count takes every line of the cart
+        /// off, this one included, so the extras the line holds would show as sold out to it.
+        /// </summary>
+        public Dictionary<int, int> FeeItemsRemaining { get; set; } = new Dictionary<int, int>();
         /// <summary>The saved answers, keyed by form field Guid, as the browser sent them (over the person's current values and the forms' defaults).</summary>
         public Dictionary<Guid, object> FieldValues { get; set; } = new Dictionary<Guid, object>();
         /// <summary>Fields locked because the person already has a value ("lock if values exist"): shown, not editable.</summary>
@@ -257,6 +263,11 @@ namespace org.secc.RegistrationCart.ViewModels
         public string DateText { get; set; }
         public List<VariantBag> Variants { get; set; } = new List<VariantBag>();
         public List<AddOnGroupBag> AddOnGroups { get; set; } = new List<AddOnGroupBag>();
+        /// <summary>
+        /// How many of the add-ons each camper must choose, exactly (null = no rule). Fewer when
+        /// fewer are still open to the camper; add-ons that are always included don't count.
+        /// </summary>
+        public int? RequiredAddOnCount { get; set; }
         /// <summary>The template's registration forms, as Rock's RegistrationEntry sends them.</summary>
         public List<RegistrationEntryFormBag> Forms { get; set; } = new List<RegistrationEntryFormBag>();
         /// <summary>Choices for the person fields that are drop-downs (only those the forms use).</summary>
@@ -366,6 +377,12 @@ namespace org.secc.RegistrationCart.ViewModels
         /// wait-listed registrants skip.
         /// </summary>
         public bool? IsWaitList { get; set; }
+        /// <summary>
+        /// When refused after the extras were counted: fee items with a Maximum Usage, by fee item
+        /// id, and how many are left for the line now (0 = sold out for it). The page may have
+        /// loaded before an extra sold out; it follows this count from then on.
+        /// </summary>
+        public Dictionary<int, int> FeeItemsRemaining { get; set; }
         /// <summary>The typed code wasn't used because the discount code workflow applied the registration's code.</summary>
         public string DiscountNotice { get; set; }
     }
@@ -379,6 +396,8 @@ namespace org.secc.RegistrationCart.ViewModels
         public string ErrorMessage { get; set; }
         /// <summary>Where the server places the camper; see <see cref="AddToCartResultBag.IsWaitList"/>.</summary>
         public bool? IsWaitList { get; set; }
+        /// <summary>See <see cref="AddToCartResultBag.FeeItemsRemaining"/>.</summary>
+        public Dictionary<int, int> FeeItemsRemaining { get; set; }
         /// <summary>See <see cref="AddToCartResultBag.DiscountNotice"/>.</summary>
         public string DiscountNotice { get; set; }
     }

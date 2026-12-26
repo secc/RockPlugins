@@ -89,6 +89,8 @@
                     <!-- Fees, under the template's Fee Term -->
                     <section v-if="selectedVariant" class="rc-step">
                         <div class="rc-step-title"><span class="rc-step-num">{{ feesStep }}</span><h2>{{ offering.feeTerm || "Extras" }}</h2></div>
+                        <p v-if="addOnCount && visibleGroups.length" class="rc-small" :class="showAddOnCountProblem && addOnCountProblem ? 'rc-error' : 'rc-muted'" role="status">{{ addOnCountText }}</p>
+                        <p v-if="droppedItemsText" class="rc-small rc-error" role="status">{{ droppedItemsText }}</p>
                         <p v-if="!visibleGroups.length" class="rc-muted">No {{ (offering.feeTerm || "extras").toLowerCase() }} for this option.</p>
                         <div v-else class="rc-addons">
                             <div v-for="g in visibleGroups" :key="g.group.id" class="rc-addon-group">
@@ -99,6 +101,7 @@
                                            :name="`regcart-group-${g.group.id}`"
                                            :checked="isSelected(g.group.id, item.id)"
                                            :disabled="isSoldOut(item) && !isSelected(g.group.id, item.id)"
+                                           @click="unpickSingle(g.group, item.id)"
                                            @change="selectSingle(g.group.id, item.id)" />
                                     <input v-else
                                            type="checkbox"
@@ -142,6 +145,7 @@
                             </template>
                         </div>
                         <p v-if="joiningWaitList" class="rc-small">This option is full, so {{ firstName(selectedPerson.fullName) }} will go on the wait list. Nothing is due now; you'll be contacted if a spot opens.</p>
+                        <p v-if="showAddOnCountProblem && addOnCountProblem" class="rc-error" role="alert">{{ addOnCountProblem }}</p>
                         <p v-if="cartError" class="rc-error" role="alert">{{ cartError }}</p>
                         <div v-if="savedNotice" class="rc-notice" role="status">
                             <span>{{ savedNotice }} <a v-if="navigation.cartUrl" :href="navigation.cartUrl">Go to your cart</a></span>
@@ -310,9 +314,23 @@
             .filter(g => g.items.length > 0);
     });
 
+    // What is sent with the line: an extra the line held that is no longer for the camper's grade
+    // band isn't shown, so it isn't sent either (the server would refuse the line for it).
     const chosenItems = computed<AddOnItemBag[]>(() => {
         const chosen = new Set(Object.values(selections.value).flat());
         return visibleGroups.value.flatMap(g => g.items).filter(i => chosen.has(i.id));
+    });
+
+    // Extras the line holds that it can't keep (no longer for the camper's grade band, or no
+    // longer offered): they aren't sent, so the family is told they come off when they save.
+    const droppedItemsText = computed<string>(() => {
+        if (!editLine || !selectedVariant.value) return "";
+        const shown = new Set(visibleGroups.value.flatMap(g => g.items).map(i => i.id));
+        const all = (offering.value?.addOnGroups ?? []).flatMap(g => g.items ?? []);
+        const names = (editLine.feeItemIds ?? []).filter(id => !shown.has(id)).map(id => all.find(i => i.id === id)?.name ?? "An extra");
+        if (!names.length) return "";
+        const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+        return `${list} ${names.length > 1 ? "are" : "is"} no longer available for ${firstName(selectedPerson.value?.fullName)} and will be removed when you save.`;
     });
 
     const lineTotal = computed<number>(() => (selectedVariant.value?.basePrice ?? 0) + chosenItems.value.reduce((sum, i) => sum + i.price, 0));
@@ -320,6 +338,11 @@
     // Where the server last said the camper goes, when it disagreed with this page (a spot opened
     // or the option filled up since it loaded). The form follows it.
     const serverWaitList = ref<boolean | null>(null);
+
+    // What the server last said is left of each limited extra for this line, sent with a refusal:
+    // the page may have loaded before an extra sold out, and would go on asking for a number the
+    // server no longer does. Kept until the family chooses another camper or option.
+    const serverFeeItemsRemaining = ref<Record<number, number> | null>(null);
 
     // A line staying on its option keeps its place (its own seat counts toward "full").
     const joiningWaitList = computed<boolean>(() => {
@@ -344,9 +367,61 @@
             .every(g => (selections.value[g.group.id] ?? []).length > 0 || g.items.every(isSoldOut));
     });
 
+    /**
+     * The template's required number of extras (Southeast Kids camps: exactly 3 tracks):
+     * that number, or every one still open to this camper when fewer are left. Extras that are
+     * always included don't count. Null when the template has no rule. The server checks again.
+     */
+    const addOnCount = computed<{ required: number; chosen: number; isReduced: boolean } | null>(() => {
+        const wanted = offering.value?.requiredAddOnCount ?? 0;
+        if (wanted <= 0 || !selectedVariant.value) return null;
+        let choosable = 0;
+        let chosen = 0;
+        for (const g of visibleGroups.value.filter(v => !v.group.isLocked)) {
+            const open = g.items.filter(i => !isSoldOut(i) || isSelected(g.group.id, i.id)).length;
+            choosable += g.group.selectionMode === SelectionMode.Single ? Math.min(1, open) : open;
+            // A "choose one" extra counts once as chosen too, as on the server.
+            const picked = g.items.filter(i => isSelected(g.group.id, i.id)).length;
+            chosen += g.group.selectionMode === SelectionMode.Single ? Math.min(1, picked) : picked;
+        }
+        const required = Math.min(wanted, choosable);
+        return { required, chosen, isReduced: required < wanted };
+    });
+
+    /** "Choose 3 · 2 chosen so far", beside the extras. */
+    const addOnCountText = computed<string>(() => {
+        const count = addOnCount.value;
+        if (!count) return "";
+        if (count.required === 0 && count.chosen === 0) return "None are still available, so there is nothing to choose.";
+        const rule = count.isReduced ? `Choose ${count.required} (only ${count.required} still available)` : `Choose ${count.required}`;
+        return `${rule} · ${count.chosen} chosen so far`;
+    });
+
+    /** Why the line can't be added with the extras chosen now (the server's wording), or "". */
+    const addOnCountProblem = computed<string>(() => {
+        const count = addOnCount.value;
+        if (!count || count.chosen === count.required) return "";
+        const term = offering.value?.feeTerm || "Extras";
+        if (count.required === 0) return `${term}: none are still available. Please remove the ones chosen.`;
+        return count.isReduced
+            ? `${term}: only ${count.required} still available, so please choose exactly ${count.required}. You have chosen ${count.chosen}.`
+            : `${term}: please choose exactly ${count.required}. You have chosen ${count.chosen}.`;
+    });
+
+    // Shown once the family tries to continue with the wrong number, until it is right or they
+    // choose another camper or option.
+    const showAddOnCountProblem = ref(false);
+    watch(addOnCountProblem, problem => { if (!problem) showAddOnCountProblem.value = false; });
+
     /** An extra with a Maximum Usage in Rock that this option has none left of. */
     function isSoldOut(item: AddOnItemBag): boolean {
-        const left = selectedVariant.value?.feeItemsRemaining?.[item.id];
+        // The line being edited, on its own option: what is left for that line. The option's own
+        // count takes all of the cart's lines off, this one included, so an extra the line holds
+        // would show as sold out to it and couldn't be ticked again once unticked.
+        // What the server sent with a refusal comes first: it is newer than the page.
+        const forLine = serverFeeItemsRemaining.value
+            ?? (editLine && selectedVariant.value?.id === editLine.registrationInstanceId ? editLine.feeItemsRemaining : null);
+        const left = (forLine ?? selectedVariant.value?.feeItemsRemaining)?.[item.id];
         return left !== null && left !== undefined && left <= 0;
     }
 
@@ -420,6 +495,7 @@
         }
         selections.value = next;
         cartError.value = "";
+        showAddOnCountProblem.value = false;
     });
 
     function isSelected(groupId: number, itemId: number): boolean {
@@ -430,6 +506,16 @@
         selections.value = { ...selections.value, [groupId]: [itemId] };
     }
 
+    /**
+     * Under a required number, clicking the chosen item of an optional "choose one" extra takes
+     * it back (a radio button can't be unticked), so one choice too many can be undone.
+     */
+    function unpickSingle(group: AddOnGroupBag, itemId: number): void {
+        if (addOnCount.value && !group.isRequired && isSelected(group.id, itemId)) {
+            selections.value = { ...selections.value, [group.id]: [] };
+        }
+    }
+
     function toggleMulti(groupId: number, itemId: number, on: boolean): void {
         const current = selections.value[groupId] ?? [];
         const next = on ? [...current.filter(id => id !== itemId), itemId] : current.filter(id => id !== itemId);
@@ -438,6 +524,11 @@
 
     /** With forms, the form validates first and its submit carries on; without, carry on directly. */
     function onAddClicked(): void {
+        if (addOnCountProblem.value) {
+            showAddOnCountProblem.value = true;
+            return;
+        }
+
         if (hasForms.value) {
             submitForms.value = true;
         }
@@ -504,6 +595,7 @@
     watch([selectedPersonAliasId, selectedVariantId], () => {
         clearSignature();
         serverWaitList.value = null;
+        serverFeeItemsRemaining.value = null;
     });
 
     /**
@@ -511,7 +603,8 @@
      * (a seat instead of the wait list, or the other way), the form switches to that placement so
      * questions a seated camper owes appear.
      */
-    function showRefusal(errorMessage: string | null | undefined, isWaitList: boolean | null | undefined, fallback: string): void {
+    function showRefusal(errorMessage: string | null | undefined, isWaitList: boolean | null | undefined, fallback: string, feeItemsRemaining?: Record<number, number> | null): void {
+        if (feeItemsRemaining) serverFeeItemsRemaining.value = feeItemsRemaining;
         let message = errorMessage || fallback;
         if (isWaitList !== null && isWaitList !== undefined && isWaitList !== joiningWaitList.value) {
             serverWaitList.value = isWaitList;
@@ -555,7 +648,7 @@
             request: {
                 personAliasId: selectedPerson.value.personAliasId,
                 registrationInstanceId: selectedVariant.value.id,
-                feeItemIds: Object.values(selections.value).flat(),
+                feeItemIds: chosenItems.value.map(i => i.id),
                 fieldValues: fieldValues.value,
                 discountCode: typedDiscountCode.value
             }
@@ -565,7 +658,7 @@
             return false;
         }
         if (result.data.errorMessage) {
-            showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.");
+            showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.", result.data.feeItemsRemaining);
             return false;
         }
         return true;
@@ -668,7 +761,7 @@
                     lineItemId: editLine.lineItemId,
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,
@@ -681,7 +774,7 @@
             }
 
             if (result.data.errorMessage) {
-                showRefusal(result.data.errorMessage, result.data.isWaitList, "Your changes could not be saved.");
+                showRefusal(result.data.errorMessage, result.data.isWaitList, "Your changes could not be saved.", result.data.feeItemsRemaining);
                 return;
             }
 
@@ -711,7 +804,7 @@
                 request: {
                     personAliasId: selectedPerson.value.personAliasId,
                     registrationInstanceId: selectedVariant.value.id,
-                    feeItemIds: Object.values(selections.value).flat(),
+                    feeItemIds: chosenItems.value.map(i => i.id),
                     fieldValues: fieldValues.value,
                     discountCode: typedDiscountCode.value,
                     signatureData: signedData.value || null,
@@ -722,7 +815,7 @@
                 cartError.value = result.errorMessage || "That item could not be added.";
             }
             else if (result.data.errorMessage || !result.data.navigation) {
-                showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.");
+                showRefusal(result.data.errorMessage, result.data.isWaitList, "That item could not be added.", result.data.feeItemsRemaining);
             }
             else {
                 navigation.value = result.data.navigation;

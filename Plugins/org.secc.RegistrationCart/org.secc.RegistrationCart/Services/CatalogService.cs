@@ -47,6 +47,8 @@ namespace org.secc.RegistrationCart.Services
             public bool IsVisible => Setting?.IsVisible ?? CartSettings.DefaultVisibility;
             public int Order => Setting?.Order ?? 0;
             public string Description => Setting?.CatalogDescription.IsNotNullOrWhiteSpace() == true ? Setting.CatalogDescription : Template.Description;
+            /// <summary>How many of the template's fee items each camper must choose, exactly (null = no rule).</summary>
+            public int? RequiredAddOnCount => AddOnCountRules.Normalize( Setting?.RequiredAddOnCount );
         }
 
         public class CatalogInstance
@@ -364,25 +366,63 @@ namespace org.secc.RegistrationCart.Services
                     ? templateSetting.ImageUrl
                     : ( photoId.HasValue ? $"/GetImage.ashx?id={photoId.Value}&maxwidth=600" : null );
 
-                foreach ( var fee in template.Fees.Where( f => f.IsActive ).OrderBy( f => f.Order ).ThenBy( f => f.Name ) )
-                {
-                    var cf = new CatalogFee { Fee = fee };
-                    foreach ( var item in fee.FeeItems.Where( i => i.IsActive ).OrderBy( i => i.Order ).ThenBy( i => i.Name ) )
-                    {
-                        feeItemSettings.TryGetValue( item.Id, out var itemSetting );
-                        cf.Items.Add( new CatalogFeeItem { Item = item, Setting = itemSetting } );
-                    }
-
-                    if ( cf.Items.Any() )
-                    {
-                        catalogTemplate.Fees.Add( cf );
-                    }
-                }
+                catalogTemplate.Fees = BuildFees( template, feeItemSettings );
 
                 result.Add( catalogTemplate );
             }
 
             return result.OrderBy( t => t.Order ).ThenBy( t => t.Template.Name ).ToList();
+        }
+
+        /// <summary>
+        /// A template's active fees with their active items, as the catalog offers them, for
+        /// checkout (which reads instances, not the catalog).
+        /// </summary>
+        public List<CatalogFee> GetFees( RegistrationTemplate template )
+        {
+            var feeItemSettings = new FeeItemSettingService( _rockContext ).Queryable()
+                .Where( s => s.RegistrationTemplateFeeItem.RegistrationTemplateFee.RegistrationTemplateId == template.Id ).ToList()
+                .ToDictionary( s => s.RegistrationTemplateFeeItemId );
+            return BuildFees( template, feeItemSettings );
+        }
+
+        private static List<CatalogFee> BuildFees( RegistrationTemplate template, Dictionary<int, FeeItemSetting> feeItemSettings )
+        {
+            var fees = new List<CatalogFee>();
+            foreach ( var fee in template.Fees.Where( f => f.IsActive ).OrderBy( f => f.Order ).ThenBy( f => f.Name ) )
+            {
+                var cf = new CatalogFee { Fee = fee };
+                foreach ( var item in fee.FeeItems.Where( i => i.IsActive ).OrderBy( i => i.Order ).ThenBy( i => i.Name ) )
+                {
+                    feeItemSettings.TryGetValue( item.Id, out var itemSetting );
+                    cf.Items.Add( new CatalogFeeItem { Item = item, Setting = itemSetting } );
+                }
+
+                if ( cf.Items.Any() )
+                {
+                    fees.Add( cf );
+                }
+            }
+
+            return fees;
+        }
+
+        /// <summary>
+        /// What is wrong with a camper's extras under the template's required number
+        /// (<see cref="AddOnCountRules"/>), or null. The same count when a line is added, when it
+        /// is changed and at checkout.
+        /// </summary>
+        /// <param name="isOpen">Whether the camper can have the item: it is for their grade band and not sold out for them.</param>
+        public static string AddOnCountProblem( int? requiredCount, string feeTerm, IEnumerable<CatalogFee> fees, Func<CatalogFeeItem, bool> isOpen, ICollection<int> chosenFeeItemIds )
+        {
+            if ( AddOnCountRules.Normalize( requiredCount ) == null )
+            {
+                return null;
+            }
+
+            return AddOnCountRules.Problem( requiredCount,
+                fees.Select( f => new FeeChoices( f.IsLocked, f.Mode == SelectionMode.Single, f.Items.Count( isOpen ), f.Items.Count( i => chosenFeeItemIds.Contains( i.Item.Id ) ) ) ),
+                feeTerm );
         }
     }
 }

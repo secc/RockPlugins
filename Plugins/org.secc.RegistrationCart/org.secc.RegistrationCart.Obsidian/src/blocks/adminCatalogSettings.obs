@@ -58,6 +58,7 @@
 
         <Panel v-for="t in templates" :key="t.bag.id" :title="t.bag.name" hasCollapse v-model="t.open">
             <template #headerActions>
+                <span v-if="t.bag.requiredAddOnCount" class="label label-info" style="margin-right: 6px;">Choose {{ t.bag.requiredAddOnCount }} {{ t.bag.feeTerm }}</span>
                 <span v-if="!t.bag.isVisible" class="label label-default">Hidden</span>
                 <span v-else-if="openCount(t) === 0" class="label label-warning">No open instances</span>
                 <span v-else class="label label-success">{{ openCount(t) }} open</span>
@@ -113,6 +114,12 @@
 
             <template v-if="t.fees.length">
                 <h5>Fees (shown as add-ons)</h5>
+                <div class="row">
+                    <div class="col-md-4">
+                        <NumberBox v-model="t.bag.requiredAddOnCount" :label="`${t.bag.feeTerm} each camper must choose`" :minimumValue="1" :decimalCount="0"
+                                   help="Leave blank for no rule. With a number, each camper must choose exactly that many of the fees below before the registration can be added to the cart, changed or paid for (Southeast Kids camps: 3 tracks). Fees that are always added don't count. A camper with fewer than that still available to them must choose all of those." />
+                    </div>
+                </div>
                 <div v-for="f in t.fees" :key="f.bag.id" class="regcart-fee">
                     <div><strong>{{ f.bag.name }}</strong> <span class="text-muted small">{{ f.bag.ruleText }}</span></div>
                     <table class="table table-condensed regcart-settings-table">
@@ -163,7 +170,7 @@
 
     function toRow(t: AdminTemplateBag): TemplateRow {
         return {
-            bag: { id: t.id, name: t.name ?? "", categoryName: t.categoryName ?? "", rockDescription: t.rockDescription ?? "", isVisible: t.isVisible, imageUrl: t.imageUrl ?? "", catalogDescription: t.catalogDescription ?? "", order: t.order, instances: null, fees: null },
+            bag: { id: t.id, name: t.name ?? "", categoryName: t.categoryName ?? "", rockDescription: t.rockDescription ?? "", isVisible: t.isVisible, imageUrl: t.imageUrl ?? "", catalogDescription: t.catalogDescription ?? "", order: t.order, feeTerm: t.feeTerm ?? "", requiredAddOnCount: t.requiredAddOnCount ?? null, instances: null, fees: null },
             instances: (t.instances ?? []).map(i => ({ bag: { ...i, eventStartDate: i.eventStartDate ?? "", eventEndDate: i.eventEndDate ?? "" }, bands: flagsToList(i.eligibleGradeBands) })),
             fees: (t.fees ?? []).map(f => ({ bag: { ...f }, items: (f.items ?? []).map(i => ({ bag: { ...i }, bands: flagsToList(i.eligibleGradeBands) })) })),
             saving: false,

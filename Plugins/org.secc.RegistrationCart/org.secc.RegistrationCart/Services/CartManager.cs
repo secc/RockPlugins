@@ -315,6 +315,14 @@ namespace org.secc.RegistrationCart.Services
             public bool? IsWaitList { get; set; }
 
             /// <summary>
+            /// Fee items with a Maximum Usage, by fee item id: how many are left for the line now
+            /// (0 = sold out for it), when that was worked out. A refusal carries it to the page,
+            /// which may have loaded before an extra sold out: its sold-out marks and the number
+            /// it asks the family to choose then follow the server's count.
+            /// </summary>
+            public Dictionary<int, int> FeeItemsRemaining { get; set; }
+
+            /// <summary>
             /// Set when the family typed a code but the discount code workflow applied the line's
             /// code instead (financial assistance), as RegistrationEntry did: the line keeps the
             /// workflow's code.
@@ -352,6 +360,20 @@ namespace org.secc.RegistrationCart.Services
         /// <summary>A line in the person's open cart, or null.</summary>
         public CartLineItem GetOpenLine( int lineItemId ) =>
             GetOpenCart()?.LineItems.FirstOrDefault( l => l.Id == lineItemId );
+
+        /// <summary>
+        /// Fee items with a Maximum Usage in Rock, by fee item id: how many are left for one line
+        /// of the cart for the instance, after the cart's other lines for it (the line's own
+        /// extras are not taken off). Zero or less means sold out for that line. The same count
+        /// decides what a line may be saved with and what its edit page offers.
+        /// </summary>
+        /// <param name="lineId">The line, or 0 for one being added.</param>
+        public Dictionary<int, int> FeeItemsLeftForLine( Cart cart, RegistrationInstance instance, int lineId )
+        {
+            var remaining = new FeeItemUsage( _rockContext ).Remaining( new[] { instance }, cart?.Id )[instance.Id];
+            var otherLines = cart?.LineItems.Where( l => l.RegistrationInstanceId == instance.Id && l.Id != lineId ).ToList() ?? new List<CartLineItem>();
+            return remaining.ToDictionary( r => r.Key, r => r.Value - otherLines.Sum( l => l.AddOns.Count( a => a.RegistrationTemplateFeeItemId == r.Key ) ) );
+        }
 
         /// <summary>
         /// Adds, changes or (without <paramref name="save"/>) checks a line. Its discount code is
@@ -456,10 +478,10 @@ namespace org.secc.RegistrationCart.Services
 
             // Items with a Maximum Usage in Rock: what's left for this camper, after the cart's
             // other campers for the option.
-            var remaining = new FeeItemUsage( _rockContext ).Remaining( new[] { option.Instance }, cart?.Id )[option.Instance.Id];
-            var otherLines = cart?.LineItems.Where( l => l.RegistrationInstanceId == option.Instance.Id && l.Id != otherLineId ).ToList() ?? new List<CartLineItem>();
+            var remaining = FeeItemsLeftForLine( cart, option.Instance, otherLineId );
+            result.FeeItemsRemaining = remaining.ToDictionary( r => r.Key, r => Math.Max( 0, r.Value ) );
             bool SoldOut( CatalogService.CatalogFeeItem item ) =>
-                remaining.TryGetValue( item.Item.Id, out var left ) && left - otherLines.Sum( l => l.AddOns.Count( a => a.RegistrationTemplateFeeItemId == item.Item.Id ) ) <= 0;
+                remaining.TryGetValue( item.Item.Id, out var left ) && left <= 0;
 
             foreach ( var fee in template.Fees )
             {
@@ -507,6 +529,16 @@ namespace org.secc.RegistrationCart.Services
                         DiscountApplies = kept?.DiscountApplies ?? fee.Fee.DiscountApplies
                     } );
                 }
+            }
+
+            // The template's required number of extras (Southeast Kids camps: exactly 3 tracks),
+            // counted over what is open to this camper.
+            var countProblem = CatalogService.AddOnCountProblem( template.RequiredAddOnCount, template.Template.FeeTerm, template.Fees,
+                i => Eligibility.IsAddOnEligible( new global::org.secc.RegistrationCart.Domain.Entities.AddOnItem { EligibleGradeBands = i.Bands }, band ) && !SoldOut( i ),
+                addOns.Select( a => a.RegistrationTemplateFeeItemId ).ToList() );
+            if ( countProblem != null )
+            {
+                return Refuse( result, countProblem );
             }
 
             // The template's questions, for where the camper is placed: never trust the browser's

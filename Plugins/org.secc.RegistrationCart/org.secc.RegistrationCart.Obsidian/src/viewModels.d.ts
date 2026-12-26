@@ -24,6 +24,8 @@ export type AdminTemplateBag = {
 
     fees?: AdminFeeBag[] | null;
 
+    feeTerm?: string | null;
+
     id: number;
 
     imageUrl?: string | null;
@@ -35,6 +37,8 @@ export type AdminTemplateBag = {
     name?: string | null;
 
     order: number;
+
+    requiredAddOnCount?: number | null;
 
     rockDescription?: string | null;
 };
@@ -354,6 +358,8 @@ export type EditLineBag = {
 
     feeItemIds?: number[] | null;
 
+    feeItemsRemaining?: Record<number, number> | null;
+
     fieldValues?: Record<Guid, unknown> | null;
 
     isDiscountCodeLocked: boolean;
@@ -401,6 +407,8 @@ export type OfferingBag = {
     offeringTypeText?: string | null;
 
     registrantTerm?: string | null;
+
+    requiredAddOnCount?: number | null;
 
     requiresSignature: boolean;
 
@@ -510,6 +518,8 @@ export type AddToCartResultBag = {
 
     errorMessage?: string | null;
 
+    feeItemsRemaining?: Record<number, number> | null;
+
     isWaitList?: boolean | null;
 
     navigation?: NavigationBag | null;
@@ -519,6 +529,8 @@ export type UpdateCartLineResultBag = {
     discountNotice?: string | null;
 
     errorMessage?: string | null;
+
+    feeItemsRemaining?: Record<number, number> | null;
 
     isWaitList?: boolean | null;
 

@@ -121,6 +121,8 @@ namespace org.secc.RegistrationCart.Blocks
                     fieldValues[saved.Key] = saved.Value;
                 }
 
+                // The line's own option, while the cart still offers it.
+                var lineOption = template.Instances.FirstOrDefault( i => i.Instance.Id == line.RegistrationInstanceId );
                 box.EditLine = new EditLineBag
                 {
                     LineItemId = line.Id,
@@ -129,6 +131,9 @@ namespace org.secc.RegistrationCart.Blocks
                     RegistrationInstanceId = line.RegistrationInstanceId,
                     IsWaitList = line.IsWaitList,
                     FeeItemIds = line.AddOns.Select( a => a.RegistrationTemplateFeeItemId ).ToList(),
+                    FeeItemsRemaining = lineOption == null
+                        ? new Dictionary<int, int>()
+                        : manager.FeeItemsLeftForLine( cart, lineOption.Instance, line.Id ).ToDictionary( r => r.Key, r => System.Math.Max( 0, r.Value ) ),
                     FieldValues = fieldValues,
                     LockedFieldGuids = forms.LockedFieldGuids( template.Template, person, groupId ),
                     DiscountCode = line.TemplateDiscountCode,
@@ -162,6 +167,7 @@ namespace org.secc.RegistrationCart.Blocks
                 Navigation = saved.Line != null ? BuildNavigation( manager.GetOpenCart() ) : null,
                 ErrorMessage = saved.Line != null ? null : saved.ErrorMessage ?? "That item could not be added.",
                 IsWaitList = saved.IsWaitList,
+                FeeItemsRemaining = saved.Line != null ? null : saved.FeeItemsRemaining,
                 DiscountNotice = saved.DiscountNotice
             } );
         }
@@ -186,7 +192,7 @@ namespace org.secc.RegistrationCart.Blocks
             }
 
             var checkedLine = manager.CheckLineItem( request.LineItemId, request.PersonAliasId, request.RegistrationInstanceId, request.FeeItemIds, request.FieldValues, request.DiscountCode );
-            return ActionOk( new AddToCartResultBag { ErrorMessage = checkedLine.ErrorMessage, IsWaitList = checkedLine.IsWaitList } );
+            return ActionOk( new AddToCartResultBag { ErrorMessage = checkedLine.ErrorMessage, IsWaitList = checkedLine.IsWaitList, FeeItemsRemaining = checkedLine.ErrorMessage != null ? checkedLine.FeeItemsRemaining : null } );
         }
 
         /// <summary>
@@ -220,7 +226,7 @@ namespace org.secc.RegistrationCart.Blocks
 
             if ( saved.Line == null )
             {
-                return ActionOk( new UpdateCartLineResultBag { ErrorMessage = saved.ErrorMessage ?? "Your changes could not be saved.", IsWaitList = saved.IsWaitList } );
+                return ActionOk( new UpdateCartLineResultBag { ErrorMessage = saved.ErrorMessage ?? "Your changes could not be saved.", IsWaitList = saved.IsWaitList, FeeItemsRemaining = saved.FeeItemsRemaining } );
             }
 
             return ActionOk( new UpdateCartLineResultBag { Navigation = BuildNavigation( manager.GetOpenCart() ), IsWaitList = saved.IsWaitList, DiscountNotice = saved.DiscountNotice } );
@@ -365,6 +371,7 @@ namespace org.secc.RegistrationCart.Blocks
                 Title = t.Template.Name,
                 Description = t.Description,
                 ImageUrl = t.ImageUrl,
+                RequiredAddOnCount = t.RequiredAddOnCount,
                 DateText = starts.Any() ? DateRangeText( starts.Min(), ends.Any() ? ends.Max() : starts.Max() ) : ""
             };
 

@@ -15,7 +15,8 @@ cart's settings; nothing is configured twice. The plugin stores only what Rock l
 
 - cart contents (cart, registrants, line items with their discount code, add-ons),
 - a small **overlay** per template / instance / fee item: show in cart, grade-band or adult
-  eligibility, catalog image and description, sort order.
+  eligibility, catalog image and description, sort order, and a template's required number of
+  extras.
 
 Parents sign in with their Rock login; registrants come from their Rock family (and the
 Offering block can add a new child to the family). Eligibility uses coarse **grade bands**
@@ -35,7 +36,8 @@ claim the cart (one conditional `UPDATE … WHERE Status = Open` moves it to **P
 only one request can charge it) → place its campers in seats again and re-check everything
 that could stop the registrations saving: each instance and template still active and shown in
 the cart, registration window open, an account set when something is due, extras still
-offered and within Rock's fee item *Maximum Usage*, no camper already registered or on an
+offered and within Rock's fee item *Maximum Usage*, each seated camper holding the template's
+required number of extras, no camper already registered or on an
 unconfirmed checkout, each camper's form answers complete for where they are placed and
 acceptable to Rock (an uploaded file must still exist), and each signed document still matching
 (signed for this camper, option and answers, on the document as staff have it now, and checked
@@ -122,6 +124,53 @@ codes created since the cart began are ever deleted, so a code staff set up is s
 the workflow returns. Checkout records the code as the registration's discount code, so the
 template's registration workflow (728) then launches the FA evaluation as before.
 
+**Required number of extras (ROCK-9621).** A template can require each camper to choose
+**exactly** a number of its extras. It is for Southeast Kids camps, where each camper picks
+exactly 3 tracks. On those templates (`YEAR | 3RD-5TH | CAMPER | campus`, *Fee Term*
+"Track Times"; read on RockDev for 2026 and the one 2027 template, 2026-12-24) every track
+is its own optional one-item Rock fee with a *Maximum Usage*, so the number counts fee items
+across the whole template. Staff set it per template on the settings page (*Track Times each
+camper must choose*, blank = no rule); a template with a number shows a "Choose 3 Track Times"
+label in the list. What families read comes from the template's *Fee Term* in Rock. It is
+`TemplateSetting.RequiredAddOnCount`: nothing matches on a camp's name, it works the same at
+every campus, and each new year's templates need the number set when they are turned on.
+Templates without a number (Middle School and High School camps, leaders, Kids camps without
+tracks) behave as before.
+
+The offering page shows "Choose 3 · 2 chosen so far" beside the extras and says what is wrong
+when the family continues with another number. The server decides (`Domain/AddOnCountRules`,
+called from `CartManager.SaveLineItem` when a line is added, changed or checked before signing,
+and from `CheckoutProcessor.Validate` for the cart page and checkout): a line with fewer or
+more is refused with "Track Times: please choose exactly 3. You have chosen 2." The rules:
+
+- Fees that are always added (a required single-item fee) are not a choice and don't count; a
+  "choose one" fee counts once, as a choice open to the camper and as a choice made.
+- When fewer than the number are still open to a camper (the rest sold out, or not for their
+  grade band), they must choose all of those. A track that fills up drops out of the choices:
+  there is no wait list for a track, and a camp with seats left can always be registered for
+  (decided 2026-12-24).
+- Any 3 count. The family chooses tracks, not time slots; camp staff schedule the slots
+  (decided 2026-12-24).
+- "Still open" is counted the same way everywhere: Rock's remaining count for the item, less
+  what the cart's other lines for the same instance hold (wait-listed lines included). The
+  edit page gets that count for its own line (`EditLineBag.FeeItemsRemaining`, from
+  `CartManager.FeeItemsLeftForLine`), so the page and the save agree. A page can be older
+  than the count (another family took the last of a track since it loaded), so a refusal
+  carries the count as it is now (`FeeItemsRemaining` on the result) and the page follows it:
+  the track shows as gone and the number asked for drops with it.
+- A camper joining a wait list must choose the number too (as with required fees), so the
+  choices are there when a seat opens. At checkout only seated campers are checked (a
+  wait-listed camper gets no fees), and what a line already holds counts as open to it.
+- At checkout an extra the line holds that is no longer for the camper's grade band (staff
+  changed who it is for) doesn't count as chosen, so the line is sent back to be edited. The
+  edit page doesn't show or send such an extra, and says it will be removed on save.
+- On a template with a number, an optional "choose one" fee can be unpicked by clicking it
+  again, so a family that chose one too many can undo it.
+- The settings page refuses a number below the required fees one camper must choose from (no
+  camper could meet both) and says why. It counts per grade band, with the bands as the save
+  sets them: a required fee for elementary and another for middle school take one choice from
+  a camper, not two.
+
 Originally built (and verified end to end against Rock 16.9 with the Test Gateway) as a
 standalone `com.secc.ShoppingCart` project; ported into this repo on 2026-10-13 with the
 `org.secc` naming, repo build conventions, and the pricing domain folded into the plugin
@@ -147,13 +196,14 @@ org.secc.RegistrationCart/              C# plugin assembly
   Blocks/                               4 public + 1 admin RockBlockType classes (+ base classes)
   Domain/                               Pure pricing/eligibility engine (no Rock types): Enums,
                                         CheckoutRules (seats, fee limits, checkout outcomes),
+                                        AddOnCountRules (a template's required number of extras),
                                         AnswerRules, DiscountRules (template discount codes),
                                         Entities (pricing model), Pricing/PricingEngine,
                                         Pricing/EligibilityService, Pricing/PricedCart
   Jobs/CartMaintenance                  Abandons idle carts, reopens checkouts that stopped
                                         before payment, retries signed-document PDFs, warns
                                         about unconfirmed checkouts
-  Migrations/001–013                    Tables, entity/block types, pages, routes, blocks,
+  Migrations/001–014                    Tables, entity/block types, pages, routes, blocks,
                                         settings, the job (see Migrations)
   Model/                                7 entities: 3 overlays, 4 cart tables
   Services/                             CatalogService, CartManager, CartPricing, CartSettings,
@@ -169,7 +219,8 @@ org.secc.RegistrationCart.Obsidian/     Vue 3 / Obsidian frontend
                                         order summary, tokenizer, ...)
   src/viewModels.d.ts                   Generated from the C# bags (npm run viewmodels)
 org.secc.RegistrationCart.Tests/        xunit: pricing, eligibility, grade bands, checkout
-                                        rules, answer rules, discount rules
+                                        rules, answer rules, discount rules, required number
+                                        of extras
 plugin.json / BuildPlugin.ps1           Rock plugin packaging
 ```
 
@@ -183,7 +234,7 @@ plugin.json / BuildPlugin.ps1           Rock plugin packaging
 | Registration Cart Offering (`OfferingDetail`) | `/registrations/offering/{OfferingKey}` | Pick a family member (or add a child, with their birthday and grade), an instance and fees, fill in the template's registration forms, and enter the camper's discount code; add to cart. With `?LineId=` it edits that cart line instead (see *Editing a line*). | Allow Adding Family Members, Maximum Family Members Added Per Day, Discount Code Workflow, Cart Page, Catalog Page |
 | Registration Cart (`Cart`) | `/registrations/cart` | Cart with pricing (each line's discount code); edit or remove lines; shows what would stop a line checking out. | Checkout Page, Catalog Page, Offering Detail Page |
 | Registration Cart Checkout (`Checkout`) | `/registrations/checkout` | Payment + checkout. Uses the gateway's Obsidian hosted control when it has one, else a My Well tokenizer iframe. Lines that need fixing show with an Edit link. | Financial Gateway, Batch Name Prefix, Tokenizer Script URL / Gateway URL / Public Key, Cart Page, Catalog Page, Offering Detail Page |
-| Registration Cart Settings (`AdminCatalogSettings`) | Admin Tools › Installed Plugins › Registration Cart (`/admin/registration-cart`) | Per template/instance/fee item visibility, eligibility, image, order. When there are any, lists the **checkouts needing a payment check** with *reopen* and *close* (see *Unconfirmed checkouts*). Saves, that list and its actions require block EDIT. | Catalog Page |
+| Registration Cart Settings (`AdminCatalogSettings`) | Admin Tools › Installed Plugins › Registration Cart (`/admin/registration-cart`) | Per template/instance/fee item visibility, eligibility, image, order, and a template's required number of extras (see *Required number of extras*). When there are any, lists the **checkouts needing a payment check** with *reopen* and *close* (see *Unconfirmed checkouts*). Saves, that list and its actions require block EDIT. | Catalog Page |
 
 Every public page shows a warning while the signed-in person has an unconfirmed checkout (see
 *Unconfirmed checkouts*).
@@ -219,7 +270,8 @@ as an exception, with what the other parts did in its message).
 ### Data model (`_org_secc_RegistrationCart_*`)
 
 `TemplateSetting`, `InstanceSetting`, `FeeItemSetting` (overlays, cascade-deleted with the Rock
-row), and the cart graph `Cart` → `CartRegistrant` / `CartLineItem` → `CartLineItemAddOn`. Line
+row; `TemplateSetting.RequiredAddOnCount` is the template's required number of extras, null for
+none), and the cart graph `Cart` → `CartRegistrant` / `CartLineItem` → `CartLineItemAddOn`. Line
 items **snapshot** prices and their discount code's amount/percentage at add time (an add-on also
 snapshots its fee's *Discount Applies*). The cart-wide `DiscountCode` / `CartDiscount` tables are
 gone (migration 012). A `Cart` also records its checkout: `Status`, `FinancialTransactionId`
@@ -250,9 +302,10 @@ edit a line whose extra was deleted or turned off).
 | 011 | Adds the *Show New Templates* and *Default Grade Bands* global attributes and hides the catalog page from navigation. |
 | 012 | One template code per registration (ROCK-9394): adds `CartLineItem.IsTemplateDiscountLocked` and `WorkflowDiscountCode` (set on existing lines with a code, which all came from the workflow); removes the Discount Codes admin page, block type and entity types and drops the `DiscountCode` / `CartDiscount` tables. Down only drops the new columns. |
 | 013 | Adds the cart's checkout columns `PaymentSentDateTime`, `ResolvedDateTime`, `ResolvedByPersonAliasId`, `ResolutionNote`, `PendingReportedDateTime`; a cart already Processing gets `PaymentSentDateTime` set, so the job never reopens it by itself. Where the SECC public site exists (site Guid `74DF3DB5-…`, "Southeast Christian Church"), moves the four public pages under its home page on its full-width layout and makes their routes non-global, like that site's other routes; the stock External site at SECC is the retired 2014 one. A database without that site (a local Rock) keeps the pages where 001 put them. `Down()` puts the pages back under the stock External site's home page and layout, only those still where `Up()` left them. |
+| 014 | Adds `TemplateSetting.RequiredAddOnCount` (ROCK-9621), null on every template: no rule until staff set a number. |
 
-All thirteen were run in order on a clean copy of a local Rock 1.16.12 database on 2026-11-15
-(see *Tests*).
+Migrations 001–013 were run in order on a clean copy of a local Rock 1.16.12 database on
+2026-11-15 (see *Tests*).
 
 ## Configuration
 
@@ -270,7 +323,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
    linkage when present.
 4. **Catalog settings:** Admin Tools › Installed Plugins › Registration Cart.
    Turn on each template that should be sold through the cart, and set who each instance and
-   extra is for. Link the catalog page from the site's navigation when it's ready.
+   extra is for. On each Southeast Kids camper template with tracks, set *Track Times each
+   camper must choose* to 3 (see *Required number of extras*); copying a template in Rock for a
+   new year doesn't copy it. Link the catalog page from the site's navigation when it's ready.
 5. **Discount codes:** set them up on each Rock registration template's Discounts, as before.
    **Financial assistance:** set the Offering block's *Discount Code Workflow* to WF 725
    (`fd55a10c-e44a-4a02-b347-37cb9f67be66`), as block 4171 had it for the fork. Leave the
@@ -299,7 +354,11 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `EligibilityServiceTests`, `GradeBandsTests`, `CheckoutRulesTests` (where a stopped
   checkout leaves the cart; what a gateway's answer means; unconfirmed checkouts and when one
   may be reopened; the shown-total check; registration window; seats counted as Rock counts
-  them; fee item limits), `AnswerRulesTests` (when a stored answer
+  them; fee item limits), `AddOnCountRulesTests` (a template's required number of extras: fewer,
+  more and exactly the number, the number staff saved, fewer left than the number, fees that are
+  always added, "choose one" fees, no number, a number below the required fees, required fees
+  for different grade bands, a held extra no longer for the camper at checkout),
+  `AnswerRulesTests` (when a stored answer
   is blank), `DiscountRulesTests` (template codes checked as Rock checks them: dates, Maximum
   Usage, Minimum/Maximum Registrants, matching, messages). `PricingEngineTests` covers one code
   per line: it never reaches another line, a shared code applies to each line on its own,
@@ -324,6 +383,29 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   cases among them) and type-checked only. Not run against a database: the job's upload
   clean-up, the code count for charged-but-unregistered carts, migration 013's `Down()`, and
   the catalog with a several-campus name.
+- **Required number of extras (2026-12-24, ROCK-9621):** unit-tested (188 tests), then run on
+  a private site against a throwaway copy of a local Rock 1.16.12 database, with a copy of a
+  Kids camper template (15 tracks, each its own optional fee with a limit). Migrations
+  001–014 ran at start. Through the real block actions: the settings page saves, reloads and
+  clears the number; with 3 set, a line with 0, 1, 2, 4, 5 or 15 tracks is refused with
+  the message above when added, changed and checked before signing, and exactly 3 saves; a
+  line saved before the number was set is flagged on the cart page (the same `Validate`
+  checkout runs) until it is edited; with no number any count saves; with only 2 tracks left
+  the camper is asked for exactly 2; with none left the line saves with none; the edit page
+  gets the per-line counts, a held track that sold out included. In a browser: the "Choose 3 ·
+  2 chosen so far" line and the message at 2 and at 4, then add to cart at 3.
+- **Second review's fixes (2026-12-25, ROCK-9621):** unit-tested (197 tests), then on the same
+  kind of private site. Through the block actions: a refused check, add and edit carry the
+  counts as they are now, an accepted one doesn't; a line holding a track that staff then
+  moved to another grade band is sent back on the cart page ("You have chosen 2") and saves
+  once another track is chosen; with two tracks made required fees in the copy, the settings
+  page refuses the number 1 while both are for every band, and saves it with one for
+  elementary and one for middle school. In a browser: a page loaded with three tracks left,
+  the last of one taken afterwards, is refused once, then marks the track "none remaining",
+  asks for 2 and adds to the cart; an edit page says a held track "is no longer available
+  for" the camper "and will be removed when you save", and saving removes it. Not run live:
+  a paid checkout of such a line, a wait-listed line, a "choose one" fee on a template with a
+  number (unit-tested rule), and migration 014's `Down()`.
 
 ## Observations
 
@@ -476,7 +558,10 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   code meant to be used once across a camp's campuses has to be set up that way per template, as
   before. Codes held in open carts aren't reserved: whoever checks out first uses a single-use
   code, and the other cart is asked to edit the line.
-- **Business rules to confirm:** sign-in required (no guest checkout).
+- **Business rules to confirm:** sign-in required (no guest checkout). For tracks
+  (ROCK-9621): that a camper joining a camp's wait list should choose 3 too. Decided
+  2026-12-24: a full track drops out of the choices (no wait list for a track), and any 3
+  tracks count (the family doesn't choose time slots).
 
 ## Making Changes
 
@@ -491,4 +576,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-25
