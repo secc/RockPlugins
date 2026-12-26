@@ -73,7 +73,8 @@ namespace org.secc.RegistrationCart.Blocks
                     .ToList()
             };
 
-            var catalog = new CatalogService( RockContext ) { ViewerCart = cart }.GetCatalog();
+            // Without its fees: this page shows none, and they are most of what the catalog reads.
+            var catalog = new CatalogService( RockContext ) { ViewerCart = cart }.GetCatalogSummary();
             foreach ( var t in catalog )
             {
                 var starts = t.Instances.Where( i => i.EventStart.HasValue ).Select( i => i.EventStart.Value ).ToList();

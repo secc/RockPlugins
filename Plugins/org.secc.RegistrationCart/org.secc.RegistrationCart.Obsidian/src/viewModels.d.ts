@@ -344,6 +344,8 @@ export type OfferingDetailInitializationBox = {
 
     navigation?: NavigationBag | null;
 
+    nextUrl?: string | null;
+
     offering?: OfferingBag | null;
 
     people?: RegistrantOptionBag[] | null;
@@ -513,6 +515,8 @@ export type AddToCartResultBag = {
     isWaitList?: boolean | null;
 
     navigation?: NavigationBag | null;
+
+    nextUrl?: string | null;
 };
 
 export type UpdateCartLineResultBag = {
@@ -554,6 +558,8 @@ export type AddFamilyMemberRequestBag = {
 export type CartInitializationBox = {
     cart?: PricedCartBag | null;
 
+    family?: FamilyMemberBag[] | null;
+
     navigation?: NavigationBag | null;
 };
 
@@ -561,6 +567,42 @@ export type CartResultBag = {
     cart?: PricedCartBag | null;
 
     errorMessage?: string | null;
+
+    family?: FamilyMemberBag[] | null;
+};
+
+export type FamilyMemberBag = {
+    camps?: FamilyCampBag[] | null;
+
+    fullName?: string | null;
+
+    hasNoGrade: boolean;
+
+    personAliasId: number;
+
+    suggestions?: FamilySuggestionBag[] | null;
+};
+
+export type FamilyCampBag = {
+    campusName?: string | null;
+
+    isInCart: boolean;
+
+    isPaymentPending: boolean;
+
+    isWaitList: boolean;
+
+    title?: string | null;
+};
+
+export type FamilySuggestionBag = {
+    detailText?: string | null;
+
+    isWaitList: boolean;
+
+    title?: string | null;
+
+    url?: string | null;
 };
 
 export type CheckoutInitializationBox = {

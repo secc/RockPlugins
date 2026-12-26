@@ -32,11 +32,18 @@ namespace org.secc.RegistrationCart.Blocks
     [LinkedPage( "Catalog Page", Key = NavAttributeKey.CatalogPage, IsRequired = false, Order = 1 )]
     [LinkedPage( "Offering Detail Page", Key = NavAttributeKey.OfferingDetailPage, IsRequired = false, Order = 2,
         Description = "Where a line's Edit link goes (the offering page in edit mode)." )]
+    [BooleanField( "Show Family Members", Key = AttributeKey.ShowFamilyMembers, DefaultBooleanValue = true, Order = 3,
+        Description = "Under the cart's lines, list the family: who is in the cart or registered, and for each child who isn't yet, a link to the camp they can be registered for. Needs the Catalog Page and Offering Detail Page." )]
 
     [Rock.SystemGuid.EntityTypeGuid( SystemGuid.EntityType.BLOCK_CART )]
     [Rock.SystemGuid.BlockTypeGuid( SystemGuid.BlockType.CART )]
     public class Cart : RegistrationCartBlockBase
     {
+        private static class AttributeKey
+        {
+            public const string ShowFamilyMembers = "ShowFamilyMembers";
+        }
+
         public override string ObsidianFileUrl => ObsidianBlockUrl( "cart" );
 
         protected override string LineEditUrl( Model.CartLineItem line ) => OfferingPageEditUrl( line );
@@ -48,8 +55,39 @@ namespace org.secc.RegistrationCart.Blocks
             return new CartInitializationBox
             {
                 Navigation = BuildNavigation( cart ),
-                Cart = ToBag( manager?.Price( cart ) ?? global::org.secc.RegistrationCart.Domain.Pricing.PricedCart.Empty, cart, Problems( cart ) )
+                Cart = ToBag( manager?.Price( cart ) ?? global::org.secc.RegistrationCart.Domain.Pricing.PricedCart.Empty, cart, Problems( cart ) ),
+                Family = Family( manager, cart )
             };
+        }
+
+        /// <summary>
+        /// Once something is in the cart: who in the family is going, who isn't yet, and a link
+        /// for each of those to the camp they can be registered for.
+        /// </summary>
+        private List<FamilyMemberBag> Family( Services.CartManager manager, Model.Cart cart )
+        {
+            if ( manager == null || cart?.LineItems.Any() != true || !GetAttributeValue( AttributeKey.ShowFamilyMembers ).AsBoolean( true ) )
+            {
+                return new List<FamilyMemberBag>();
+            }
+
+            return new Services.FamilyOverview( RockContext ).Build( manager, GetCurrentPerson(), cart,
+                ( offeringKey, personAliasId, instanceId ) => this.GetLinkedPageUrl( NavAttributeKey.OfferingDetailPage, new Dictionary<string, string>
+                {
+                    [OfferingKeyParameter] = offeringKey,
+                    [PersonParameter] = personAliasId.ToString(),
+                    [OptionParameter] = instanceId.ToString()
+                } ),
+                ( campKey, personAliasId, campusId ) =>
+                {
+                    var parameters = new Dictionary<string, string> { [CampParameter] = campKey, [PersonParameter] = personAliasId.ToString() };
+                    if ( campusId.HasValue )
+                    {
+                        parameters[CampusParameter] = campusId.Value.ToString();
+                    }
+
+                    return this.GetLinkedPageUrl( NavAttributeKey.CatalogPage, parameters );
+                } );
         }
 
         /// <summary>What checkout would refuse, shown on the lines now so they can be fixed first.</summary>
@@ -79,7 +117,8 @@ namespace org.secc.RegistrationCart.Blocks
             return ActionOk( new CartResultBag
             {
                 ErrorMessage = error,
-                Cart = ToBag( manager.Price( cart ), cart, Problems( cart ) )
+                Cart = ToBag( manager.Price( cart ), cart, Problems( cart ) ),
+                Family = Family( manager, cart )
             } );
         }
     }

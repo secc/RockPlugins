@@ -89,6 +89,7 @@ namespace org.secc.RegistrationCart.Blocks
             if ( manager != null )
             {
                 box.People = BuildPeople( manager, cart );
+                box.NextUrl = NextUrl( manager, cart );
             }
 
             // Editing a line already in the cart: start from its choices.
@@ -121,6 +122,8 @@ namespace org.secc.RegistrationCart.Blocks
                     fieldValues[saved.Key] = saved.Value;
                 }
 
+                // An edit goes back to the cart, not on to anyone else.
+                box.NextUrl = null;
                 box.EditLine = new EditLineBag
                 {
                     LineItemId = line.Id,
@@ -157,13 +160,83 @@ namespace org.secc.RegistrationCart.Blocks
                 ? RegistrationSignatures.ForExistingDocument( request.ExistingSignatureDocumentGuid.Value )
                 : request.SignatureData;
             var saved = manager.AddLineItem( request.PersonAliasId, request.RegistrationInstanceId, request.FeeItemIds, request.FieldValues, request.DiscountCode, signatureData, GetAttributeValue( AttributeKey.DiscountCodeWorkflow ).AsGuidOrNull() );
+            var cart = saved.Line != null ? manager.GetOpenCart() : null;
             return ActionOk( new AddToCartResultBag
             {
-                Navigation = saved.Line != null ? BuildNavigation( manager.GetOpenCart() ) : null,
+                Navigation = saved.Line != null ? BuildNavigation( cart ) : null,
                 ErrorMessage = saved.Line != null ? null : saved.ErrorMessage ?? "That item could not be added.",
                 IsWaitList = saved.IsWaitList,
-                DiscountNotice = saved.DiscountNotice
+                DiscountNotice = saved.DiscountNotice,
+                NextUrl = saved.Line != null ? NextUrl( manager, cart, request.PersonAliasId ) : null
             } );
+        }
+
+        /// <summary>
+        /// When the family chose several people on a camp's page, the Next page parameter lists
+        /// the ones after this page's camper, each with their option
+        /// (<see cref="RegistrationQueue"/>). This is the offering page for the first of them who
+        /// isn't in the cart for that option yet, carrying the rest; null when no one is left.
+        /// </summary>
+        /// <param name="addedPersonAliasId">
+        /// The person just added. When the family added someone other than this page's camper,
+        /// that camper goes back to the front of the list so their turn isn't lost.
+        /// </param>
+        private string NextUrl( CartManager manager, Model.Cart cart, int? addedPersonAliasId = null )
+        {
+            var queue = RegistrationQueue.After( PageParameter( NextParameter ), PageParameter( PersonParameter ).AsIntegerOrNull(), PageParameter( OptionParameter ).AsIntegerOrNull(), addedPersonAliasId );
+            if ( queue == null || !queue.Any() )
+            {
+                return null;
+            }
+
+            // By person: a cart line keeps the alias it was added with, which a merge can retire.
+            var lines = cart?.LineItems.Where( l => l.CartRegistrant != null ).ToList() ?? new List<Model.CartLineItem>();
+            var aliasIds = queue.Select( q => q.PersonAliasId ).Concat( lines.Select( l => l.CartRegistrant.PersonAliasId ) ).Distinct().ToList();
+            var personIds = new PersonAliasService( RockContext ).Queryable()
+                .Where( a => aliasIds.Contains( a.Id ) )
+                .Select( a => new { a.Id, a.PersonId } )
+                .ToList()
+                .ToDictionary( a => a.Id, a => a.PersonId );
+            var family = manager.GetRegisterablePeople()
+                .Where( p => p.PrimaryAliasId.HasValue )
+                .ToDictionary( p => p.Id, p => p.PrimaryAliasId.Value );
+
+            // An option that has closed or been hidden since the family chose it is skipped (its
+            // page would only say so): open is what the catalog would show of its template now.
+            var instanceIds = queue.Select( q => q.InstanceId ).Distinct().ToList();
+            var templateIds = new RegistrationInstanceService( RockContext ).Queryable()
+                .Where( i => instanceIds.Contains( i.Id ) )
+                .Select( i => new { i.Id, i.RegistrationTemplateId } )
+                .ToList()
+                .ToDictionary( i => i.Id, i => i.RegistrationTemplateId );
+            var open = new HashSet<int>( new CatalogService( RockContext ) { ViewerCart = cart }
+                .GetOptions( templateIds.Values.Distinct().ToList() )
+                .Select( i => i.InstanceId ) );
+            var inCart = lines
+                .Where( l => personIds.ContainsKey( l.CartRegistrant.PersonAliasId ) )
+                .Select( l => (personIds[l.CartRegistrant.PersonAliasId], l.RegistrationInstanceId) )
+                .ToList();
+
+            var left = RegistrationQueue.Remaining( queue, personIds, family, open, inCart );
+            if ( !left.Any() )
+            {
+                return null;
+            }
+
+            // Only the route's own parameter goes in the page parameters: Rock picks the page's
+            // route when they are exactly the route's, and the rest follow as the query string.
+            var route = new Dictionary<string, string>
+            {
+                [OfferingKeyParameter] = Rock.Utility.IdHasher.Instance.GetHash( templateIds[left[0].InstanceId] )
+            };
+            var query = new System.Collections.Specialized.NameValueCollection
+            {
+                { PersonParameter, left[0].PersonAliasId.ToString() },
+                { OptionParameter, left[0].InstanceId.ToString() }
+            };
+            query.Add( NextParameter, left.Count > 1 ? RegistrationQueue.Format( left.Skip( 1 ) ) : RegistrationQueue.End );
+
+            return new Rock.Web.PageReference( PageCache.Guid.ToString(), route, query ).BuildUrl();
         }
 
         /// <summary>
