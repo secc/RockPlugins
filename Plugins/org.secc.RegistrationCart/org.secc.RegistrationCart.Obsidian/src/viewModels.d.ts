@@ -292,6 +292,8 @@ export type CampPersonBag = {
 
     gradeText?: string | null;
 
+    ageGroupText?: string | null;
+
     age?: number | null;
 
     isSelf: boolean;
@@ -474,11 +476,11 @@ export type AddOnItemBag = {
 };
 
 export type RegistrantOptionBag = {
+    ageGroupText?: string | null;
+
     fullName?: string | null;
 
     gradeBand: number;
-
-    gradeText?: string | null;
 
     isInCart: boolean;
 

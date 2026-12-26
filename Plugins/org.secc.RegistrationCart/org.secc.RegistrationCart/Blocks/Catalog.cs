@@ -41,6 +41,8 @@ namespace org.secc.RegistrationCart.Blocks
         Description = "Let the signed-in person add a new child to their family while choosing who is going.", Order = 4 )]
     [IntegerField( "Maximum Family Members Added Per Day", Key = AttributeKey.MaxFamilyMembersPerDay, IsRequired = false, DefaultIntegerValue = 5,
         Description = "How many new people a family can gain in a day before this page stops adding more (they are told to contact the office). 0 for no limit.", Order = 5 )]
+    [TextField( "Child Label", Key = ChildLabelAttributeKey, IsRequired = false, DefaultValue = AgeGroups.DefaultChildLabel,
+        Description = "The word shown beside children where the family picks who is going, e.g. Child or Minor. Adults show as Adult.", Order = 6 )]
 
     [Rock.SystemGuid.EntityTypeGuid( SystemGuid.EntityType.BLOCK_CATALOG )]
     [Rock.SystemGuid.BlockTypeGuid( SystemGuid.BlockType.CATALOG )]
@@ -220,14 +222,20 @@ namespace org.secc.RegistrationCart.Blocks
                     .Select( p =>
                     {
                         var band = GradeBands.ForPerson( p );
+                        var ageGroup = AgeGroupOf( p );
                         return new CampPersonBag
                         {
                             PersonAliasId = p.PrimaryAliasId.Value,
                             FullName = p.FullName,
                             GradeBand = ( int ) band,
-                            GradeText = band == GradeBand.Adults || band == GradeBand.None
-                                ? GradeBands.Friendly( band )
-                                : ( p.GradeFormatted.IsNotNullOrWhiteSpace() ? p.GradeFormatted : GradeBands.Friendly( band ) ),
+                            // Someone shown as a child whom Rock classes as an adult (an adult
+                            // family role) has no grade: say that, not "Adult" beside "Child".
+                            GradeText = band == GradeBand.None || ( band == GradeBand.Adults && ageGroup == AgeGroup.Child )
+                                ? GradeBands.Friendly( GradeBand.None )
+                                : band == GradeBand.Adults
+                                    ? GradeBands.Friendly( band )
+                                    : ( p.GradeFormatted.IsNotNullOrWhiteSpace() ? p.GradeFormatted : GradeBands.Friendly( band ) ),
+                            AgeGroupText = AgeGroupText( ageGroup ),
                             Age = p.Age,
                             IsSelf = p.Id == self?.Id,
                             Registrations = registered.TryGetValue( p.Id, out var list ) ? list : new List<CampRegistrationBag>(),
