@@ -8,10 +8,14 @@ its dependencies, and notes found while documenting.
 
 **Audience:** internal SECC developers and AI coding agents working in this repo.
 
-**Doc tiers:** most plugins use the **standard** tier (overview → components → dependencies →
-observations → making changes). High-traffic, complex, or externally-facing plugins use the
-**deep** tier, which adds a data-flow diagram, per-component config-attribute tables, edge cases,
-and an extending guide. The Tier column below flags which is which.
+**What to write:** follow the "Plugin READMEs" section of
+[copilot-instructions.md](../.github/copilot-instructions.md): reasons, gotchas, production
+configuration, cross-plugin effects and how to test, not inventory that repeats the code.
+
+**Doc tiers:** the Tier column below shows how much detail to expect. **Deep** READMEs cover
+high-traffic, complex, or externally-facing plugins and go further into data flow, edge cases and
+extending the plugin; the rest are **standard**. Many existing READMEs of both tiers also list
+components and settings; don't copy that into new ones.
 
 Each plugin's **Observations** section captures improvement notes spotted *while
 documenting* — they are starting points, not a completed audit.

@@ -123,6 +123,18 @@ When contributing code:
 - Ensure builds succeed before submitting
 - Include any necessary migration code for database changes
 
+### Plugin READMEs
+
+Write down what a reader can't quickly get from the code:
+
+- Why it works the way it does, including approaches that were rejected
+- Gotchas and edge cases, near the top of the file
+- Production configuration the code depends on (global attributes, group types, pages, jobs)
+- Effects on other plugins or external systems
+- How to test a change
+
+Don't add new inventory that repeats the code, such as file layouts, target frameworks, or full lists of classes and settings. Where a README already has it, keep it accurate or trim it when you change that part of the plugin.
+
 ### Reviewing Pull Requests (Copilot Agent)
 
 When reviewing a pull request, verify that the affected plugin's README is kept in sync with the code changes:
