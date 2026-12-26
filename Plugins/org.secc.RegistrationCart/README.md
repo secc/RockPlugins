@@ -135,7 +135,10 @@ assembly. It has **not** been installed on rockalpha or production yet.
 - **Target framework:** .NET Framework 4.7.2 (SDK-style csproj, `LangVersion latest`;
   `RockRMS.Rock` / `RockRMS.Rock.Blocks` NuGet packages `1.16.9-rc.1`)
 - **Deploys to:** `RockWeb/Bin/org.secc.RegistrationCart.dll` (custom `CopyPluginToRockWebBin`
-  target) and `RockWeb/Plugins/org_secc/RegistrationCart/blocks/*.obs.js` (`npm run deploy`;
+  target; a build with `/p:CopyToRockWeb=false` skips it, and so does building or testing the
+  test project on its own. In a solution build, command line or Visual Studio, the plugin builds
+  as its own project and copies) and
+  `RockWeb/Plugins/org_secc/RegistrationCart/blocks/*.obs.js` (`npm run deploy`;
   a solution rebuild does **not** copy the JS)
 - **Packaging:** `plugin.json` + `BuildPlugin.ps1` (invoked by the pipeline's existing
   BuildPlugin hook; the agent needs Node/npm)
@@ -481,7 +484,9 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
 ## Making Changes
 
 - **Backend:** edit the C# project and rebuild — `CopyPluginToRockWebBin` drops the DLL into
-  `RockWeb\Bin`. Schema changes go in a **new numbered migration**; never change GUIDs in
+  `RockWeb\Bin`. Pass `/p:CopyToRockWeb=false` to build without copying.
+  `Tools/build-plugin.ps1` always passes it and copies the DLL/PDB itself, unless you give it
+  `-NoCopy`. Schema changes go in a **new numbered migration**; never change GUIDs in
   `SystemGuid.cs`. Entities need `[DataContract]` + `IRockEntity`; blocks override
   `ObsidianFileUrl`; bags use ints for enums.
 - **Pricing rules** live in `Domain/Pricing` (pure, unit-tested) — `Services/CartPricing`
@@ -491,4 +496,4 @@ All thirteen were run in order on a clean copy of a local Rock 1.16.12 database 
   `npm run viewmodels`.
 - **Packaging:** `BuildPlugin.ps1` + `plugin.json` (Release DLL + `dist/**`).
 
-Last updated: 2026-11-24
+Last updated: 2026-12-25

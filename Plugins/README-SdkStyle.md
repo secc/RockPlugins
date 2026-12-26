@@ -6,7 +6,9 @@ time. Every plugin not listed here still builds exactly as before. Converted so 
 
 - **Pilot:** org.secc.LinkList, org.secc.Search
 - **SDK-style, but not on the shared targets:** org.secc.RegistrationCart. It predates them: it
-  still takes Rock from the `RockRMS.*` packages and copies its own DLL. Don't use it as a model.
+  still takes Rock from the `RockRMS.*` packages and copies its own DLL (its
+  `CopyPluginToRockWebBin` target, which also skips the copy when `CopyToRockWeb` is `false`).
+  Don't use it as a model.
 - **Batch 2 (ROCK-9527):** org.secc.AI, org.secc.ChangeManager, org.secc.ConnectionsDigest,
   org.secc.PersonMatch, org.secc.RecurringCommunications, org.secc.SmsCapture,
   org.secc.WorkflowLauncher
@@ -144,4 +146,4 @@ The "Build Plugins" step of the Azure DevOps "Rock v16" build only runs
   assemblies), as long as a built RockWeb\Bin is available. Running the tests there needs
   Mono, and running Rock still needs Windows.
 
-Last updated: 2026-12-11
+Last updated: 2026-12-24

@@ -46,9 +46,9 @@ Write-Host "RegistrationCart: using MSBuild at $msbuild"
 
 # --- 1. C# project ---
 # -restore handles NuGet (PackageReference; there is no packages.config).
-# RockWebPath feeds the DotLiquid HintPath and the
-# CopyToRockWeb step (SparkDevNetwork.Rock.Build.Tasks copies the compiled
-# DLL into RockWeb\Bin).
+# RockWebPath feeds the DotLiquid HintPath and the project's
+# CopyPluginToRockWebBin target, which copies the compiled DLL into
+# RockWeb\Bin (unless the build passes /p:CopyToRockWeb=false).
 & $msbuild -m -restore "org.secc.RegistrationCart\org.secc.RegistrationCart.csproj" /p:Configuration=Release /p:RockWebPath="$rockWeb"
 if ($LASTEXITCODE -ne 0) {
     Pop-Location

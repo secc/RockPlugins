@@ -320,7 +320,9 @@ foreach ($csproj in $targets) {
     # CopyRockPluginToRockWeb target (Directory.Build.targets), and that target also copies
     # org_secc\** into RockWeb\Plugins\org_secc - through the links into the main
     # checkout (see .DESCRIPTION). Always turn it off; the copy loop below deploys the
-    # DLL/PDB and honors -NoCopy.
+    # DLL/PDB and honors -NoCopy. A project with its own copy target must skip it on this
+    # property too (RegistrationCart's CopyPluginToRockWebBin does), or -NoCopy still
+    # overwrites the DLL in RockWeb\Bin.
     $msArgs += '/p:CopyToRockWeb=false'
     & $msbuild @msArgs
     if ($LASTEXITCODE -ne 0) {
