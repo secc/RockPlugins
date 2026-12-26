@@ -53,7 +53,8 @@ plugins must compile against the Rock we deploy.
   aren't part of your change. Stage explicit paths; never `git add -A` or `git add .`. Check
   `git status --short` before committing.
 - When a change affects what a plugin does or how it's configured, update its README and end it
-  with `Last updated: YYYY-MM-DD`.
+  with `Last updated: YYYY-MM-DD`. Write reasons, gotchas and production configuration, not
+  inventory that repeats the code.
 - Repo files are CRLF in the working copy. `sed -i` from Git Bash strips the CRs; use
   `perl -pi -e` or an editor tool for in-place edits.
 - When using GitHub CLI, write long PR bodies to a file and pass `--body-file`.
