@@ -46,6 +46,18 @@ namespace org.secc.RegistrationCart.Blocks
     [LinkedPage( "Catalog Page", Key = NavAttributeKey.CatalogPage, IsRequired = false, Order = 6 )]
     [LinkedPage( "Offering Detail Page", Key = NavAttributeKey.OfferingDetailPage, IsRequired = false, Order = 7,
         Description = "Where a line's Edit link goes (the offering page in edit mode), e.g. to answer questions a camper owes after coming off a wait list." )]
+    [BooleanField( "Show Next Steps", Key = AttributeKey.ShowNextSteps, DefaultBooleanValue = true, Category = NextStepsCategory, Order = 8,
+        Description = "Show the \"what's left to do\" section on the page families see after checkout. A setting below that is left blank goes back to its default, so turn the section off here." )]
+    [TextField( "Next Steps Heading", Key = AttributeKey.NextStepsHeading, IsRequired = false, DefaultValue = "What's left to do", Category = NextStepsCategory, Order = 9 )]
+    [MemoField( "Next Steps Intro", Key = AttributeKey.NextStepsIntro, IsRequired = false, NumberOfRows = 3, Category = NextStepsCategory, Order = 10,
+        DefaultValue = "Please check that these are up to date for everyone you registered:",
+        Description = "Plain text shown above the items." )]
+    [MemoField( "Next Steps Items", Key = AttributeKey.NextStepsItems, IsRequired = false, NumberOfRows = 5, Category = NextStepsCategory, Order = 11,
+        DefaultValue = "Medications\nAllergies\nEmergency contact",
+        Description = "What the family should check, one item per line." )]
+    [TextField( "Profile Link Text", Key = AttributeKey.ProfileLinkText, IsRequired = false, DefaultValue = "Review your family's profile", Category = NextStepsCategory, Order = 12 )]
+    [TextField( "Profile Link URL", Key = AttributeKey.ProfileLinkUrl, IsRequired = false, DefaultValue = "~/MyAccount", Category = NextStepsCategory, Order = 13,
+        Description = "Where families update those items: a path on this site (e.g. ~/MyAccount) or a full https:// address. Anything else shows no link." )]
 
     [Rock.SystemGuid.EntityTypeGuid( SystemGuid.EntityType.BLOCK_CHECKOUT )]
     [Rock.SystemGuid.BlockTypeGuid( SystemGuid.BlockType.CHECKOUT )]
@@ -58,7 +70,15 @@ namespace org.secc.RegistrationCart.Blocks
             public const string TokenizerScriptUrl = "TokenizerScriptUrl";
             public const string TokenizerGatewayUrl = "TokenizerGatewayUrl";
             public const string TokenizerPublicKey = "TokenizerPublicKey";
+            public const string ShowNextSteps = "ShowNextSteps";
+            public const string NextStepsHeading = "NextStepsHeading";
+            public const string NextStepsIntro = "NextStepsIntro";
+            public const string NextStepsItems = "NextStepsItems";
+            public const string ProfileLinkText = "ProfileLinkText";
+            public const string ProfileLinkUrl = "ProfileLinkUrl";
         }
+
+        private const string NextStepsCategory = "Confirmation Next Steps";
 
         public override string ObsidianFileUrl => ObsidianBlockUrl( "checkout" );
 
@@ -141,7 +161,34 @@ namespace org.secc.RegistrationCart.Blocks
                 box.Problems.Add( "No payment gateway is configured on this block." );
             }
 
+            box.NextSteps = GetNextSteps();
+
             return box;
+        }
+
+        /// <summary>
+        /// The "what's left to do" section of the page shown after checkout, as staff worded it in
+        /// the block's settings; null when it is turned off or has nothing to show.
+        /// </summary>
+        private NextStepsBag GetNextSteps()
+        {
+            if ( !GetAttributeValue( AttributeKey.ShowNextSteps ).AsBoolean( true ) )
+            {
+                return null;
+            }
+
+            // "~/MyAccount" becomes this site's "/MyAccount"; anything else comes back as typed.
+            var linkUrl = RequestContext.ResolveRockUrl( GetAttributeValue( AttributeKey.ProfileLinkUrl )?.Trim() );
+            var nextSteps = new NextStepsBag
+            {
+                Heading = GetAttributeValue( AttributeKey.NextStepsHeading ),
+                Intro = GetAttributeValue( AttributeKey.NextStepsIntro ),
+                Items = Domain.ConfirmationRules.Lines( GetAttributeValue( AttributeKey.NextStepsItems ) ),
+                LinkText = GetAttributeValue( AttributeKey.ProfileLinkText ),
+                LinkUrl = Domain.ConfirmationRules.IsPageLink( linkUrl ) ? linkUrl : null
+            };
+
+            return nextSteps.Intro.IsNullOrWhiteSpace() && !nextSteps.Items.Any() && nextSteps.LinkUrl == null ? null : nextSteps;
         }
 
         [BlockAction]
@@ -206,6 +253,10 @@ namespace org.secc.RegistrationCart.Blocks
                 bag.Cart = ToBag( manager.Price( cart ), cart, result.Problems );
                 bag.Problems = result.Problems.Select( p => p.Message ).Distinct().ToList();
             }
+
+            // Where the confirmation emails are going, as the saved registrations have it.
+            bag.ConfirmationEmail = result.Success ? result.ConfirmationEmail : null;
+            bag.ConfirmationEmailLead = result.Success ? result.ConfirmationEmailLead : null;
 
             return ActionOk( bag );
         }

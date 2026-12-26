@@ -438,6 +438,20 @@ namespace org.secc.RegistrationCart.ViewModels
         public List<string> Problems { get; set; } = new List<string>();
         /// <summary>Changes made as the page loaded (a camper moved onto or off a wait list), to point out.</summary>
         public List<string> Notices { get; set; } = new List<string>();
+        /// <summary>The "what's left to do" section of the page shown after checkout; null when the block's settings turn it off.</summary>
+        public NextStepsBag NextSteps { get; set; }
+    }
+
+    /// <summary>What the family should still do after registering, as staff worded it in the Checkout block's settings.</summary>
+    public class NextStepsBag
+    {
+        public string Heading { get; set; }
+        public string Intro { get; set; }
+        /// <summary>What to check, e.g. "Medications".</summary>
+        public List<string> Items { get; set; } = new List<string>();
+        public string LinkText { get; set; }
+        /// <summary>Where the items are updated (the profile page); null when the setting isn't a usable link.</summary>
+        public string LinkUrl { get; set; }
     }
 
     public class TokenizerSettingsBag
@@ -471,6 +485,10 @@ namespace org.secc.RegistrationCart.ViewModels
         public List<string> ItemDescriptions { get; set; } = new List<string>();
         /// <summary>What stops the cart checking out as it is now (nothing was charged); <see cref="Cart"/> shows them on the lines.</summary>
         public List<string> Problems { get; set; } = new List<string>();
+        /// <summary>The address Rock is emailing the confirmations to, read from the saved registrations; null when no confirmation email goes out.</summary>
+        public string ConfirmationEmail { get; set; }
+        /// <summary>The words before that address, e.g. "3 confirmation emails, one for each registration, are on their way to".</summary>
+        public string ConfirmationEmailLead { get; set; }
     }
 
     #endregion
